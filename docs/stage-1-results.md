@@ -23,7 +23,9 @@ behind other windows. Script: `spike/notepad_test.py`.
 | Capture image | `PrintWindow` (`PW_RENDERFULLCONTENT`), memory only | ✅ | ✅ | 99 % non-black, window behind others |
 | Open menu | **UIA ExpandCollapse** | ✅ | ❌ **FORBIDDEN** | 2 runs: Notepad's main window and menu popup came to the front |
 | Start Notepad | `subprocess` with "show without activating" | ✅ | ❌ | Notepad ignores the request and jumps to the front |
-| Save file | – | not tested yet | – | – |
+| Save file | `WM_APPCOMMAND` save | ❌ nothing happens | ✅ | 1 try |
+| Save file | posted Ctrl+S (to text area or input sites) | ❌ not saved; the S gets **typed** as a letter | ✅ | 1 try each |
+| **Save file** | **posted S while Notepad's thread believes Ctrl is down** (`AttachThreadInput` + `SetKeyboardState`, restored right after) | ✅ | ✅ | 1 try + 3 rounds, file matched letter for letter |
 
 ### What this means
 
@@ -40,8 +42,13 @@ behind other windows. Script: `spike/notepad_test.py`.
    another window of the target's program (e.g. its menu popup), or another
    program (probably the user). Any of them still counts as FAIL.
 
+5. **Saving works in the background** if the file already exists (no "Save
+   as" dialog). Trick: our program briefly shares the "which keys are down"
+   table with Notepad's thread only (never with the user's window), marks
+   Ctrl as down, posts S, then restores the table and lets go.
+   Script: `spike/notepad_save_test.py`.
+
 ### Still to do for Notepad
 - Repeat the click test later, to see if the one ⚠️ happens again.
-- Saving a file (the "Done" goal needs it). A brand-new file opens a
-  "Save as" dialog, which will probably jump to the front, so this needs
-  its own experiment.
+- Saving a NEW file ("Save as" dialog) is not tested; for now the plan is
+  that the user creates or opens the file first.
