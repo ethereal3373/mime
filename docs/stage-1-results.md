@@ -28,8 +28,8 @@ behind other windows. Script: `spike/notepad_test.py`.
 ### What this means
 
 1. **UI Automation is safe for reading, but not for acting, in this app.**
-   Three UIA "do something" commands (SetValue, scroll, open menu) secretly pressed keys and changed the front
-   window. Probably the "tap Alt so Windows lets me come to the front" trick,
+   Three UIA "do something" commands (SetValue, scroll, open menu) changed
+   the front window, and two of them also secretly pressed keys. Probably the "tap Alt so Windows lets me come to the front" trick,
    used somewhere inside UIA's handling. So the tool must never trust a UIA
    action just because it's UIA: each method must pass the guard for each app.
 2. **Old-style text messages (`EM_REPLACESEL`) are the reliable way to type**
