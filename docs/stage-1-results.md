@@ -52,3 +52,29 @@ behind other windows. Script: `spike/notepad_test.py`.
 - Repeat the click test later, to see if the one ⚠️ happens again.
 - Saving a NEW file ("Save as" dialog) is not tested; for now the plan is
   that the user creates or opens the file first.
+
+## File Explorer (Windows 11 build 26300) – 2026-12-05
+
+Target: one Explorer window with one tab, showing our own test folder
+`scratch/explorer-test` (6 files + `subfolder` with 80 files), sitting behind
+other windows. Script: `spike/explorer_test.py`.
+
+| Action | Method | Works? | Rules kept? | Runs |
+|---|---|---|---|---|
+| Read file list | UIA list items (read only) | ✅ | ✅ | 3 runs |
+| Capture image | `PrintWindow`, memory only | ✅ | ✅ | 3 runs |
+| Click (select a file) | posted `WM_LBUTTONDOWN/UP` at the item's UIA position | ✅ | ✅ | 3 runs |
+| Type (rename a file) | posted F2 → rename box (`Edit`) → `EM_REPLACESEL` → posted Enter | ✅ | ✅ | 2 runs, checked on disk |
+| Double-click (open folder) | posted down/up/`WM_LBUTTONDBLCLK`/up | ✅ | ✅ | 2 runs |
+| Scroll down / up | posted `WM_MOUSEWHEEL` to the file view | ✅ | ✅ | 2 runs |
+| Navigate | `Shell.Application` `Navigate2` (Windows' scripting interface) | ✅ | ✅ | 2 runs |
+| **Lasso drag (select)** | posted down + moves + up | ✅ | ❌ **FORBIDDEN** | pulled Explorer to the front |
+| Drag a file into a folder | – | **not tested on purpose** | – | OLE drag-and-drop follows the REAL mouse button; a fake drag could drop the file under the user's real cursor |
+| Open the window | `explorer.exe <folder>` | ✅ | ❌ | jumps to the front (opening always does) |
+
+### Notes
+- The rename box can take up to about a second to appear; the script waits for it.
+- The project lives in a OneDrive folder, where Explorer can be a few seconds
+  late in showing file changes made on disk. The script waits for the list.
+- Same pattern as Notepad: simple messages (click, key, wheel, text) are safe;
+  anything that starts a *drag* is not.
