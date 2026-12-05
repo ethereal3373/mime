@@ -175,7 +175,7 @@ class _Watcher(threading.Thread):
         super().__init__(daemon=True)  # daemon: never keeps Python alive on exit
         self.injected_mouse = 0
         self.injected_keys = 0
-        self.foreground_changes = []   # list of (time, window title)
+        self.foreground_changes = []   # list of (time, window handle)
         self.ready = threading.Event()
         self.error = None
         self.thread_id = None
@@ -203,7 +203,7 @@ class _Watcher(threading.Thread):
         return user32.CallNextHookEx(None, n_code, w_param, l_param)
 
     def _on_foreground(self, hook, event, hwnd, id_object, id_child, thread, event_time):
-        self.foreground_changes.append((time.time(), window_title(hwnd)))
+        self.foreground_changes.append((time.time(), hwnd or 0))
 
     def run(self):
         self.thread_id = kernel32.GetCurrentThreadId()
@@ -245,8 +245,11 @@ class Guard:
     # After the action we wait a moment, so late events still get counted.
     SETTLE_SECONDS = 0.3
 
-    def __init__(self, action_name):
+    def __init__(self, action_name, target_hwnd=None):
         self.action_name = action_name
+        # The window the action is aimed at (optional). If THIS window comes
+        # to the front, we know for sure the action caused it.
+        self.target_hwnd = target_hwnd
         self.before = None
         self.after = None
         self.watcher = None
@@ -276,7 +279,13 @@ class Guard:
         if w.injected_keys:
             found.append(f"{w.injected_keys} injected keyboard event(s)")
         if w.foreground_changes:
-            found.append(f"foreground window changed {len(w.foreground_changes)} time(s)")
+            to_target = sum(1 for _, hwnd in w.foreground_changes
+                            if self.target_hwnd and hwnd == self.target_hwnd)
+            others = len(w.foreground_changes) - to_target
+            found.append(
+                f"foreground window changed {len(w.foreground_changes)} time(s): "
+                f"{to_target} to the target window, {others} to other windows"
+            )
         if self.before["foreground"] != self.after["foreground"]:
             found.append("a different window is in front than before")
         return found
