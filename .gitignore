@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Never commit screenshots of the desktop or logs (they can contain window contents)
+*.png
+*.jpg
+*.jpeg
+*.bmp
+*.gif
+*.log
+logs/
+captures/
+
+# Secrets
+.env
+*.key
+*.pem
