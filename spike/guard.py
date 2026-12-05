@@ -142,6 +142,13 @@ def window_title(hwnd):
     return buffer.value
 
 
+def process_id(hwnd):
+    """Return the id of the program (process) that owns a window."""
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
+
+
 def snapshot():
     """Record cursor position, foreground window and keyboard focus right now."""
     point = wintypes.POINT()
@@ -175,7 +182,7 @@ class _Watcher(threading.Thread):
         super().__init__(daemon=True)  # daemon: never keeps Python alive on exit
         self.injected_mouse = 0
         self.injected_keys = 0
-        self.foreground_changes = []   # list of (time, window handle)
+        self.foreground_changes = []   # list of (time, window handle, process id)
         self.ready = threading.Event()
         self.error = None
         self.thread_id = None
@@ -203,7 +210,9 @@ class _Watcher(threading.Thread):
         return user32.CallNextHookEx(None, n_code, w_param, l_param)
 
     def _on_foreground(self, hook, event, hwnd, id_object, id_child, thread, event_time):
-        self.foreground_changes.append((time.time(), hwnd or 0))
+        # Remember WHICH program the new front window belongs to (its process
+        # id), right now - a popup may already be gone when we check later.
+        self.foreground_changes.append((time.time(), hwnd or 0, process_id(hwnd)))
 
     def run(self):
         self.thread_id = kernel32.GetCurrentThreadId()
@@ -250,6 +259,7 @@ class Guard:
         # The window the action is aimed at (optional). If THIS window comes
         # to the front, we know for sure the action caused it.
         self.target_hwnd = target_hwnd
+        self.target_pid = process_id(target_hwnd) if target_hwnd else None
         self.before = None
         self.after = None
         self.watcher = None
@@ -279,12 +289,16 @@ class Guard:
         if w.injected_keys:
             found.append(f"{w.injected_keys} injected keyboard event(s)")
         if w.foreground_changes:
-            to_target = sum(1 for _, hwnd in w.foreground_changes
+            to_target = sum(1 for _, hwnd, _ in w.foreground_changes
                             if self.target_hwnd and hwnd == self.target_hwnd)
-            others = len(w.foreground_changes) - to_target
+            to_target_app = sum(1 for _, hwnd, pid in w.foreground_changes
+                                if self.target_pid and pid == self.target_pid
+                                and hwnd != self.target_hwnd)
+            others = len(w.foreground_changes) - to_target - to_target_app
             found.append(
                 f"foreground window changed {len(w.foreground_changes)} time(s): "
-                f"{to_target} to the target window, {others} to other windows"
+                f"{to_target} to the target window, {to_target_app} to another window "
+                f"of the target's program, {others} to other programs (maybe you)"
             )
         if self.before["foreground"] != self.after["foreground"]:
             found.append("a different window is in front than before")
