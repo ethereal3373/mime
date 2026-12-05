@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!--
+  browser_test_page.html - a local test page for spike/browser_test.py.
+
+  The page writes everything that happens into its TITLE, for example:
+    SST|clicks=1|canvas=0|text=hello|slider=50|scroll=0
+  The test script reads the title of the browser window, which needs
+  no mouse or keyboard at all. No internet, no data leaves the PC.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SST|starting</title>
+  <style>
+    body { font-family: sans-serif; margin: 20px; }
+    #spacer { height: 3000px; background: linear-gradient(#fff, #9cf); }
+    canvas { border: 1px solid #333; }
+    .row { margin: 12px 0; }
+  </style>
+</head>
+<body>
+  <h1>Second Screen – browser test page</h1>
+  <div class="row"><button id="button">Click me</button></div>
+  <div class="row"><input id="text" aria-label="Test text" size="40"></div>
+  <div class="row"><input id="slider" type="range" min="0" max="100" value="50"
+                          aria-label="Test slider" style="width: 300px"></div>
+  <div class="row"><canvas id="canvas" width="300" height="80"
+                           aria-label="Test canvas"></canvas></div>
+  <div id="spacer">Scroll area</div>
+
+  <script>
+    // Everything we want to check is collected here and shown in the title.
+    const state = { clicks: 0, canvas: 0 };
+    const text = document.getElementById("text");
+    const slider = document.getElementById("slider");
+
+    function update() {
+      document.title = "SST|clicks=" + state.clicks + "|canvas=" + state.canvas +
+        "|text=" + text.value + "|slider=" + slider.value +
+        "|scroll=" + Math.round(window.scrollY);
+    }
+
+    document.getElementById("button").addEventListener("click", () => { state.clicks++; update(); });
+    document.getElementById("canvas").addEventListener("mousedown", () => { state.canvas++; update(); });
+    text.addEventListener("input", update);
+    slider.addEventListener("input", update);
+    window.addEventListener("scroll", update);
+    update();
+  </script>
+</body>
+</html>

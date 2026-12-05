@@ -78,3 +78,39 @@ other windows. Script: `spike/explorer_test.py`.
   late in showing file changes made on disk. The script waits for the list.
 - Same pattern as Notepad: simple messages (click, key, wheel, text) are safe;
   anything that starts a *drag* is not.
+
+## Google Chrome 158 (Chromium) – 2026-12-05
+
+Target: a SEPARATE Chrome instance with its own empty profile
+(`scratch/chrome-profile`), one tab, showing the local page
+`spike/browser_test_page.html`. The page writes its state into its title, so
+results are read from the window title. Script: `spike/browser_test.py`.
+
+| Action | Method | Works? | Rules kept? | Runs |
+|---|---|---|---|---|
+| Start the browser | `chrome.exe` started minimized-without-activating, then `ShowWindow(SW_SHOWNOACTIVATE)` | ✅ | ✅ | 1 run – starting an app without stealing focus IS possible here |
+| Read the page | UIA (read only) + window title | ✅ | ✅ | 4 runs |
+| Capture image | `PrintWindow`, memory only | ✅ | ✅ | 4 runs, 100 % non-black |
+| Press a button | **UIA Invoke** | ✅ | ❌ **FORBIDDEN** | Chrome came to the front |
+| Type into a text box | **UIA SetValue** | ✅ (`hello àè €`) | ❌ **FORBIDDEN** | Chrome came to the front |
+| Slider | UIA RangeValue | not run | – | same UIA action route as above, skipped |
+| Scroll | posted `WM_MOUSEWHEEL` to the main window | ❌ ignored | ✅ | 1 run |
+| Click a canvas | **posted click** to the main window | ✅ | ❌ **FORBIDDEN** | Chrome came to the front (as the research predicted) |
+| Drag the slider | posted drag | not run | – | run stopped at the canvas click; it starts with the same button-down message |
+
+### Notes
+- Chrome 158 has no separate page window (`Chrome_RenderWidgetHostHWND`)
+  anymore; the main window handles the page's mouse input.
+- Chrome's "Translate this page?" popup shows up as extra UIA "tab items";
+  only items with class `Tab` are real browser tabs.
+
+### What this means
+In the background, Chrome can only be **read and captured**. Every way of
+*acting* we tried either pulls Chrome to the front or is ignored.
+The promising route for browsers is the **Chrome DevTools Protocol (CDP)**:
+the browser's own remote-control channel, which Playwright and AgentMouse's
+"Browser Bridge" use. It sends clicks and keys *inside* the browser, so no
+window needs to come to the front. To stay safe it would only ever be used
+on the separate test-profile Chrome, never on the user's own Chrome, and
+through a private pipe (`--remote-debugging-pipe`) instead of a network
+port, so other programs on the PC can't use it.
