@@ -21,3 +21,6 @@ captures/
 
 # Test files the agent writes into during experiments
 scratch/
+
+# Your personal allow-list (copy config.example.json)
+config.json

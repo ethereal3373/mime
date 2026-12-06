@@ -81,3 +81,31 @@ reusable pieces, and the guard must run around every single action.
 **New concept.** *Package:* a folder with an `__init__.py` file. Python then
 lets you write `from second_screen.guard import Guard`, and the modules can
 use each other.
+
+## Stage 2, step 2 – Safety: allow-list and stop hotkey
+
+**What I did.** `second_screen/safety.py` decides which windows the agent may
+touch, and handles the hotkeys:
+- **Ctrl+Alt+F11** – allow the window that is in front (press again to
+  remove it). A "ding" confirms.
+- **Ctrl+Alt+F12** – STOP: every action is refused until the tool restarts.
+  There is deliberately no "resume" key, so it can't restart by accident. If
+  another program already uses Ctrl+Alt+F12, the tool refuses to act at all.
+- **config.json** (copy `config.example.json`) – standing rules like "Notepad
+  windows whose title contains test.txt". Only you edit it; it is not on GitHub.
+- Only *top-level* windows can be allowed, and the agent has **no** way to
+  allow anything itself.
+
+`tests/test_safety.py` checks 7 things (rule match, everything else refused,
+child windows refused, hotkeys registered, stop refuses everything...): all OK.
+The stop key was simulated by sending its message to the hotkey thread – no
+keys were pressed.
+
+**New concepts.**
+- *RegisterHotKey:* asks Windows "tell me when Ctrl+Alt+F12 is pressed". It is
+  not a hook: the tool doesn't see any of your other key presses.
+- *Thread + message loop:* the hotkey thread sleeps inside `GetMessageW` and
+  wakes up only when Windows has a hotkey message for it: 0 % CPU while waiting.
+
+**Note.** The Notepad test window had been closed, so I reopened
+`scratch/test.txt` in Notepad (one tab only, checked).
