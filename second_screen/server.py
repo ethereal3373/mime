@@ -15,6 +15,9 @@ It only EXPOSES actions; there is no AI inside. The agent calls:
 Windows that were moved go back on stop (Ctrl+Alt+F12), on exit, and -
 thanks to a small watchdog process - even if the server crashes.
 
+The preview window (preview.py) runs inside this server: the agent screen
+live, the agent's last action, and a STOP button. Ctrl+Alt+F10 shows/hides it.
+
 Everything runs on ONE worker thread (Windows input tricks need that), and
 every action goes through safety.py (allow-list, stop key) and the guard.
 
@@ -33,7 +36,8 @@ from typing import Literal
 from mcp.server.mcpserver import MCPServer, Image
 from mcp.server.mcpserver.exceptions import ToolError
 
-from .actions import Actions, NotPossible, Violation
+from .actions import Actions, Activity, NotPossible, Violation
+from .preview import PreviewControl
 from .monitors import Mover, restore_all, start_watchdog
 from .safety import Safety, HotkeyThread, NotAllowed, Stopped
 
@@ -49,6 +53,11 @@ server = MCPServer(name="second-screen", instructions=INSTRUCTIONS, log_level="W
 
 safety = Safety()
 mover = Mover()
+activity = Activity()                     # the agent's last action, for the preview's yellow ring
+# "preview" in config.json: "when_used" (default: opens when a window goes to the
+# agent screen), "at_start", or "hotkey_only". Ctrl+Alt+F10 always shows/hides it.
+PREVIEW_MODE = str(safety.options.get("preview", "when_used")).lower()
+preview = PreviewControl(config_path=safety.config_path, safety=safety, activity=activity)
 safety.on_stop.append(restore_all)        # stop key: every moved window goes back
 _worker = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="win32")
 _actions = None
@@ -59,7 +68,7 @@ def _on_worker(function, *args, **kwargs):
     def call():
         global _actions
         if _actions is None:
-            _actions = Actions(safety, mover)   # created on the worker thread itself
+            _actions = Actions(safety, mover, activity)   # created on the worker thread itself
         return getattr(_actions, function)(*args, **kwargs)
     return _worker.submit(call)
 
@@ -134,7 +143,10 @@ async def press_keys(window_id: int, keys: str, x: int | None = None, y: int | N
 async def move_to_agent_screen(window_id: int) -> str:
     """Move an allowed window onto the agent's own (virtual) monitor, so you can
     work in it without being in the user's way. It is not brought to the front."""
-    return await _run("move_to_agent_screen", window_id)
+    message = await _run("move_to_agent_screen", window_id)
+    if PREVIEW_MODE == "when_used":
+        preview.show()                    # so the user can watch the agent work
+    return message
 
 
 @server.tool()
@@ -148,7 +160,9 @@ def main():
     if leftovers:
         print(f"second-screen: put {leftovers} window(s) back after an earlier crash", file=sys.stderr)
     start_watchdog()
-    hotkeys = HotkeyThread(safety)
+    if PREVIEW_MODE == "at_start":
+        preview.show()
+    hotkeys = HotkeyThread(safety, on_preview=preview.toggle)
     hotkeys.start()
     hotkeys.ready.wait(5)
     print(f"second-screen: ready. Hotkeys: {safety.hotkey_status}. "
@@ -157,6 +171,7 @@ def main():
         server.run(transport="stdio")
     finally:
         restore_all()
+        preview.hide()
         hotkeys.stop_listening()
         _worker.shutdown(wait=False, cancel_futures=True)
 

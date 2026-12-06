@@ -226,6 +226,8 @@ class Preview:
         if message == WM_DESTROY:
             user32.KillTimer(hwnd, TIMER_ID)
             _previews.pop(hwnd, None)
+            for handle in (*self._brushes.values(), self._pen, self._font):
+                gdi32.DeleteObject(handle)                   # give the drawing tools back
             user32.PostQuitMessage(0)
             return 0
         return user32.DefWindowProcW(hwnd, message, wparam, lparam)
@@ -319,6 +321,38 @@ class Preview:
             status = f"Running - last action: {point[0]}" if point else "Running - agent idle"
         text = wintypes.RECT(10, top, button.left - 10, height)
         user32.DrawTextW(dc, status, -1, ctypes.byref(text), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS)
+
+
+class PreviewControl:
+    """Shows and hides the preview inside the server. Hidden = the window and
+    its thread are gone completely (0 % CPU)."""
+
+    def __init__(self, **preview_args):
+        self.preview_args = preview_args
+        self.preview = None
+        self.lock = threading.Lock()
+
+    @property
+    def is_open(self):
+        preview = self.preview
+        return bool(preview and preview.hwnd and user32.IsWindow(preview.hwnd))
+
+    def show(self):
+        with self.lock:
+            if not self.is_open:
+                self.preview = Preview(**self.preview_args)
+                self.preview.start()
+
+    def hide(self):
+        with self.lock:
+            if self.is_open:
+                self.preview.close()
+
+    def toggle(self):
+        if self.is_open:
+            self.hide()
+        else:
+            self.show()
 
 
 if __name__ == "__main__":

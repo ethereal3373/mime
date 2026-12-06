@@ -402,3 +402,38 @@ else.
 
 So the STOP button can be pressed in the middle of your work without taking
 the keyboard away from you.
+
+## Stage 4, step 3 – The preview inside the real server
+
+**What I did.** The preview now lives inside the MCP server that Claude Code
+starts, so it shows the agent's **real** actions, and its STOP button stops
+the server Claude Code is using.
+
+When it opens is set by `"preview"` in `config.json`:
+- `"when_used"` (default): it opens the first time the agent moves a window
+  to its screen, so it doesn't pop up with every Claude Code session;
+- `"at_start"`: it opens as soon as the server starts;
+- `"hotkey_only"`: only with the hotkey.
+
+**Ctrl+Alt+F10** shows or hides it at any time. Hidden means the window and
+its thread are completely gone (0 % CPU). It also closes when the server ends.
+
+**Tests** (`tests/test_server_preview.py`, **9/9 OK, twice**), over MCP
+the way Claude Code uses it:
+- no preview when the server starts; `move_to_agent_screen` opens it;
+- a real agent click showed as the yellow ring at the right spot;
+- STOP in the preview made the server refuse the next action ("STOPPED"),
+  and the Notepad test window was back where it was;
+- the guard watched the **server** the whole time: it never came to the front;
+- Ctrl+Alt+F10 (simulated as a message) showed and hid the preview.
+
+The first run missed the ring because you were just bringing Notepad back
+from the taskbar. A closer look showed the ring was drawn correctly, and two
+more full runs passed.
+
+**Also fixed.** The stop message always said "(Ctrl+Alt+F12)", even after
+the STOP button; now it names both.
+
+**Idle (60 s).** Server with the preview closed: **0.000 s CPU**, 75 MB / 59 MB.
+Watchdog: 0.000 s. With the preview showing: about 6 % of one core.
+Preview minimized: 0.

@@ -34,8 +34,8 @@ from .win32 import user32, kernel32
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config.json"
 
 MOD_ALT, MOD_CONTROL, MOD_NOREPEAT = 0x0001, 0x0002, 0x4000
-VK_F11, VK_F12 = 0x7A, 0x7B
-HOTKEY_STOP, HOTKEY_ALLOW = 1, 2
+VK_F10, VK_F11, VK_F12 = 0x79, 0x7A, 0x7B
+HOTKEY_STOP, HOTKEY_ALLOW, HOTKEY_PREVIEW = 1, 2, 3
 GA_ROOT = 2
 BEEP_OK, BEEP_STOP, BEEP_REMOVED = 0x00000000, 0x00000010, 0x00000040
 
@@ -60,9 +60,11 @@ class Safety:
 
     # --- config rules --------------------------------------------------------
     def _load_rules(self):
+        self.options = {}                    # other settings, e.g. "preview"
         if not self.config_path.exists():
             return []
         data = json.loads(self.config_path.read_text(encoding="utf-8"))
+        self.options = {k: v for k, v in data.items() if k not in ("allow", "_help")}
         rules = []
         for rule in data.get("allow", []):
             program = str(rule.get("program", "")).lower().strip()
@@ -94,7 +96,8 @@ class Safety:
     def check(self, hwnd):
         """Raise Stopped / NotAllowed unless the agent may act on hwnd now."""
         if self.stopped.is_set():
-            raise Stopped("STOPPED by the user (Ctrl+Alt+F12). Restart the tool to continue.")
+            raise Stopped("STOPPED by the user (stop key Ctrl+Alt+F12 or the preview's STOP button). "
+                          "Restart the tool to continue.")
         if not self.is_allowed(hwnd):
             raise NotAllowed(f"Window {hwnd} is not allowed (or no longer exists). "
                              "Only the user can allow windows.")
@@ -137,9 +140,10 @@ class HotkeyThread(threading.Thread):
     NOT a hook: we don't see any other key presses. While waiting, the thread
     sleeps inside GetMessageW and uses no CPU."""
 
-    def __init__(self, safety):
+    def __init__(self, safety, on_preview=None):
         super().__init__(daemon=True, name="hotkeys")
         self.safety = safety
+        self.on_preview = on_preview         # Ctrl+Alt+F10: show/hide the preview
         self.thread_id = None
         self.ready = threading.Event()
 
@@ -150,7 +154,13 @@ class HotkeyThread(threading.Thread):
             problems.append("Ctrl+Alt+F12 (stop) is already used by another program")
         if not user32.RegisterHotKey(None, HOTKEY_ALLOW, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F11):
             problems.append("Ctrl+Alt+F11 (allow window) is already used by another program")
-        self.safety.hotkey_status = "; ".join(problems) or "Ctrl+Alt+F12 = stop, Ctrl+Alt+F11 = allow/remove front window"
+        keys = "Ctrl+Alt+F12 = stop, Ctrl+Alt+F11 = allow/remove front window"
+        if self.on_preview:
+            if user32.RegisterHotKey(None, HOTKEY_PREVIEW, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F10):
+                keys += ", Ctrl+Alt+F10 = show/hide preview"
+            else:
+                problems.append("Ctrl+Alt+F10 (preview) is already used by another program")
+        self.safety.hotkey_status = "; ".join(problems) or keys
         if any("stop" in p for p in problems):
             # Without a working stop key the tool must not act at all.
             self.safety.stopped.set()
@@ -164,8 +174,11 @@ class HotkeyThread(threading.Thread):
                     self.safety.stop()
                 elif msg.wParam == HOTKEY_ALLOW:
                     self.safety.toggle_front_window()
+                elif msg.wParam == HOTKEY_PREVIEW and self.on_preview:
+                    self.on_preview()
         user32.UnregisterHotKey(None, HOTKEY_STOP)
         user32.UnregisterHotKey(None, HOTKEY_ALLOW)
+        user32.UnregisterHotKey(None, HOTKEY_PREVIEW)
 
     def stop_listening(self):
         if self.thread_id:
