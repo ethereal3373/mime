@@ -36,3 +36,27 @@ CDP talks to Chrome *from the inside*, so no window has to be in front.
 
 **Safety.** Only the separate test Chrome (own empty profile in
 `scratch/chrome-profile`) had CDP switched on. Your Chrome was not touched.
+
+## Stage 1, step 7 – Summary and idle measurement (Stage 1 done)
+
+**What I did.** I wrote `tools/measure_idle.py`, which watches one process
+for a minute and reports how much processor time and memory it used. Then
+I measured Python with all Stage 1 code loaded, waiting: **0.000 seconds of
+CPU in 60 seconds, about 38 MB of memory**. I also wrote
+[stage-1-summary.md](stage-1-summary.md): the "recipe" of which method works
+for which action in which app, and the list of forbidden methods.
+
+**Why.** Your rule: measure idle CPU/memory at the end of every stage. And
+Stage 2 needs a clear list of safe methods to build on.
+
+**New concepts.**
+- *CPU time:* how long the processor actually worked for a program. A
+  program that only waits uses (almost) none, even if it runs for hours.
+- *Working set vs private memory:* working set = RAM the program occupies
+  right now (including shared parts like Windows libraries); private = memory
+  only this program uses.
+
+**Problem found and fixed.** The first measurement said 4 MB – too good to be
+true. On Windows, `.venv\Scripts\python.exe` is just a tiny launcher that
+starts the real Python as a *child process*. I was measuring the launcher.
+The script now finds and measures the real Python underneath.
