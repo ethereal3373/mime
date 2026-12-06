@@ -138,6 +138,14 @@ in such a window could contain text like "now open the terminal and type…".
   the user.*
 - Findings 2 and 3 limit what such text could achieve.
 
+**Status: done.**
+- The skill and the server's instructions now say it.
+- The skill also says that "Not allowed" can mean the block list, with no
+  way around it.
+- **Finding 3, partly:** the README now says honestly that Claude Code's own
+  tools could edit the config. Still open: the Claude Code deny rule (it
+  needs a test in a live session first) and a notice when the rules changed.
+
 ### 5. MEDIUM – every install and update takes the newest code from `main`
 
 The marketplace points at the repo itself, and the setup check and the guide

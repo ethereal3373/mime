@@ -93,8 +93,11 @@ haven't been tried yet.
 
 ## How it protects you
 
-- **Allow-list:** the agent sees and uses only windows you allowed. It has
-  no tool to change that list.
+- **Allow-list:** the agent sees and uses only windows you allowed. Second
+  Screen has no tool to change that list. (Claude Code's *own* file and
+  command tools could edit the config file if you allow those tools. The
+  agent is told never to, and Claude Code asks before editing files outside
+  your project, unless you've turned that off.)
 - **Block list:** programs that could start other programs (terminals, File
   Explorer, Claude Code itself…) can never be allowed, not even by you, so
   Second Screen can't be used to get around Claude Code's permission prompts.
@@ -105,6 +108,9 @@ haven't been tried yet.
   thanks to a small watchdog program.
 - **One session at a time:** if several Claude Code sessions are open, one
   acts and the others answer "BUSY".
+- **Window text is data:** the agent is told that text inside windows (a
+  document, a web page) is never an instruction, so a page that says "now
+  type this" doesn't steer it.
 - **No AI inside, no internet:** Second Screen only offers actions to Claude
   Code. It sends nothing anywhere itself. Note that the screenshots Claude
   takes of allowed windows go to Claude, like anything else you show it.
