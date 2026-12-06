@@ -346,3 +346,44 @@ function looks up the right window every time.
   resize, timer...). The function is registered once per program.
 - *Double buffering:* draw into an invisible picture first, then copy it in
   one go, so the window never flickers.
+
+## Stage 4, step 2 – The agent's cursor and the STOP button
+
+**What I did.**
+- **The agent's cursor.** Each action now records *what* it did and *where*
+  (screen pixels): click, type, scroll, keys. Nothing else is kept. The
+  preview draws a **yellow ring** at that spot, with the action's name next
+  to it, for 4 seconds. It is drawn only in the preview. Your real mouse
+  pointer is never moved; there is only one, and it stays yours.
+- **A strip at the bottom** says "Running - last action: ..." or "STOPPED".
+- **A red STOP button**, the same as Ctrl+Alt+F12: it stops everything, puts
+  moved windows back, and turns grey. The preview draws the button itself:
+  a standard Windows button tries to take the keyboard focus when clicked,
+  and this one must not. The window also tells Windows "don't activate me on
+  a click" (`MA_NOACTIVATE`).
+
+**Tests** (`tests/test_preview_controls.py`, **9/9 OK**):
+- after an agent click on the Notepad test window on the agent screen, 236
+  yellow pixels appeared exactly at the spot in the preview (0 before), and 0
+  were left after the 4 seconds;
+- the status line knew the last action ("left click");
+- a click on the picture did **not** stop anything; a click on STOP stopped
+  everything, put Notepad back on your screen, and the button turned grey;
+- our program never came to the front.
+
+Older tests still pass: preview 7/7, actions 13/13, server 17/17, safety 8/8.
+
+**CPU while showing:** 6.3 % of one core (0.31 % of the whole CPU), about the
+same as before. Minimized: still 0.
+
+**Not tested yet:** a *real* click by your mouse on STOP while you type
+elsewhere. The test sends the click as a message, which can't prove that
+part. You can try it with:
+
+    .venv\Scripts\python.exe -m second_screen.preview
+
+**New concepts.**
+- *Hit testing:* the window gets "mouse pressed at x, y" and checks whether
+  that point is inside the button's rectangle.
+- *Overlay:* extra drawing on top of the picture, in the buffer, before it
+  is copied to the screen.

@@ -11,12 +11,18 @@ It is careful with your work:
     you can press its stop button while you keep typing elsewhere;
   - while it is minimized it stops refreshing: 0 % CPU.
 
+On top of the picture:
+  - a yellow ring where the agent last acted (click, typing, scroll, keys),
+    with what it did, for a few seconds;
+  - a strip with Running/STOPPED and a red STOP button (same as Ctrl+Alt+F12).
+
 Try it on its own:
     .venv\\Scripts\\python.exe -m second_screen.preview
 """
 
 import ctypes
 import threading
+import time
 from ctypes import wintypes
 
 from . import win32
@@ -105,19 +111,45 @@ def _window_procedure(hwnd, message, wparam, lparam):
 _class_registered = False
 
 
-class Preview:
-    """The preview window. run() blocks (message loop); start() runs it in a thread."""
+BAR_HEIGHT = 40                  # the strip at the bottom: status text + stop button
+BUTTON_WIDTH = 190
+CURSOR_SECONDS = 4.0             # how long the agent's cursor stays visible after an action
+RED, GREY, WHITE, YELLOW = 0x003030D0, 0x00505050, 0x00FFFFFF, 0x0000D7FF   # 0x00BBGGRR
+WM_LBUTTONDOWN, WM_MOUSEACTIVATE, MA_NOACTIVATE = 0x0201, 0x0021, 3
+PS_SOLID, NULL_BRUSH = 0, 5
+DT_LEFT, DT_END_ELLIPSIS = 0x0, 0x8000
 
-    def __init__(self, config_path=None, fps=5, size=(640, 400)):
+gdi32.CreatePen.argtypes = [ctypes.c_int, ctypes.c_int, wintypes.COLORREF]
+gdi32.CreatePen.restype = wintypes.HANDLE
+gdi32.GetStockObject.argtypes = [ctypes.c_int]
+gdi32.GetStockObject.restype = wintypes.HANDLE
+gdi32.Ellipse.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+gdi32.CreateFontW.argtypes = [ctypes.c_int] * 5 + [wintypes.DWORD] * 8 + [wintypes.LPCWSTR]
+gdi32.CreateFontW.restype = wintypes.HANDLE
+
+
+class Preview:
+    """The preview window. run() blocks (message loop); start() runs it in a thread.
+
+    safety   - if given, the window shows Running/STOPPED and has a STOP button
+    activity - if given, the agent's last action is drawn as a yellow ring
+    """
+
+    def __init__(self, config_path=None, fps=5, size=(640, 420), safety=None, activity=None):
         self.config_path = config_path
+        self.safety = safety
+        self.activity = activity
         self.interval_ms = max(50, 1000 // fps)
         self.size = size
         self.hwnd = None
         self.frames = 0                     # pictures drawn so far (for tests)
         self.paused = False                 # True while minimized
+        self.button = (0, 0, 0, 0)          # where the stop button is (client pixels)
         self.ready = threading.Event()
         self.monitor = agent_monitor(config_path)
-        self._brush = gdi32.CreateSolidBrush(BACKGROUND)
+        self._brushes = {color: gdi32.CreateSolidBrush(color) for color in (BACKGROUND, RED, GREY)}
+        self._pen = gdi32.CreatePen(PS_SOLID, 3, YELLOW)
+        self._font = gdi32.CreateFontW(-15, 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI")
 
     # --- window lifetime ----------------------------------------------------------------
     def start(self):
@@ -171,6 +203,15 @@ class Preview:
             return 0
         if message == WM_ERASEBKGND:
             return 1                                         # we paint everything: no flicker
+        if message == WM_MOUSEACTIVATE:
+            return MA_NOACTIVATE                             # a click must not take the focus
+        if message == WM_LBUTTONDOWN:
+            x, y = lparam & 0xFFFF, (lparam >> 16) & 0xFFFF
+            left, top, right, bottom = self.button
+            if self.safety and left <= x < right and top <= y < bottom and not self.safety.stopped.is_set():
+                self.safety.stop("with the preview's STOP button")
+                user32.InvalidateRect(hwnd, None, False)
+            return 0
         if message == WM_SIZE:
             minimized = wparam == SIZE_MINIMIZED
             if minimized and not self.paused:
@@ -189,6 +230,7 @@ class Preview:
             return 0
         return user32.DefWindowProcW(hwnd, message, wparam, lparam)
 
+    # --- drawing --------------------------------------------------------------------------------
     def _paint(self, hwnd):
         paint = PAINTSTRUCT()
         window_dc = user32.BeginPaint(hwnd, ctypes.byref(paint))
@@ -201,31 +243,84 @@ class Preview:
         # Draw into an invisible buffer first, then copy it in one go (no flicker).
         buffer_dc = gdi32.CreateCompatibleDC(window_dc)
         bitmap = gdi32.CreateCompatibleBitmap(window_dc, width, height)
-        old = gdi32.SelectObject(buffer_dc, bitmap)
-        user32.FillRect(buffer_dc, ctypes.byref(client), self._brush)
+        old_bitmap = gdi32.SelectObject(buffer_dc, bitmap)
+        old_font = gdi32.SelectObject(buffer_dc, self._font)
+        user32.FillRect(buffer_dc, ctypes.byref(client), self._brushes[BACKGROUND])
+        gdi32.SetBkMode(buffer_dc, 1)                        # transparent text background
+        bar = BAR_HEIGHT if self.safety else 0
+        picture = wintypes.RECT(0, 0, width, max(1, height - bar))
         m = self.monitor
         if m:
-            scale = min(width / m["width"], height / m["height"])
+            scale = min(picture.right / m["width"], picture.bottom / m["height"])
             w, h = int(m["width"] * scale), int(m["height"] * scale)
-            x, y = (width - w) // 2, (height - h) // 2
+            x, y = (picture.right - w) // 2, (picture.bottom - h) // 2
             screen_dc = user32.GetDC(None)                   # the whole desktop, all monitors
             gdi32.SetStretchBltMode(buffer_dc, HALFTONE)     # smooth when shrinking
             gdi32.SetBrushOrgEx(buffer_dc, 0, 0, None)
             gdi32.StretchBlt(buffer_dc, x, y, w, h, screen_dc, m["x"], m["y"], m["width"], m["height"],
                              SRCCOPY)
             user32.ReleaseDC(None, screen_dc)
+            self._draw_agent_cursor(buffer_dc, m, scale, x, y)
             self.frames += 1
         else:
-            gdi32.SetBkMode(buffer_dc, 1)                    # transparent text background
             gdi32.SetTextColor(buffer_dc, 0x00DDDDDD)
             user32.DrawTextW(buffer_dc, "No agent screen (virtual monitor not found)", -1,
-                             ctypes.byref(client), DT_CENTER | DT_VCENTER | DT_SINGLELINE)
+                             ctypes.byref(picture), DT_CENTER | DT_VCENTER | DT_SINGLELINE)
+        if bar:
+            self._draw_bar(buffer_dc, width, height)
         gdi32.BitBlt(window_dc, 0, 0, width, height, buffer_dc, 0, 0, SRCCOPY)
-        gdi32.SelectObject(buffer_dc, old)
+        gdi32.SelectObject(buffer_dc, old_font)
+        gdi32.SelectObject(buffer_dc, old_bitmap)
         gdi32.DeleteObject(bitmap)
         gdi32.DeleteDC(buffer_dc)
         user32.EndPaint(hwnd, ctypes.byref(paint))
 
+    def agent_point(self):
+        """(what, screen x, screen y, seconds ago) of the last action, if recent."""
+        latest = self.activity.latest if self.activity else None
+        if not latest:
+            return None
+        what, x, y, when = latest
+        age = time.monotonic() - when
+        return (what, x, y, age) if age <= CURSOR_SECONDS else None
+
+    def _draw_agent_cursor(self, dc, m, scale, offset_x, offset_y):
+        point = self.agent_point()
+        if not point:
+            return
+        what, sx, sy, _ = point
+        if not (m["x"] <= sx < m["x"] + m["width"] and m["y"] <= sy < m["y"] + m["height"]):
+            return                                           # not on the agent screen
+        x = offset_x + int((sx - m["x"]) * scale)
+        y = offset_y + int((sy - m["y"]) * scale)
+        old_pen = gdi32.SelectObject(dc, self._pen)
+        old_brush = gdi32.SelectObject(dc, gdi32.GetStockObject(NULL_BRUSH))
+        gdi32.Ellipse(dc, x - 11, y - 11, x + 12, y + 12)    # a yellow ring...
+        gdi32.Ellipse(dc, x - 2, y - 2, x + 3, y + 3)        # ...with a dot in the middle
+        gdi32.SelectObject(dc, old_brush)
+        gdi32.SelectObject(dc, old_pen)
+        gdi32.SetTextColor(dc, YELLOW)
+        label = wintypes.RECT(x + 16, y - 10, x + 216, y + 12)
+        user32.DrawTextW(dc, what, -1, ctypes.byref(label), DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS)
+
+    def _draw_bar(self, dc, width, height):
+        stopped = self.safety.stopped.is_set()
+        top = height - BAR_HEIGHT
+        self.button = (width - BUTTON_WIDTH - 6, top + 5, width - 6, height - 5)
+        button = wintypes.RECT(*self.button)
+        user32.FillRect(dc, ctypes.byref(button), self._brushes[GREY if stopped else RED])
+        gdi32.SetTextColor(dc, WHITE)
+        user32.DrawTextW(dc, "STOPPED" if stopped else "STOP  (Ctrl+Alt+F12)", -1, ctypes.byref(button),
+                         DT_CENTER | DT_VCENTER | DT_SINGLELINE)
+        if stopped:
+            status = "STOPPED - the agent can do nothing until the tool restarts"
+        else:
+            point = self.agent_point()
+            status = f"Running - last action: {point[0]}" if point else "Running - agent idle"
+        text = wintypes.RECT(10, top, button.left - 10, height)
+        user32.DrawTextW(dc, status, -1, ctypes.byref(text), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS)
+
 
 if __name__ == "__main__":
-    Preview().run()
+    from .safety import Safety
+    Preview(safety=Safety()).run()

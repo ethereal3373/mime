@@ -69,10 +69,27 @@ def is_inside(child, parent):
     return child == parent or user32.IsChild(parent, child)
 
 
+class Activity:
+    """The agent's last action and where it happened (screen pixels), so the
+    preview can draw the agent's cursor there. Nothing else is kept."""
+
+    def __init__(self):
+        self.latest = None          # (what, x, y, time) - replaced as a whole
+
+    def record(self, what, x, y):
+        self.latest = (what, int(x), int(y), time.monotonic())
+
+
+def center_of(hwnd):
+    left, top, right, bottom = win32.window_rect(hwnd)
+    return (left + right) // 2, (top + bottom) // 2
+
+
 class Actions:
-    def __init__(self, safety: Safety, mover: Mover | None = None):
+    def __init__(self, safety: Safety, mover: Mover | None = None, activity: Activity | None = None):
         self.safety = safety
         self.mover = mover or Mover()
+        self.activity = activity or Activity()
         # AttachThreadInput (used by press_keys) needs our thread to have a
         # message queue; any PeekMessage call creates one.
         msg = wintypes.MSG()
@@ -168,6 +185,7 @@ class Actions:
 
         _, guard = self._guarded(hwnd, do)
         what = "double-click" if double else f"{button} click"
+        self.activity.record(what, sx, sy)
         return f"{what} sent to a '{win32.class_name(control)}' control at ({x}, {y}). {guard}"
 
     # --- type_text ---------------------------------------------------------------------
@@ -205,6 +223,7 @@ class Actions:
             return win32.send_message(field, win32.WM_GETTEXTLENGTH)
 
         length, guard = self._guarded(hwnd, do)
+        self.activity.record("type", *((sx, sy) if x is not None and y is not None else center_of(field)))
         return (f"Typed {len(text)} characters into a '{win32.class_name(field)}' field "
                 f"(field now holds {length} characters). {guard}")
 
@@ -233,6 +252,7 @@ class Actions:
             time.sleep(0.2)
 
         _, guard = self._guarded(hwnd, do)
+        self.activity.record(f"scroll {direction}", sx, sy)
         return f"Scrolled {direction} by {amount} in a '{win32.class_name(control)}' control. {guard}"
 
     # --- press_keys ---------------------------------------------------------------------------
@@ -295,6 +315,7 @@ class Actions:
                 user32.AttachThreadInput(our_thread, their_thread, False)
 
         _, guard = self._guarded(hwnd, do)
+        self.activity.record(keys, *center_of(target))
         return f"Pressed {keys} in a '{win32.class_name(target)}' control. {guard}"
 
 
