@@ -60,3 +60,24 @@ Stage 2 needs a clear list of safe methods to build on.
 true. On Windows, `.venv\Scripts\python.exe` is just a tiny launcher that
 starts the real Python as a *child process*. I was measuring the launcher.
 The script now finds and measures the real Python underneath.
+
+## Stage 2, step 1 – The package foundation: Windows helpers and guard
+
+**What I did.** I started the real tool as a Python *package* called
+`second_screen` (a folder of modules that belong together):
+- `win32.py` – the Windows functions the tool uses, in one place. On purpose it
+  contains **no** function that creates real input (no `SendInput`,
+  `SetCursorPos`, ...), so the tool *can't* move your mouse even by mistake.
+- `guard.py` – the tested checker from Stage 1, now telling apart
+  **"the tool did it"** (fake input, or the target's own program coming to the
+  front → the action fails) and **"maybe you did it"** (another program came
+  to the front → only noted).
+- `tests/test_guard.py` – quiet run must PASS, the harmless F24 alarm must
+  FAIL. Result: OK.
+
+**Why.** The spike scripts were experiments. The real tool needs clean,
+reusable pieces, and the guard must run around every single action.
+
+**New concept.** *Package:* a folder with an `__init__.py` file. Python then
+lets you write `from second_screen.guard import Guard`, and the modules can
+use each other.
