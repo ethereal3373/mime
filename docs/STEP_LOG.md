@@ -387,3 +387,18 @@ part. You can try it with:
   that point is inside the button's rectangle.
 - *Overlay:* extra drawing on top of the picture, in the buffer, before it
   is copied to the screen.
+
+## Stage 4, step 2b – Real click on STOP (checked together)
+
+**What we did.** `tools/try_preview.py` opens the preview while the guard
+watches our own program. You typed in the Notepad test window, clicked the red
+STOP button with your real mouse, and typed again without clicking anything
+else.
+
+**Result.**
+- The guard: STOP pressed, the preview came to the front **0 times**, no
+  fake input (only your own mouse moving).
+- You: the letters typed after the click **still landed in Notepad**.
+
+So the STOP button can be pressed in the middle of your work without taking
+the keyboard away from you.
