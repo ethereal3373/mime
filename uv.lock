@@ -579,7 +579,7 @@ wheels = [
 [[package]]
 name = "second-screen"
 version = "0.5.0"
-source = { editable = "." }
+source = { virtual = "." }
 dependencies = [
     { name = "mcp" },
 ]
