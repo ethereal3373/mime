@@ -21,7 +21,7 @@ Screen gives the agent a monitor of its own that you don't need to look at.
 | **Your screen** | taken over until the agent finishes | the agent works on its own virtual monitor |
 | **Which apps** | anything on screen | only the windows you allow |
 
-**Made for desktop apps** (Notepad, forms, lists, File Explorer). For
+**Made for desktop apps** (Notepad, forms, lists). For
 websites, use Claude in Chrome instead: browsers can only be looked at here
 (see [what works](#what-works-and-what-doesnt)).
 
@@ -80,8 +80,9 @@ file):
 
 | | |
 |---|---|
-| ✅ **Classic Windows apps** (Notepad, text fields, lists, File Explorer) | click, double-click, type, scroll, Ctrl shortcuts (e.g. Ctrl+S), screenshots |
-| 📷 **Chromium and Electron apps** (Chrome, Edge, VS Code, Discord…) | screenshots and moving only. Clicking and typing there is **not possible in the background**. |
+| ✅ **Classic Windows apps** (Notepad, text fields, lists) | click, double-click, type, scroll, Ctrl shortcuts (e.g. Ctrl+S), screenshots |
+| 📷 **Chromium and Electron apps** (Chrome, Edge, Discord…) | screenshots and moving only. Clicking and typing there is **not possible in the background**. |
+| 🔒 **Never allowed, on purpose** | terminals, File Explorer, Task Manager, Registry Editor, Settings, Claude Code itself, VS Code and other editors with a terminal, password managers. From those, the agent could start any program. |
 | ❌ **Never** | Alt shortcuts, the Windows key, drag-and-drop between apps, minimized windows. Maximized windows can't be moved. |
 
 When something isn't possible in the background, Claude gets the answer
@@ -94,6 +95,9 @@ haven't been tried yet.
 
 - **Allow-list:** the agent sees and uses only windows you allowed. It has
   no tool to change that list.
+- **Block list:** programs that could start other programs (terminals, File
+  Explorer, Claude Code itself…) can never be allowed, not even by you, so
+  Second Screen can't be used to get around Claude Code's permission prompts.
 - **Stop key and STOP button**, always available.
 - **The guard:** every action is checked. If it caused any fake key or mouse
   event, or brought a window to the front, Second Screen stops itself.

@@ -98,6 +98,19 @@ a command.
   want the agent to use, and never a terminal, File Explorer or Claude Code
   itself.*
 
+**Status: fixed.** `BLOCKED_PROGRAMS` in `safety.py` covers:
+- terminals and Python
+- Explorer, Task Manager, Registry Editor, the management console, Control
+  Panel and Settings
+- Remote Desktop and the admin prompts
+- `claude.exe`
+- VS Code-type editors
+- common password managers
+
+A window whose program can't be read is refused too. Such rules are ignored,
+and the setup check says so. Ctrl+Alt+F11 plays the "refused" sound. The
+README and INSTALL.md say it plainly. `tests/test_blocked.py` covers it.
+
 ### 3. MEDIUM – the allow-list is not a wall against Claude Code itself
 
 The README says the agent "has no tool to change that list". That is true

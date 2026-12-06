@@ -198,11 +198,14 @@ it in Windows Settings → Display, but doesn't have to.
 
 ✋ **HAND NEEDED.** Ask:
 
-> Which apps may I use on my screen? For example: **Notepad**, **Paint**,
-> **File Explorer**. You can change this later.
+> Which apps may I use on my screen? For example: **Notepad** or **Paint**.
+> You can change this later.
 >
-> Good to know: in Chrome, Edge, VS Code and similar apps I can only look
-> (take screenshots), not click or type. Classic Windows apps work best.
+> Good to know: in Chrome, Edge and similar apps I can only look (take
+> screenshots), not click or type. Classic Windows apps work best. For your
+> safety, some apps can never be allowed: terminals, File Explorer, Task
+> Manager, Claude Code itself and password managers, because from there I
+> could start any program.
 
 Turn their answer into program names. Common ones:
 
@@ -218,9 +221,16 @@ their own program name never matches. Tell the person if they ask for one.
 
 Others: ask the person to open the app, then run
 `Get-Process | Where-Object MainWindowTitle | Select-Object ProcessName, MainWindowTitle`.
-`ProcessName` + `.exe` is the program name. Don't allow `explorer.exe`, which
-is also the taskbar and desktop: for File Explorer, tell the person to press
-**Ctrl+Alt+F11** on the folder window instead, once Second Screen runs.
+`ProcessName` + `.exe` is the program name.
+
+**Never allowed** (Second Screen ignores such rules and refuses them on
+Ctrl+Alt+F11): terminals (`cmd.exe`, `powershell.exe`,
+`WindowsTerminal.exe`…), `explorer.exe` (File Explorer, the taskbar and the
+desktop), Task Manager, Registry Editor, Control Panel, Settings, `claude.exe`,
+editors with a terminal (VS Code, Cursor), Python, and password managers. If
+the person asks for one, explain why: from there the agent could start any
+program, which would get around Claude Code's own permission prompts. Don't
+offer a workaround.
 
 Tell them which programs you will allow ("I'll allow: notepad.exe,
 mspaint.exe"), then save them. This is the **only** time you write this file:

@@ -14,6 +14,13 @@ How the user allows a window:
         {"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]}
      A window is allowed if its program AND (optionally) title match a rule.
 
+Programs that can NEVER be allowed (BLOCKED_PROGRAMS, below): terminals,
+File Explorer, Task Manager, Claude Code itself, password managers... In
+those, typing a line or clicking a button can start any program or change
+the system, which would get around Claude Code's own permission prompts.
+Neither config.json nor Ctrl+Alt+F11 can allow them (the hotkey plays the
+"refused" sound). A window whose program can't be read is refused too.
+
 How the user stops everything:
   Hotkey Ctrl+Alt+F12 -> every action is refused from then on, until the
   tool is restarted. (Deliberately no "resume" key: no accidental restart.)
@@ -39,6 +46,37 @@ GA_ROOT = 2
 BEEP_OK, BEEP_STOP, BEEP_REMOVED = 0x00000000, 0x00000010, 0x00000040
 
 
+# Windows the agent may never use, whatever the user allows (security review,
+# finding 2). Lower-case program file names.
+BLOCKED_PROGRAMS = {
+    # terminals and script hosts: typing a line runs it
+    "cmd.exe", "powershell.exe", "pwsh.exe", "powershell_ise.exe", "windowsterminal.exe", "wt.exe",
+    "openconsole.exe", "conhost.exe", "wsl.exe", "wslhost.exe", "bash.exe", "mintty.exe",
+    "putty.exe", "python.exe", "pythonw.exe", "py.exe", "pyw.exe",
+    # Windows' own control centers: they start programs or change the system
+    "explorer.exe", "taskmgr.exe", "regedit.exe", "regedt32.exe", "mmc.exe", "control.exe",
+    "rundll32.exe", "systemsettings.exe", "msconfig.exe", "mstsc.exe", "sudo.exe",
+    "consent.exe", "credentialuibroker.exe",
+    # Claude itself: the agent could answer its own permission prompts
+    "claude.exe",
+    # editors with a built-in terminal
+    "code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe",
+    # password managers
+    "keepass.exe", "keepassxc.exe", "1password.exe", "bitwarden.exe", "dashlane.exe",
+    "nordpass.exe", "enpass.exe", "roboform.exe",
+}
+
+
+def is_blocked_program(program):
+    """True if this program may never be used by the agent ('?' = unknown -> blocked)."""
+    program = program.lower().strip()
+    return program in BLOCKED_PROGRAMS or program in ("", "?")
+
+
+def program_of(hwnd):
+    return win32.process_name(win32.thread_and_process(hwnd)[1]).lower()
+
+
 class NotAllowed(Exception):
     """The window is not on the allow-list (or is gone)."""
 
@@ -60,6 +98,7 @@ class Safety:
     # --- config rules --------------------------------------------------------
     def _load_rules(self):
         self.options = {}                    # other settings, e.g. "preview"
+        self.blocked_rules = []              # rules naming a blocked program: ignored
         if not self.config_path.exists():
             return []
         data = json.loads(self.config_path.read_text(encoding="utf-8"))
@@ -69,14 +108,18 @@ class Safety:
             program = str(rule.get("program", "")).lower().strip()
             if not program:
                 continue   # a rule must at least name the program
+            if is_blocked_program(program):
+                self.blocked_rules.append(program)
+                print(f"second-screen: the rule for {program} is ignored - that program can never "
+                      "be allowed (it could start other programs)", file=sys.stderr)
+                continue
             rules.append({"program": program,
                           "title_contains": str(rule.get("title_contains", "")).lower()})
         return rules
 
-    def _matches_rule(self, hwnd):
+    def _matches_rule(self, hwnd, program):
         if not self.rules:
             return False
-        program = win32.process_name(win32.thread_and_process(hwnd)[1]).lower()
         title = win32.window_text(hwnd).lower()
         return any(rule["program"] == program and rule["title_contains"] in title
                    for rule in self.rules)
@@ -87,10 +130,13 @@ class Safety:
             return False
         if user32.GetAncestor(hwnd, GA_ROOT) != hwnd:
             return False   # only top-level windows can be allowed
+        program = program_of(hwnd)
+        if is_blocked_program(program):
+            return False   # never, whatever the user allowed
         with self.lock:
             if hwnd in self.hotkey_allowed:
                 return True
-        return self._matches_rule(hwnd)
+        return self._matches_rule(hwnd, program)
 
     def check(self, hwnd):
         """Raise Stopped / NotAllowed unless the agent may act on hwnd now."""
@@ -122,6 +168,11 @@ class Safety:
         """Allow the window that is in front now, or remove it again."""
         hwnd = user32.GetAncestor(user32.GetForegroundWindow(), GA_ROOT)
         if not hwnd:
+            return
+        if is_blocked_program(program_of(hwnd)):
+            user32.MessageBeep(BEEP_STOP)    # refused: this program can never be allowed
+            print("second-screen: that window's program can never be allowed "
+                  "(it could start other programs)", file=sys.stderr)
             return
         with self.lock:
             if hwnd in self.hotkey_allowed:

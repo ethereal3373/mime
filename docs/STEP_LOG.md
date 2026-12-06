@@ -960,3 +960,32 @@ fake code and checks four things:
 
 All 4 checks OK. The review was committed together with this fix, so the
 hole was public only once it was closed.
+
+## Security fix 2: a block list for "powerful" windows
+
+The second finding: some windows give the agent far more than a window. In
+a terminal, typing a line runs it. File Explorer's address bar starts
+programs. In the window where Claude Code runs, the agent could even answer
+its own permission prompts. Allowing one of those would get around Claude
+Code's permission system.
+
+**The fix:** a built-in block list in `safety.py`. Nobody can allow these
+programs, not even you:
+- terminals and Python
+- File Explorer (also the taskbar and the desktop), Task Manager, Registry
+  Editor, Control Panel, Settings, Remote Desktop
+- Claude Code itself
+- editors with a built-in terminal
+- common password managers
+
+A window whose program can't be read counts as blocked too.
+- A config rule for a blocked program is ignored, and `second-screen check`
+  says so.
+- Ctrl+Alt+F11 on such a window plays the "refused" sound and does nothing.
+- The README and INSTALL.md now say this plainly. File Explorer is no longer
+  listed as a working app.
+
+**Test:** the new `tests/test_blocked.py` uses the taskbar (it belongs to
+explorer.exe) as the powerful window. All 8 checks OK: the list, a rule for
+explorer.exe ignored, the action refused, the setup check's note, and
+Ctrl+Alt+F11 refused. The hotkey is simulated, so no keys are pressed.
