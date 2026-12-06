@@ -31,7 +31,8 @@ from ctypes import wintypes
 
 from . import paths
 from .monitors import agent_monitor, safe_python_args, safe_python_env
-from .safety import MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_F10, VK_F11, VK_F12, is_blocked_program, running_as_admin
+from .safety import (MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_F10, VK_F11, VK_F12, is_blocked_program,
+                     is_path, normal_path, running_as_admin)
 from .win32 import kernel32, user32
 
 RUNNING_MUTEX = "Local\\SecondScreenServer"   # exists while a server runs (any session of this user)
@@ -111,8 +112,9 @@ def check_config():
     preview = str(data.get("preview", "when_used"))
     if preview not in ("when_used", "at_start", "hotkey_only"):
         return "FAIL", f"{path}: preview is '{preview}'", "Use when_used, at_start or hotkey_only."
-    blocked = sorted({str(r.get("program", "")).lower() for r in rules
-                      if str(r.get("program", "")).strip() and is_blocked_program(str(r.get("program", "")))})
+    names = [str(r.get("program", "")).strip() for r in rules]
+    names = [os.path.basename(normal_path(n)) if is_path(n) else n.lower() for n in names if n]
+    blocked = sorted({n for n in names if is_blocked_program(n)})
     if blocked:
         return ("NOTE", f"{path}: the rule(s) for {', '.join(blocked)} are ignored",
                 "These programs can never be allowed: they could start other programs "

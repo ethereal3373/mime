@@ -13,6 +13,9 @@ How the user allows a window:
      the folder %LOCALAPPDATA%/second-screen, see paths.py), e.g.
         {"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]}
      A window is allowed if its program AND (optionally) title match a rule.
+     "program" can also be a FULL PATH, e.g. "C:\\Windows\\System32\\notepad.exe":
+     then only that exact program file matches, not any other file that
+     happens to be called notepad.exe.
 
 Programs that can NEVER be allowed (BLOCKED_PROGRAMS, below): terminals,
 File Explorer, Task Manager, Claude Code itself, password managers... In
@@ -73,6 +76,16 @@ def is_blocked_program(program):
     return program in BLOCKED_PROGRAMS or program in ("", "?")
 
 
+def is_path(program):
+    """A rule's "program" is a full path if it contains a folder separator."""
+    return "\\" in program or "/" in program
+
+
+def normal_path(path):
+    """Compare paths the Windows way: no case, one kind of slash, %VARIABLES% expanded."""
+    return os.path.normcase(os.path.normpath(os.path.expandvars(path)))
+
+
 def program_of(hwnd):
     return win32.process_name(win32.thread_and_process(hwnd)[1]).lower()
 
@@ -128,24 +141,35 @@ class Safety:
         self.options = {k: v for k, v in data.items() if k not in ("allow", "_help")}
         rules = []
         for rule in data.get("allow", []):
-            program = str(rule.get("program", "")).lower().strip()
+            program = str(rule.get("program", "")).strip()
             if not program:
                 continue   # a rule must at least name the program
-            if is_blocked_program(program):
-                self.blocked_rules.append(program)
-                print(f"second-screen: the rule for {program} is ignored - that program can never "
+            path = normal_path(program) if is_path(program) else ""
+            name = os.path.basename(path) if path else program.lower()
+            if is_blocked_program(name):
+                self.blocked_rules.append(name)
+                print(f"second-screen: the rule for {name} is ignored - that program can never "
                       "be allowed (it could start other programs)", file=sys.stderr)
                 continue
-            rules.append({"program": program,
+            rules.append({"program": name, "path": path,
                           "title_contains": str(rule.get("title_contains", "")).lower()})
         return rules
 
-    def _matches_rule(self, hwnd, program):
+    def _matches_rule(self, hwnd, program, pid):
         if not self.rules:
             return False
         title = win32.window_text(hwnd).lower()
-        return any(rule["program"] == program and rule["title_contains"] in title
-                   for rule in self.rules)
+        full_path = None
+        for rule in self.rules:
+            if rule["program"] != program or rule["title_contains"] not in title:
+                continue
+            if not rule["path"]:
+                return True
+            if full_path is None:
+                full_path = normal_path(win32.process_path(pid))
+            if full_path == rule["path"]:
+                return True
+        return False
 
     # --- questions the actions ask ----------------------------------------------
     def is_allowed(self, hwnd):
@@ -161,7 +185,7 @@ class Safety:
                 if self.hotkey_allowed[hwnd] == (pid, program):
                     return True
                 del self.hotkey_allowed[hwnd]   # the number now belongs to another window
-        return self._matches_rule(hwnd, program)
+        return self._matches_rule(hwnd, program, pid)
 
     def check(self, hwnd):
         """Raise Stopped / NotAllowed unless the agent may act on hwnd now."""

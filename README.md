@@ -74,6 +74,12 @@ file):
 "allow": [ {"program": "notepad.exe", "title_contains": ""} ]
 ```
 
+To allow only one exact program file, and not any other file that happens
+to have the same name, give its full path, e.g.
+`{"program": "C:\\Program Files\\MyApp\\myapp.exe"}`. Apps from the
+Microsoft Store change folder on every update, so use the plain name for
+those.
+
 </details>
 
 ## What works, and what doesn't

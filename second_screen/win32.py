@@ -134,19 +134,24 @@ def thread_and_process(hwnd):
     return thread, pid.value
 
 
-def process_name(pid):
-    """Program file name of a process, e.g. 'notepad.exe' ('?' if unknown)."""
+def process_path(pid):
+    """Full program path of a process, e.g. 'C:\\Windows\\System32\\notepad.exe' ('?' if unknown)."""
     handle = kernel32.OpenProcess(0x1000, False, pid)   # QUERY_LIMITED_INFORMATION
     if not handle:
         return "?"
     try:
-        size = wintypes.DWORD(260)
-        buffer = ctypes.create_unicode_buffer(260)
+        size = wintypes.DWORD(1024)
+        buffer = ctypes.create_unicode_buffer(1024)
         if kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
-            return buffer.value.rsplit("\\", 1)[-1]
+            return buffer.value
         return "?"
     finally:
         kernel32.CloseHandle(handle)
+
+
+def process_name(pid):
+    """Program file name of a process, e.g. 'notepad.exe' ('?' if unknown)."""
+    return process_path(pid).rsplit("\\", 1)[-1]
 
 
 def window_rect(hwnd):

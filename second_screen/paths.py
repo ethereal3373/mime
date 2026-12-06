@@ -25,7 +25,8 @@ CONFIG_HELP = (
     "Only YOU edit this file - the agent cannot. A window is allowed if its program "
     "matches AND its title contains the text (leave title_contains empty to allow every "
     "window of that program). Example rule: {\"program\": \"notepad.exe\", \"title_contains\": "
-    "\"notes.txt\"}. You can also allow a window by pressing Ctrl+Alt+F11 while it is in front. "
+    "\"notes.txt\"}. program can also be a full path (only that exact file matches). "
+    "Terminals, File Explorer, Claude Code and similar can never be allowed. You can also allow a window by pressing Ctrl+Alt+F11 while it is in front. "
     "preview: when_used (opens when the agent moves a window to its screen), at_start, or "
     "hotkey_only. Ctrl+Alt+F10 shows/hides the preview at any time. Restart the tool after "
     "editing this file.")

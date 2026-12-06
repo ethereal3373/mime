@@ -1093,3 +1093,24 @@ untrue.)
   15:06 run.
 
 Both reports are committed, as always.
+
+## Security fix 6: rules can name the exact program file
+
+A rule like `notepad.exe` matches any program with that file name, from any
+folder. A program could simply be called `notepad.exe` and get the same
+permission. (Low risk: it would already have to be on your PC.)
+
+**Now:** a rule's `program` can also be a full path, such as
+`C:\Program Files\MyApp\myapp.exe`. Then only that exact file matches.
+- `%SystemRoot%`-style variables work, and upper/lower case doesn't matter.
+- A full-path rule for a blocked program (like `C:\Windows\System32\cmd.exe`)
+  is still ignored, and `second-screen check` says so.
+
+Found along the way: on Windows 11, Notepad comes from the Microsoft Store,
+and its folder name contains the version, so it changes with every update.
+That's why the installer keeps writing plain names. The full path is an
+option for people who want it, and the README says when to use which.
+
+**Test:** the new `tests/test_full_path.py` has 7 checks, all OK. The
+allow-list tests still pass: `test_safety` 8/8, `test_blocked` 9/9,
+`test_rights` 7/7.

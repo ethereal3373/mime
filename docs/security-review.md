@@ -205,6 +205,14 @@ process is dropped. `tests/test_rights.py` covers it.
 **Fix:** allow (optionally) a full path in a rule. The installer writes full
 paths.
 
+**Status: fixed (optional for the person).**
+- A rule's `program` can now be a full path, and then only that exact file
+  matches. `%SystemRoot%`-style variables work.
+- The installer still writes plain names: Store apps like the new Notepad
+  live in a folder whose name changes with every update, so a full path
+  would stop matching.
+- `tests/test_full_path.py` covers it.
+
 ### 9. LOW – the downloads during install
 
 - **The driver:** the newest release is checked by signature. That is good,
