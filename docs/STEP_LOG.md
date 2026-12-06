@@ -1039,3 +1039,27 @@ to run as administrator, and it pretends a window number now belongs to
 another process. Ctrl+Alt+F11 is simulated, so no keys are pressed. The
 earlier security tests still pass: `test_blocked` 8/8, `test_folder_code`
 4/4.
+
+## Security fix 5: SECURITY.md
+
+A security policy is the file people look for before they trust a tool, and
+the place that tells them how to report a problem *privately*, so it isn't
+public before it's fixed. The new `SECURITY.md`:
+- says how to report: the Security tab → "Report a vulnerability", never a
+  public issue, and no desktop screenshots or personal data
+- explains what Second Screen protects against: only allowed windows, only
+  in the background, never powerful programs, no network, no administrator
+- explains what it can't protect against: malware already running as you,
+  or an agent you allowed to run any command
+
+The README links it, together with the security review.
+
+**Waiting for you:**
+- GitHub's private reporting is still **off** for the repo. It's one switch:
+  Settings → Security → "Private vulnerability reporting".
+- Two-factor login, protecting `main`, and a tagged release are also GitHub
+  settings or public steps, so they're left to you.
+
+(Tried and dropped: declaring "no network" in the plugin file. On its first
+start, uv downloads Python and the libraries, so the declaration would be
+untrue.)

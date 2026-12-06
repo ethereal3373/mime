@@ -160,6 +160,15 @@ protection.
   guide at the tag instead of `main`.
 - Add a `SECURITY.md` that says how to report a problem privately.
 
+**Status: partly done.**
+- **Done:** `SECURITY.md` says how to report privately and what Second
+  Screen does and doesn't protect against.
+- **Waiting for the owner** (GitHub settings and public releases):
+  - turn on private vulnerability reporting, which SECURITY.md points to
+  - two-factor login
+  - protect `main`
+  - a tagged release that the marketplace and the guide point to
+
 ### 6. LOW – running Claude Code as administrator removes a Windows protection
 
 Normally Windows blocks a normal program from sending input to admin windows.
