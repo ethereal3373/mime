@@ -242,6 +242,7 @@ Remove-Item -Recurse -Force "$env:LOCALAPPDATA\second-screen"
 uv cache clean
 Remove-Item -Recurse -Force "$(uv python dir)"
 winget uninstall astral-sh.uv
+Remove-Item -Recurse -Force "$env:APPDATA\uv", "$env:LOCALAPPDATA\uv" -ErrorAction SilentlyContinue
 ```
 
 **The virtual display driver** (any one of these):
