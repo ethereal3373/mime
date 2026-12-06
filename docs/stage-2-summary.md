@@ -49,3 +49,12 @@ The memory is mostly the MCP library and pydantic (Stage 1 without them: 38 MB).
   refuses every action (safe by design).
 - The "zero lost keystrokes while you type" proof needs you typing: it is the
   final Done test.
+
+## Added during Stage 3 prep
+
+- Tools `move_to_agent_screen` and `move_back` (8 tools in total).
+- `second_screen/monitors.py` and `second_screen/watchdog.py`: windows go back on
+  stop, on exit, after a crash (watchdog), and at the next start.
+- Idle with watchdog (60 s): server 0.000 s CPU, 74.3 / 58.7 MB; watchdog 0.000 s CPU,
+  17.0 / 10.0 MB.
+- Tests: `test_server.py` 15/15, `test_monitors.py` 7/7, `test_safety.py` 8/8.

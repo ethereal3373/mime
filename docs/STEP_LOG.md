@@ -229,3 +229,28 @@ killed hard; the watchdog put it back. No watchdog was left running afterwards.
   be one of them.
 - *Atomic write:* write a temporary file, then rename it over the old one. A
   crash at any moment leaves either the old or the new file, never half a file.
+
+## Stage 3 prep, step 3 – The server gets the agent's screen
+
+**What I did.** Two new tools for the agent:
+- `move_to_agent_screen` – put an allowed window on the agent's own monitor
+  (not brought to the front);
+- `move_back` – put it back exactly where it was.
+
+Moved windows go back automatically:
+- when you press **Ctrl+Alt+F12** (stop),
+- when the server ends normally,
+- when the server is **killed or crashes** (the watchdog),
+- and at the next start, if something was still left over.
+
+Until the virtual monitor exists, the tool honestly answers "no agent
+screen". For the tests, the agent screen was set to your real second monitor.
+
+**Tests.**
+- `tests/test_server.py`: **15/15 OK**. Moving there and back over MCP; typing
+  while the window was on the other screen; window back after the server
+  ended; window back after the server's whole process tree was killed hard.
+- `tests/test_safety.py`: 8/8 (new: the stop key runs the put-back step).
+
+**Idle (60 s).** Server: **0.000 s CPU**, 74 MB working set / 59 MB private.
+Watchdog: **0.000 s CPU**, 17 MB / 10 MB.

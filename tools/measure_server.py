@@ -22,6 +22,16 @@ from measure_idle import measure, real_python_pid  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def watchdog_pid():
+    """The watchdog process (it runs apart from the server, see monitors.py)."""
+    command = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "
+               "'second_screen.watchdog' -and $_.CommandLine -notmatch '--spawn' } | "
+               "Select-Object -First 1 -ExpandProperty ProcessId")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", command],
+                         capture_output=True, text=True).stdout.strip()
+    return int(out) if out.isdigit() else None
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--seconds", type=int, default=60)
@@ -56,6 +66,9 @@ def main():
             print(f"did some work first ({len(windows)} allowed window(s), 1 screenshot)")
         result = measure(real_python_pid(server.pid), args.seconds)
         print(f"server {'after work' if args.after_work else 'just started'}: {result}")
+        watchdog = watchdog_pid()
+        if watchdog:
+            print(f"watchdog: {measure(watchdog, 10, warmup=0)}")
     finally:
         server.stdin.close()
         server.wait(10)

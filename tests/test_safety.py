@@ -50,8 +50,11 @@ def main():
     hotkeys.ready.wait(2)
     results.append(("hotkeys registered", "already used" not in safety.hotkey_status))
 
+    stop_actions = []
+    safety.on_stop.append(lambda: stop_actions.append('windows put back'))
     win32.user32.PostThreadMessageW(hotkeys.thread_id, win32.WM_HOTKEY, HOTKEY_STOP, 0)
     time.sleep(0.3)
+    results.append(('stop runs the put-windows-back step', stop_actions == ['windows put back']))
     try:
         safety.check(notepads[0] if notepads else desktop)
         results.append(("stop refuses everything", False))

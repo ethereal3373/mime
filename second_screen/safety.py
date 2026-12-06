@@ -56,6 +56,7 @@ class Safety:
         self.stopped = threading.Event()
         self.lock = threading.Lock()
         self.hotkey_status = "not started"
+        self.on_stop = []                    # things to do when stopped (e.g. put windows back)
 
     # --- config rules --------------------------------------------------------
     def _load_rules(self):
@@ -105,10 +106,15 @@ class Safety:
         return [hwnd for hwnd in win32.top_level_windows() if self.is_allowed(hwnd)]
 
     # --- what the hotkeys do -------------------------------------------------------
-    def stop(self):
+    def stop(self, reason="by the user (Ctrl+Alt+F12)"):
         self.stopped.set()
         user32.MessageBeep(BEEP_STOP)
-        print("second-screen: STOPPED by the user (Ctrl+Alt+F12)", file=sys.stderr)
+        print(f"second-screen: STOPPED {reason}", file=sys.stderr)
+        for action in self.on_stop:
+            try:
+                action()
+            except Exception as error:      # stopping must never fail half-way
+                print(f"second-screen: while stopping: {error}", file=sys.stderr)
 
     def toggle_front_window(self):
         """Allow the window that is in front now, or remove it again."""

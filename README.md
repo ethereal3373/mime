@@ -4,8 +4,9 @@ Give an AI agent (first target: Claude Code) its own space on Windows: it operat
 allowed apps on a virtual second monitor using **background input only**, while you
 keep using your own mouse and keyboard.
 
-Status: **Stage 2 (MCP server) done** – Claude Code can use allowed windows in the
-background. Next: Stage 3 (virtual monitor).
+Status: **Stage 2 (MCP server) done**; Stage 3 code is ready and tested on a real
+second monitor. Next: install the virtual monitor driver together
+([docs/virtual-display-driver.md](docs/virtual-display-driver.md), uninstall steps first).
 
 - Research: [docs/stage-0-research.md](docs/stage-0-research.md)
 - What works in the background: [docs/stage-1-summary.md](docs/stage-1-summary.md)

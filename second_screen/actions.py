@@ -31,6 +31,7 @@ from ctypes import wintypes
 
 from . import win32
 from .guard import Guard, _GUITHREADINFO
+from .monitors import Mover, MoveError, agent_monitor
 from .safety import Safety, Stopped
 from .win32 import user32, gdi32, kernel32
 
@@ -69,8 +70,9 @@ def is_inside(child, parent):
 
 
 class Actions:
-    def __init__(self, safety: Safety):
+    def __init__(self, safety: Safety, mover: Mover | None = None):
         self.safety = safety
+        self.mover = mover or Mover()
         # AttachThreadInput (used by press_keys) needs our thread to have a
         # message queue; any PeekMessage call creates one.
         msg = wintypes.MSG()
@@ -96,7 +98,7 @@ class Actions:
         with Guard(hwnd) as guard:
             result = action()
         if guard.tool_violations:
-            self.safety.stopped.set()
+            self.safety.stop("because the guard caught a rule break")
             raise Violation("The guard caught this action breaking the rules ("
                             + "; ".join(guard.tool_violations) + "). Everything is STOPPED.")
         return result, guard.summary()
@@ -128,6 +130,7 @@ class Actions:
                 "program": win32.process_name(win32.thread_and_process(hwnd)[1]),
                 "x": left, "y": top, "width": right - left, "height": bottom - top,
                 "minimized": bool(user32.IsIconic(hwnd)),
+                "on_agent_screen": self.mover.is_moved(hwnd),
                 "input": "not possible (Chromium/Electron: read and screenshot only)"
                          if self._is_chromium(hwnd) else "background messages",
             })
@@ -310,6 +313,25 @@ class Actions:
 
         _, guard = self._guarded(hwnd, do)
         return f"Pressed {keys} in a '{win32.class_name(target)}' control. {guard}"
+
+
+    # --- the agent's screen (Stage 3) ------------------------------------------------
+    def move_to_agent_screen(self, hwnd):
+        self.safety.check(hwnd)
+        monitor = agent_monitor(self.safety.config_path)
+        if monitor is None:
+            raise NotPossible("There is no agent screen: the virtual monitor is not installed "
+                              "(and config.json names no agent_monitor).")
+        try:
+            message, guard = self._guarded(hwnd, lambda: self.mover.move_to(hwnd, monitor))
+        except MoveError as error:
+            raise NotPossible(str(error)) from error
+        return f"{message} {guard}"
+
+    def move_back(self, hwnd):
+        self.safety.check(hwnd)
+        message, guard = self._guarded(hwnd, lambda: self.mover.move_back(hwnd))
+        return f"{message} {guard}"
 
 
 def encode_png(bgra, width, height):

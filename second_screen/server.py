@@ -9,6 +9,11 @@ It only EXPOSES actions; there is no AI inside. The agent calls:
   type_text          - put text into a text field
   scroll             - scroll at x, y
   press_keys         - e.g. "enter", "f5", "ctrl+s" (no Alt, no Windows key)
+  move_to_agent_screen / move_back - put a window on the agent's own
+                       (virtual) monitor, and back where it was
+
+Windows that were moved go back on stop (Ctrl+Alt+F12), on exit, and -
+thanks to a small watchdog process - even if the server crashes.
 
 Everything runs on ONE worker thread (Windows input tricks need that), and
 every action goes through safety.py (allow-list, stop key) and the guard.
@@ -29,6 +34,7 @@ from mcp.server.mcpserver import MCPServer, Image
 from mcp.server.mcpserver.exceptions import ToolError
 
 from .actions import Actions, NotPossible, Violation
+from .monitors import Mover, restore_all, start_watchdog
 from .safety import Safety, HotkeyThread, NotAllowed, Stopped
 
 INSTRUCTIONS = """\
@@ -42,6 +48,8 @@ way: tell the user. If it answers STOPPED, the user pressed the stop key: stop."
 server = MCPServer(name="second-screen", instructions=INSTRUCTIONS, log_level="WARNING")
 
 safety = Safety()
+mover = Mover()
+safety.on_stop.append(restore_all)        # stop key: every moved window goes back
 _worker = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="win32")
 _actions = None
 
@@ -51,7 +59,7 @@ def _on_worker(function, *args, **kwargs):
     def call():
         global _actions
         if _actions is None:
-            _actions = Actions(safety)     # created on the worker thread itself
+            _actions = Actions(safety, mover)   # created on the worker thread itself
         return getattr(_actions, function)(*args, **kwargs)
     return _worker.submit(call)
 
@@ -122,7 +130,24 @@ async def press_keys(window_id: int, keys: str, x: int | None = None, y: int | N
     return await _run("press_keys", window_id, keys, x=x, y=y)
 
 
+@server.tool()
+async def move_to_agent_screen(window_id: int) -> str:
+    """Move an allowed window onto the agent's own (virtual) monitor, so you can
+    work in it without being in the user's way. It is not brought to the front."""
+    return await _run("move_to_agent_screen", window_id)
+
+
+@server.tool()
+async def move_back(window_id: int) -> str:
+    """Put a window you moved back exactly where it was on the user's screen."""
+    return await _run("move_back", window_id)
+
+
 def main():
+    leftovers = restore_all(only_if_owner_dead=True)   # after a crash of an earlier run
+    if leftovers:
+        print(f"second-screen: put {leftovers} window(s) back after an earlier crash", file=sys.stderr)
+    start_watchdog()
     hotkeys = HotkeyThread(safety)
     hotkeys.start()
     hotkeys.ready.wait(5)
@@ -131,6 +156,7 @@ def main():
     try:
         server.run(transport="stdio")
     finally:
+        restore_all()
         hotkeys.stop_listening()
         _worker.shutdown(wait=False, cancel_futures=True)
 
