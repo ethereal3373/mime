@@ -254,3 +254,23 @@ screen". For the tests, the agent screen was set to your real second monitor.
 
 **Idle (60 s).** Server: **0.000 s CPU**, 74 MB working set / 59 MB private.
 Watchdog: **0.000 s CPU**, 17 MB / 10 MB.
+
+## Check run before reporting – one unexplained guard alarm
+
+**What happened.** I reran every test before writing to you. In one run of
+`tests/test_actions.py`, the guard reported a rule break during a **click**
+on the Notepad test window. The tool did what it must: it **stopped itself**
+at once ("STOPPED because the guard caught a rule break"). My output was cut
+too short, so I lost the exact reason (fake input, or the window coming to
+the front).
+
+**What I did next.**
+- 8 more clicks on their own: all guard PASS.
+- The whole test 3 more times: 13/13 OK each time.
+- The test now prints the guard's full reason if it ever happens again.
+
+**Possible causes.** Someone used the PC in between: the test Chrome window
+had been minimized, and another Chrome window was in front. Or another
+program created fake input (the guard counts fake input from *any* program,
+which is strict on purpose). I can't prove which, so I'm reporting it
+rather than hiding it. The Done test with you typing will show it clearly.

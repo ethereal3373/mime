@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 from second_screen import win32
-from second_screen.actions import Actions, NotPossible
+from second_screen.actions import Actions, NotPossible, Violation
 from second_screen.safety import Safety, NotAllowed, Stopped
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -93,14 +93,14 @@ def main():
     refused("other window refused", NotAllowed,
             lambda: actions.click(win32.user32.GetDesktopWindow(), 1, 1))
     refused("point outside the window refused", ValueError, lambda: actions.click(np, -5, 10))
-    chrome = [w for w in windows if w["program"].lower() == "chrome.exe"]
+    chrome = [w for w in windows if w["program"].lower() == "chrome.exe" and not w["minimized"]]
     if chrome:
         refused("Chromium click refused (not possible in background)", NotPossible,
                 lambda: actions.click(chrome[0]["window_id"], 50, 200))
         png, _, _ = actions.screenshot(chrome[0]["window_id"])
         record("Chromium screenshot still works", png.startswith(b"\x89PNG"))
     else:
-        print("(test Chrome not open - Chromium checks skipped)")
+        print("(test Chrome not open or minimized - Chromium checks skipped)")
 
     safety.stopped.set()
     refused("after STOP every action is refused", Stopped, lambda: actions.screenshot(np))
@@ -112,4 +112,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Violation as error:          # print the WHOLE reason, never cut it off
+        print(f"FAIL guard violation: {error}")
+        sys.exit(1)
