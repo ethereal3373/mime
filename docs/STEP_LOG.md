@@ -109,3 +109,33 @@ keys were pressed.
 
 **Note.** The Notepad test window had been closed, so I reopened
 `scratch/test.txt` in Notepad (one tab only, checked).
+
+## Stage 2, step 3 – The actions
+
+**What I did.** `second_screen/actions.py` holds what the agent can do. Each
+one uses only the methods that passed the guard in Stage 1:
+
+| Action | How it works |
+|---|---|
+| `list_windows` | only the allowed windows (id, title, program, position, size) |
+| `screenshot` | PrintWindow; the picture is turned into PNG **in memory** and never saved |
+| `click` | posted mouse-button messages to the control under the point |
+| `type_text` | `EM_REPLACESEL`: Windows copies the whole text into the field at once |
+| `scroll` | scroll-bar messages for text fields, mouse-wheel messages otherwise |
+| `press_keys` | posted key messages; for `ctrl+s` etc. the app briefly *believes* Ctrl is down |
+
+Every action first asks the allow-list and the stop state, then runs inside
+the guard. If the guard ever catches the **tool** breaking a rule, everything
+is stopped. Refused with a clear "not possible in the background" message:
+minimized windows, Chrome/Edge/VS Code windows (screenshots still work), and
+Alt or Windows-key shortcuts. There is no real-input fallback anywhere.
+
+`tests/test_actions.py` ran every action on the Notepad test window:
+**15/15 OK**, every guard PASS. Ctrl+S really saved `scratch/test.txt`
+(the new text was in the file on disk).
+
+**New concepts.**
+- *PNG by hand:* a PNG is a small header plus the pixel rows squeezed with
+  zlib. Python can do it with no extra package.
+- *Coordinates:* the agent uses x, y from the window's top-left corner – the
+  same numbers as in the window's screenshot.
