@@ -132,6 +132,11 @@ user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WP
 user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
 kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+kernel32.OpenProcess.restype = wintypes.HANDLE
+kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD,
+                                                 wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 
 
 # --- Part 1: a "photo" of the current state ---------------------------------
@@ -147,6 +152,23 @@ def process_id(hwnd):
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     return pid.value
+
+
+def process_name(pid):
+    """Return the program file name (like 'chrome.exe') of a process id.
+    Only the file name - nothing about what the program shows."""
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return "?"
+    try:
+        size = wintypes.DWORD(260)
+        buffer = ctypes.create_unicode_buffer(260)
+        if kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+            return buffer.value.rsplit("\\", 1)[-1]
+        return "?"
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def snapshot():
@@ -295,10 +317,12 @@ class Guard:
                                 if self.target_pid and pid == self.target_pid
                                 and hwnd != self.target_hwnd)
             others = len(w.foreground_changes) - to_target - to_target_app
+            names = sorted({process_name(pid) for _, _, pid in w.foreground_changes})
             found.append(
                 f"foreground window changed {len(w.foreground_changes)} time(s): "
                 f"{to_target} to the target window, {to_target_app} to another window "
-                f"of the target's program, {others} to other programs (maybe you)"
+                f"of the target's program, {others} to other programs (maybe you) "
+                f"[programs: {', '.join(names)}]"
             )
         if self.before["foreground"] != self.after["foreground"]:
             found.append("a different window is in front than before")

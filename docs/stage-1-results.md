@@ -114,3 +114,40 @@ window needs to come to the front. To stay safe it would only ever be used
 on the separate test-profile Chrome, never on the user's own Chrome, and
 through a private pipe (`--remote-debugging-pipe`) instead of a network
 port, so other programs on the PC can't use it.
+
+## Chrome through CDP (Chrome DevTools Protocol) – 2026-12-06
+
+Same test page, same separate test Chrome, but started with its remote-control
+channel switched on (`--remote-debugging-port=0`: a random port on 127.0.0.1,
+this PC only, test profile only). Commands go *into* Chrome over a local
+WebSocket, not through Windows' mouse/keyboard. Script: `spike/browser_cdp_test.py`.
+
+| Action | CDP method | Works? | Rules kept? | Runs |
+|---|---|---|---|---|
+| Read page state | `Runtime.evaluate` | ✅ | ✅ | 3 runs |
+| Capture image | `Page.captureScreenshot` (memory only) | ✅ | ✅ | 3 runs – even while the window is covered |
+| Click a button | `Input.dispatchMouseEvent` press/release | ✅ | ✅ | 3 runs |
+| Type (incl. àè €) | click into the box + `Input.insertText` | ✅ | ✅ | 3 runs |
+| Type key by key | `Input.dispatchKeyEvent` | ✅ | ✅ | 3 runs |
+| Scroll down / up | `mouseWheel` **with focus emulation on** | ✅ | ✅ | 2 runs (without focus emulation the covered page counts as "hidden" and the wheel command never finishes) |
+| Click a canvas | `Input.dispatchMouseEvent` | ✅ | ✅ | 3 runs |
+| Drag a slider | press / move ×8 / release | ✅ | ✅ | 3 runs |
+| Start the test Chrome | minimized + not activated | ✅ | ⚠️ | passed once while the user was active; failed 4× while the user was away – see below |
+
+### Notes
+- **Starting apps:** Windows blocks programs from grabbing the front window
+  while the user is actively using the PC, but allows it after a while
+  without mouse/keyboard activity. Chrome asks for the front on start-up, so
+  whether it gets it depends on the user's activity. Conclusion: the tool
+  must only start apps when the user asks for it.
+- Closing the test Chrome from outside (`WM_CLOSE`) made Chrome think it had
+  crashed; its "Restore pages?" popup then jumped to the front on the next
+  start. Fixed by closing it with CDP `Browser.close` and starting it with
+  `--hide-crash-restore-bubble`.
+- The guard now also names the *program file* (e.g. `chrome.exe`) of every
+  window that comes to the front, to tell "the tool did it" from "the user did it".
+
+### Conclusion for browsers
+With CDP, the browser goes from "read only" to **fully usable in the
+background** – but only for a browser *started by the tool* with CDP on (the
+separate test profile), never the user's own Chrome.

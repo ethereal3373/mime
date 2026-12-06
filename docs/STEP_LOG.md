@@ -1,0 +1,38 @@
+# Step log – what was done, in plain language
+
+You asked me (2026-12-06) to keep going on my own while you were away.
+Each entry below is one step = one commit on GitHub. Read them in order.
+
+## Stage 1, step 6 – Chrome remote control (CDP)
+
+**What I did.** I closed the old test Chrome, started it again with Chrome's
+own remote-control channel switched on, and ran the same browser tests
+through that channel: read, picture, click, type, scroll, canvas click,
+slider drag. All 8 worked, and the guard found no fake input and no
+window coming to the front – twice in a row.
+
+**Why.** Every Windows-level way of *acting* on Chrome (UI Automation,
+window messages) either pulled Chrome to the front or was ignored.
+CDP talks to Chrome *from the inside*, so no window has to be in front.
+
+**New concepts.**
+- *CDP (Chrome DevTools Protocol):* the language Chrome's developer tools use
+  to control a page. A program sends messages like "press the mouse at
+  x=120, y=80" and Chrome treats them as if they came from a mouse – but
+  only inside that page, never your real mouse.
+- *WebSocket:* a connection that stays open so both sides can send messages
+  back and forth. CDP uses one, here only on `127.0.0.1` (this PC).
+- *Focus emulation:* a CDP switch that makes the page behave as if its window
+  were in front, while the real window stays behind. Without it, Chrome
+  saves energy on covered windows and refused to scroll.
+
+**Problems found and fixed.**
+- Chrome showed a "Restore pages?" popup that jumped to the front, because I
+  had closed it from outside and it thought it had crashed. Now it is closed
+  cleanly (`Browser.close`) and started with that popup switched off.
+- Starting Chrome without it jumping to the front only worked while you were
+  using the PC. Windows lets programs take the front when nobody has touched
+  mouse or keyboard for a while. So: the tool only starts apps when you ask.
+
+**Safety.** Only the separate test Chrome (own empty profile in
+`scratch/chrome-profile`) had CDP switched on. Your Chrome was not touched.
