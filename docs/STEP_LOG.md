@@ -197,3 +197,35 @@ needs admin rights, so we do it together.
   Windows believe a monitor is connected. Windows then draws a desktop for it
   like for a real screen – nobody sees it unless you look at it.
 - *pnputil:* Windows' built-in command-line tool to list and remove drivers.
+
+## Stage 3 prep, step 2 – Moving windows to another screen and back
+
+**What I did.**
+- `second_screen/monitors.py` lists the monitors and finds the **agent's
+  screen**: the Virtual Display Driver's monitor, or the one named in
+  `config.json` as `"agent_monitor"`. Today it correctly finds *none*
+  (the driver isn't installed yet).
+- It moves a window to another monitor and back **without activating it**
+  (`SetWindowPos` with "no activate, no Z-order change"). It refuses
+  minimized/maximized windows: changing those would bring them to the front.
+- **Before** a window moves, where it was is written to a small file
+  (`%LOCALAPPDATA%\second-screen\moved-windows.json`; handles and positions
+  only, no titles).
+- `second_screen/watchdog.py` is a tiny separate process. It sleeps until the
+  server ends – normally or by a crash – and then puts every window back.
+  It is started through a short-lived middle process, so killing the
+  server's whole process tree can't take it down too.
+- And the next start also restores anything a crash left behind, but never
+  windows that belong to a server that is still running.
+
+`tests/test_monitors.py` used the Notepad test window and your real second
+monitor: **7/7 OK**. There and back landed on the exact same pixel, with
+guard PASS both ways. In the crash test, a helper moved the window and was
+killed hard; the watchdog put it back. No watchdog was left running afterwards.
+
+**New concepts.**
+- *Process tree:* every program remembers which program started it.
+  "Kill the tree" kills all descendants, which is why the watchdog must not
+  be one of them.
+- *Atomic write:* write a temporary file, then rename it over the old one. A
+  crash at any moment leaves either the old or the new file, never half a file.
