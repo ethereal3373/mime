@@ -25,6 +25,13 @@ python -m venv .venv
 .venv\Scripts\python.exe tools\make_mcp_json.py
 ```
 
+To check that everything is in place (Windows, Python, config, the virtual monitor,
+the hotkeys and the server), run:
+
+```powershell
+.venv\Scripts\second-screen.exe check
+```
+
 Your settings live in `%LOCALAPPDATA%\second-screen\config.json`. It is created
 the first time the tool starts, with an **empty** allow-list. See
 `config.example.json` for an example rule.

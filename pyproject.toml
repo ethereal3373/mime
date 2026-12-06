@@ -25,7 +25,7 @@ spike = [
 ]
 
 [project.scripts]
-second-screen = "second_screen.server:main"
+second-screen = "second_screen.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/ethereal3373/second-screen"

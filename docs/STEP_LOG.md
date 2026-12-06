@@ -579,3 +579,58 @@ responsible.
   reinstalling.
 - *`%LOCALAPPDATA%`:* your private app folder on Windows
   (`C:\Users\<you>\AppData\Local`), where programs keep their settings.
+
+## Stage 5, step 3 – The setup check: `second-screen check`
+
+**What I did.** A new command checks whether everything is in place and says
+in plain words what to fix:
+
+```
+OK   Windows       Windows 11 (build 26300), AMD64
+OK   Python        Python 3.15.2
+OK   Config        ...\second-screen\config.json: 1 rule(s), preview when_used
+OK   Agent screen  \.\DISPLAY5 (Virtual Display Driver), 1920x1080 at (4480,0)
+OK   Hotkeys       Ctrl+Alt+F12, F11 and F10 are free.
+OK   Server        Starts and offers its 8 tools.
+
+RESULT: ready
+```
+
+- Each line is OK, NOTE (works, but read this) or FAIL (fix this first),
+  with a "->" line saying what to do. It takes about 2 seconds.
+- `--json` gives the same answer for programs. The install guide (step 5)
+  will use it.
+- `second_screen/cli.py` (new) makes `second-screen` the server and
+  `second-screen check` the check.
+- The server now sets a "running" marker that Windows removes when it ends,
+  even after a crash. With it the check knows that taken hotkeys belong to
+  Second Screen itself.
+
+**Two problems found and fixed while doing this.**
+- *A second server would undo the first one's work.* When a server ends,
+  it puts back every window in the list of moved windows, including those a
+  different server moved. So the check never starts a test server while
+  one is already running.
+- *A 30-second wait.* With a broken `config.json` the server quits right
+  away, and the check waited its full 30 seconds for an answer. It now
+  notices at once (1.6 s).
+
+**Worth knowing for step 4.** The plugin will start a server in every
+Claude Code session. Two sessions open at once means two servers, which
+fight over the hotkeys and each other's moved windows. Step 4 has to
+handle that.
+
+**Tests.** `tests/test_check.py` (new, 11 checks) makes each problem happen
+on purpose: a broken config, no virtual monitor, the stop key taken by
+another program, a server already running. Full runs:
+[14:56](test-results/2026-12-06_1456.md) 9/9, and after the fix
+[15:02](test-results/2026-12-06_1502.md) **9/9, 81 checks**.
+
+**Idle use** (60 s): server 0.0 s CPU, 72.9 MB; watchdog 0.0 s CPU,
+16.5 MB. Unchanged. The check itself only runs when you start it.
+
+**New concepts.**
+- *Exit code:* the number a program hands back when it ends. 0 means
+  "fine". The install guide can read it without understanding the text.
+- *Named mutex:* a named marker that Windows keeps only while the program
+  that made it is alive. Any program can ask whether it exists.

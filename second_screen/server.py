@@ -36,6 +36,7 @@ from typing import Literal
 from mcp.server.mcpserver import MCPServer, Image
 from mcp.server.mcpserver.exceptions import ToolError
 
+from .check import mark_server_running
 from .actions import Actions, Activity, NotPossible, Violation
 from .preview import PreviewControl
 from .monitors import Mover, restore_all, start_watchdog
@@ -156,6 +157,7 @@ async def move_back(window_id: int) -> str:
 
 
 def main():
+    running_marker = mark_server_running()   # lets `second-screen check` see that we run  # noqa: F841
     leftovers = restore_all(only_if_owner_dead=True)   # after a crash of an earlier run
     if leftovers:
         print(f"second-screen: put {leftovers} window(s) back after an earlier crash", file=sys.stderr)
