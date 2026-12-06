@@ -9,7 +9,8 @@ How the user allows a window:
   1. Hotkey Ctrl+Alt+F11 while that window is in front -> allowed
      (press again on the same window -> not allowed any more).
      A short "ding" confirms.
-  2. Or a rule in config.json (only the user edits this file), e.g.
+  2. Or a rule in config.json (only the user edits this file; it lives in
+     the folder %LOCALAPPDATA%/second-screen, see paths.py), e.g.
         {"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]}
      A window is allowed if its program AND (optionally) title match a rule.
 
@@ -28,10 +29,8 @@ import threading
 from ctypes import wintypes
 from pathlib import Path
 
-from . import win32
+from . import paths, win32
 from .win32 import user32, kernel32
-
-DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config.json"
 
 MOD_ALT, MOD_CONTROL, MOD_NOREPEAT = 0x0001, 0x0002, 0x4000
 VK_F10, VK_F11, VK_F12 = 0x79, 0x7A, 0x7B
@@ -50,7 +49,7 @@ class Stopped(Exception):
 
 class Safety:
     def __init__(self, config_path=None):
-        self.config_path = Path(config_path or os.environ.get("SECOND_SCREEN_CONFIG") or DEFAULT_CONFIG)
+        self.config_path = Path(config_path) if config_path else paths.config_path()
         self.rules = self._load_rules()
         self.hotkey_allowed = set()          # window handles allowed with Ctrl+Alt+F11
         self.stopped = threading.Event()

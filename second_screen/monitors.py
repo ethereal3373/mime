@@ -28,9 +28,9 @@ from ctypes import wintypes
 from pathlib import Path
 
 from . import win32
+from .paths import STATE_FILE
 from .win32 import user32, kernel32
 
-STATE_FILE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "second-screen" / "moved-windows.json"
 
 SWP_NOSIZE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_NOOWNERZORDER = 0x0001, 0x0004, 0x0010, 0x0200
 MOVE_FLAGS = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER

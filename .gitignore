@@ -30,3 +30,8 @@ config.json
 
 # Your personal Claude Code settings for this folder
 .claude/settings.local.json
+
+# Made by pip install -e . (package metadata, rebuilt on install)
+*.egg-info/
+build/
+dist/

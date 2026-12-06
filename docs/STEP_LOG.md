@@ -533,3 +533,49 @@ responsible.
   with your code. With no license, the default is "all rights reserved".
 - *MIT:* one of the shortest and most permissive licenses. The display
   driver we use has the same one.
+
+## Stage 5, step 2 – An installable package, and the config in your user folder
+
+**What I did.**
+- `pyproject.toml` (new) describes Second Screen as a Python package: its
+  name, its version (0.5.0), the one library it needs (`mcp`), and a
+  `second-screen` command that starts the server. uv will use this file in
+  step 4. For now it is installed in the existing `.venv` with
+  `pip install -e .`.
+- `requirements.txt` is gone. `comtypes` and `websockets` were only used by
+  the Stage 1 experiments, so they are now an optional extra called `spike`.
+- `second_screen/paths.py` (new) says where the tool keeps its files:
+  `%LOCALAPPDATA%\second-screen\` holds `config.json` and `moved-windows.json`.
+  The first time the tool runs, it moves an old `config.json` from the project
+  folder there (yours, with its 1 rule, was moved). If there is none, it
+  creates one with an **empty** allow-list, so a new user starts with
+  nothing allowed. `SECOND_SCREEN_CONFIG` still points somewhere else (the
+  tests use it).
+- `tools/run_all_tests.py` (new, at your request): runs every test and
+  writes a report to `docs/test-results/`, which goes to GitHub with each
+  step. It keeps only check names, OK/FAIL and CPU numbers. The details
+  can contain window titles, so they are left out.
+
+**Test runs.**
+- Two runs before the report tool existed did not count. A Second Screen
+  server left running by the Done-test session held the hotkeys, and a server
+  that can't own its stop key refuses everything, as designed.
+- [14:47](test-results/2026-12-06_1447.md): 7 of 8. `test_actions` stopped
+  at its first action with a guard alarm: Notepad came to the front once.
+- [14:49](test-results/2026-12-06_1449.md): **8 of 8, 70 checks OK.**
+- Both alarms happened right after Notepad had just been opened, and
+  `test_actions` alone also passed 13/13. My best guess: a freshly started
+  Notepad brings itself forward once more while it finishes loading. Not
+  proven. This is the same alarm as the unexplained one from Stage 4.
+
+**Idle use** (server started, nothing to do, 60 s): 0.0 s CPU, 72.7 MB
+(57.4 MB private). Watchdog: 0.0 s CPU, 16.4 MB. Same as Stage 4.
+
+**New concepts.**
+- *Package:* code with a label (`pyproject.toml`) that tools like pip and uv
+  can install with one command, together with what it needs.
+- *Editable install (`-e`):* the package is "installed", but Python keeps
+  reading the files in the project folder, so changes count without
+  reinstalling.
+- *`%LOCALAPPDATA%`:* your private app folder on Windows
+  (`C:\Users\<you>\AppData\Local`), where programs keep their settings.

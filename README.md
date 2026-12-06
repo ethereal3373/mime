@@ -21,10 +21,13 @@ Driver install/uninstall: [docs/virtual-display-driver.md](docs/virtual-display-
 ```powershell
 cd C:\Users\geral\OneDrive\Desktop\projects\second-screen
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-copy config.example.json config.json
+.venv\Scripts\python.exe -m pip install -e .
 .venv\Scripts\python.exe tools\make_mcp_json.py
 ```
+
+Your settings live in `%LOCALAPPDATA%\second-screen\config.json`. It is created
+the first time the tool starts, with an **empty** allow-list. See
+`config.example.json` for an example rule.
 
 Then open Claude Code in this folder and approve the `second-screen` server.
 

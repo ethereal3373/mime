@@ -1,0 +1,34 @@
+# How Second Screen is packaged. uv (or pip) reads this file to install it:
+#   uv run second-screen          -> starts the MCP server
+#   pip install -e .              -> developer install into an existing .venv
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "second-screen"
+version = "0.5.0"
+description = "Background-only GUI control for AI agents on a virtual Windows monitor"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = [
+    "mcp>=2.3,<3",       # the MCP server library (how Claude Code talks to the tool)
+]
+
+[project.optional-dependencies]
+# Only for the Stage 1 experiments in spike/ and tools/measure_idle.py.
+spike = [
+    "comtypes==1.5.0",   # Windows UI Automation (COM)
+    "websockets==17.4",  # Chrome's remote-control channel (CDP)
+]
+
+[project.scripts]
+second-screen = "second_screen.server:main"
+
+[project.urls]
+Homepage = "https://github.com/ethereal3373/second-screen"
+
+[tool.setuptools]
+packages = ["second_screen"]

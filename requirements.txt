@@ -1,5 +1,0 @@
-# Python packages this project needs (install with:
-#   .venv\Scripts\python.exe -m pip install -r requirements.txt)
-comtypes==1.5.0   # lets Python use Windows UI Automation (COM)
-websockets==17.4   # talks to Chrome's remote-control channel (CDP)
-mcp==2.3.0   # the MCP server library (how Claude Code talks to the tool)
