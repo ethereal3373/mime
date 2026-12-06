@@ -1,0 +1,12 @@
+{
+  "name": "second-screen",
+  "description": "Second Screen: background-only GUI control for Claude Code on a virtual Windows monitor.",
+  "owner": { "name": "ethereal3373", "url": "https://github.com/ethereal3373" },
+  "plugins": [
+    {
+      "name": "second-screen",
+      "source": "./",
+      "description": "Claude uses allowed Windows apps on its own virtual monitor, in the background, while you keep working."
+    }
+  ]
+}

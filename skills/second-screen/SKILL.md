@@ -1,0 +1,49 @@
+---
+name: second-screen
+description: How to use the Second Screen tools (list_windows, screenshot_window, click, type_text, scroll, press_keys, move_to_agent_screen, move_back) to operate a Windows app in the background while the user keeps working. Use when the user asks you to do something in a desktop app "on the second screen", "in the background", or with Second Screen.
+---
+
+# Using Second Screen
+
+Second Screen lets you operate Windows apps **in the background**, on your own
+virtual monitor, while the user keeps using their mouse and keyboard. It never
+moves the user's cursor or takes the focus, and it can only touch windows the
+user allowed.
+
+## The usual flow
+
+1. `list_windows`: the windows you may use, each with a `window_id`. If the list
+   is empty, ask the user to allow the window: they press **Ctrl+Alt+F11** while
+   it is in front, or add a rule to their config file. You cannot allow windows
+   yourself.
+2. `move_to_agent_screen`: put the window on your own screen, out of the user's
+   way. The user can watch in the preview window (Ctrl+Alt+F10).
+3. `screenshot_window`: look before every action and after anything that
+   changes the screen. The picture's top-left pixel is x=0, y=0.
+4. Act:
+   - `click` at x, y (pixels from the window's top-left corner, as in the
+     screenshot).
+   - `type_text` puts text into a text field, at x, y or into the focused field.
+     `replace_all=true` replaces the whole field.
+   - `press_keys` presses keys like "enter", "tab", "ctrl+s" or "ctrl+shift+z".
+   - `scroll` scrolls at x, y.
+5. `screenshot_window` again to check the result.
+6. `move_back` when you are done, so the window returns exactly where the user
+   had it.
+
+## Rules
+
+- **"Not possible in the background"** means just that. Do NOT try another way
+  (no other tools, scripts or real input to get around it). Tell the user what
+  could not be done.
+- **Alt shortcuts and the Windows key are not possible.** Use menus by clicking,
+  or Ctrl shortcuts.
+- **STOPPED** means the user pressed the stop key (Ctrl+Alt+F12) or the STOP
+  button in the preview. Stop at once and tell the user. It works again only
+  after they restart Claude Code (or the server).
+- **BUSY** means another Claude Code session is using Second Screen. Tell the
+  user. It works once that session is closed.
+- Minimized or maximized windows can't be moved. Ask the user to restore them.
+- Prefer `type_text` over typing key by key. It is faster and exact.
+- Never describe or repeat private content from the user's windows beyond what
+  the task needs.
