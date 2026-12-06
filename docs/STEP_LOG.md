@@ -634,3 +634,42 @@ another program, a server already running. Full runs:
   "fine". The install guide can read it without understanding the text.
 - *Named mutex:* a named marker that Windows keeps only while the program
   that made it is alive. Any program can ask whether it exists.
+
+## Stage 5, step 4a – One server at a time
+
+**Why first.** The plugin (step 4b) starts a Second Screen server in every
+Claude Code session. With two sessions open there would be two servers,
+fighting over the hotkeys, and the one that ends would put back the windows
+the other had moved.
+
+**What I did.** Only one server *leads*: the first one that starts.
+- The lead works as before: hotkeys, watchdog, preview, putting windows back.
+- Any other server *waits*. It has no hotkeys and no watchdog, and it puts
+  nothing back. Every action answers `BUSY: Second Screen is in use by another
+  Claude Code session...`. Claude's built-in instructions say to tell you.
+- When the lead ends (or crashes), the next action of a waiting server makes
+  that server the lead.
+- It works with the same "running" marker as step 3. The lead *owns* it,
+  and Windows frees it when the lead's program ends, even after a crash.
+
+**Tests.** `tests/test_two_servers.py` (new, 8 checks) runs servers side
+by side:
+- The first server leads and the second answers BUSY.
+- The lead moves Notepad to the agent screen.
+- The waiting server ends and Notepad stays put.
+- The lead ends and Notepad goes back.
+- A waiting server then takes over.
+- No server comes to the front and there is no fake input.
+
+Full run: [15:06](test-results/2026-12-06_1506.md) **10/10, 89 checks**.
+
+**Idle use** (60 s, a leading server): 0.0 s CPU, 72.3 MB; watchdog 0.0 s,
+16.4 MB. Unchanged. A waiting server does even less (no hotkey thread, no
+watchdog), but I did not measure it separately.
+
+**New concepts.**
+- *Lead / waiting:* a common way to let several copies of a program run
+  while only one acts. In computer science it's called "leader election".
+- *Owning a mutex:* the marker from step 3 can be "taken" by one program
+  at a time. If that program dies, Windows marks the marker "abandoned",
+  and the next one can take it.

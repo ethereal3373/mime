@@ -53,6 +53,20 @@ def mark_server_running():
     return kernel32.CreateMutexW(None, False, RUNNING_MUTEX)
 
 
+kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+kernel32.WaitForSingleObject.restype = wintypes.DWORD
+WAIT_OBJECT_0, WAIT_ABANDONED = 0x0, 0x80
+
+
+def try_take_lead(marker):
+    """Only ONE server may act at a time. Returns True if this one now leads.
+
+    The marker (a mutex) is "owned" by the thread that takes it, until that
+    process ends - even by a crash ("abandoned"), which also counts as free.
+    Call it always from the same thread."""
+    return kernel32.WaitForSingleObject(marker, 0) in (WAIT_OBJECT_0, WAIT_ABANDONED)
+
+
 def server_running():
     handle = kernel32.OpenMutexW(SYNCHRONIZE, False, RUNNING_MUTEX)
     if handle:

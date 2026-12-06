@@ -15,6 +15,10 @@ It only EXPOSES actions; there is no AI inside. The agent calls:
 Windows that were moved go back on stop (Ctrl+Alt+F12), on exit, and -
 thanks to a small watchdog process - even if the server crashes.
 
+Only ONE server acts at a time (the "lead"). Each Claude Code session starts
+its own server; the others answer BUSY - no hotkeys, no watchdog, nothing put
+back - and the next one takes the lead once the leading server ends.
+
 The preview window (preview.py) runs inside this server: the agent screen
 live, the agent's last action, and a STOP button. Ctrl+Alt+F10 shows/hides it.
 
@@ -36,7 +40,7 @@ from typing import Literal
 from mcp.server.mcpserver import MCPServer, Image
 from mcp.server.mcpserver.exceptions import ToolError
 
-from .check import mark_server_running
+from .check import mark_server_running, try_take_lead
 from .actions import Actions, Activity, NotPossible, Violation
 from .preview import PreviewControl
 from .monitors import Mover, restore_all, start_watchdog
@@ -48,7 +52,8 @@ working with their own mouse and keyboard. You can only see and use windows
 the user allowed. Start with list_windows, then screenshot_window to look.
 x and y are pixels from the window's top-left corner, as in its screenshot.
 If an action answers "not possible in the background", do NOT look for another
-way: tell the user. If it answers STOPPED, the user pressed the stop key: stop."""
+way: tell the user. If it answers STOPPED, the user pressed the stop key: stop.
+If it answers BUSY, another Claude Code session is using Second Screen: tell the user."""
 
 server = MCPServer(name="second-screen", instructions=INSTRUCTIONS, log_level="WARNING")
 
@@ -62,12 +67,42 @@ preview = PreviewControl(config_path=safety.config_path, safety=safety, activity
 safety.on_stop.append(restore_all)        # stop key: every moved window goes back
 _worker = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="win32")
 _actions = None
+_marker = None                            # the "a server runs" mutex; the lead owns it
+_hotkeys = None                           # set once this server leads
+
+
+class Busy(Exception):
+    """Another server (another Claude Code session) leads."""
+
+
+def _lead_if_free():
+    """On the worker thread: lead if no other server does. True = this server leads."""
+    global _hotkeys
+    if _hotkeys is not None:
+        return True
+    if not try_take_lead(_marker):
+        return False
+    leftovers = restore_all(only_if_owner_dead=True)   # after a crash of an earlier run
+    if leftovers:
+        print(f"second-screen: put {leftovers} window(s) back after an earlier crash", file=sys.stderr)
+    start_watchdog()
+    if PREVIEW_MODE == "at_start":
+        preview.show()
+    _hotkeys = HotkeyThread(safety, on_preview=preview.toggle)
+    _hotkeys.start()
+    _hotkeys.ready.wait(5)
+    print(f"second-screen: ready. Hotkeys: {safety.hotkey_status}. "
+          f"Config: {safety.config_path} ({len(safety.rules)} rule(s)).", file=sys.stderr)
+    return True
 
 
 def _on_worker(function, *args, **kwargs):
     """Run an Actions method on the single Win32 worker thread."""
     def call():
         global _actions
+        if not _lead_if_free():
+            raise Busy("Second Screen is in use by another Claude Code session. Finish there "
+                       "(or close that session), then try again.")
         if _actions is None:
             _actions = Actions(safety, mover, activity)   # created on the worker thread itself
         return getattr(_actions, function)(*args, **kwargs)
@@ -77,6 +112,8 @@ def _on_worker(function, *args, **kwargs):
 async def _run(function, *args, **kwargs):
     try:
         return await asyncio.wrap_future(_on_worker(function, *args, **kwargs))
+    except Busy as error:
+        raise ToolError(f"BUSY: {error}") from error
     except Stopped as error:
         raise ToolError(f"STOPPED: {error}") from error
     except NotPossible as error:
@@ -157,24 +194,18 @@ async def move_back(window_id: int) -> str:
 
 
 def main():
-    running_marker = mark_server_running()   # lets `second-screen check` see that we run  # noqa: F841
-    leftovers = restore_all(only_if_owner_dead=True)   # after a crash of an earlier run
-    if leftovers:
-        print(f"second-screen: put {leftovers} window(s) back after an earlier crash", file=sys.stderr)
-    start_watchdog()
-    if PREVIEW_MODE == "at_start":
-        preview.show()
-    hotkeys = HotkeyThread(safety, on_preview=preview.toggle)
-    hotkeys.start()
-    hotkeys.ready.wait(5)
-    print(f"second-screen: ready. Hotkeys: {safety.hotkey_status}. "
-          f"Config: {safety.config_path} ({len(safety.rules)} rule(s)).", file=sys.stderr)
+    global _marker
+    _marker = mark_server_running()          # also lets `second-screen check` see that we run
+    if not _worker.submit(_lead_if_free).result():
+        print("second-screen: another session's server leads - waiting (actions answer BUSY)",
+              file=sys.stderr)
     try:
         server.run(transport="stdio")
     finally:
-        restore_all()
+        if _hotkeys is not None:             # only the lead puts windows back
+            restore_all()
+            _hotkeys.stop_listening()
         preview.hide()
-        hotkeys.stop_listening()
         _worker.shutdown(wait=False, cancel_futures=True)
 
 
