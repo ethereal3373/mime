@@ -85,11 +85,34 @@ class Stopped(Exception):
     """The user pressed the stop hotkey."""
 
 
+ADMIN_REFUSAL = ("Second Screen refuses to work while Claude Code runs as administrator: that "
+                 "would let it reach administrator windows, which Windows normally protects. "
+                 "Start Claude Code normally (not with 'Run as administrator').")
+
+
+def running_as_admin():
+    """True if this process runs elevated ("as administrator")."""
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except (AttributeError, OSError):
+        return False
+
+
+def window_identity(hwnd):
+    """(process id, program) of a window. Windows reuses window numbers after a
+    window closes, so a number alone could later point to an unrelated window."""
+    pid = win32.thread_and_process(hwnd)[1]
+    return pid, win32.process_name(pid).lower()
+
+
 class Safety:
     def __init__(self, config_path=None):
         self.config_path = Path(config_path) if config_path else paths.config_path()
         self.rules = self._load_rules()
-        self.hotkey_allowed = set()          # window handles allowed with Ctrl+Alt+F11
+        self.elevated = running_as_admin()   # then: refuse everything (see ADMIN_REFUSAL)
+        if self.elevated:
+            print("second-screen: runs as administrator -> refusing all actions", file=sys.stderr)
+        self.hotkey_allowed = {}             # Ctrl+Alt+F11: window handle -> (process id, program)
         self.stopped = threading.Event()
         self.lock = threading.Lock()
         self.hotkey_status = "not started"
@@ -126,16 +149,18 @@ class Safety:
 
     # --- questions the actions ask ----------------------------------------------
     def is_allowed(self, hwnd):
-        if self.stopped.is_set() or not hwnd or not user32.IsWindow(hwnd):
+        if self.stopped.is_set() or self.elevated or not hwnd or not user32.IsWindow(hwnd):
             return False
         if user32.GetAncestor(hwnd, GA_ROOT) != hwnd:
             return False   # only top-level windows can be allowed
-        program = program_of(hwnd)
+        pid, program = window_identity(hwnd)
         if is_blocked_program(program):
             return False   # never, whatever the user allowed
         with self.lock:
             if hwnd in self.hotkey_allowed:
-                return True
+                if self.hotkey_allowed[hwnd] == (pid, program):
+                    return True
+                del self.hotkey_allowed[hwnd]   # the number now belongs to another window
         return self._matches_rule(hwnd, program)
 
     def check(self, hwnd):
@@ -143,6 +168,8 @@ class Safety:
         if self.stopped.is_set():
             raise Stopped("STOPPED by the user (stop key Ctrl+Alt+F12 or the preview's STOP button). "
                           "Restart the tool to continue.")
+        if self.elevated:
+            raise NotAllowed(ADMIN_REFUSAL)
         if not self.is_allowed(hwnd):
             raise NotAllowed(f"Window {hwnd} is not allowed (or no longer exists). "
                              "Only the user can allow windows.")
@@ -169,17 +196,19 @@ class Safety:
         hwnd = user32.GetAncestor(user32.GetForegroundWindow(), GA_ROOT)
         if not hwnd:
             return
-        if is_blocked_program(program_of(hwnd)):
+        identity = window_identity(hwnd)
+        if self.elevated or is_blocked_program(identity[1]):
             user32.MessageBeep(BEEP_STOP)    # refused: this program can never be allowed
-            print("second-screen: that window's program can never be allowed "
-                  "(it could start other programs)", file=sys.stderr)
+            print("second-screen: that window can't be allowed "
+                  + ("(running as administrator)" if self.elevated
+                     else "(its program could start other programs)"), file=sys.stderr)
             return
         with self.lock:
-            if hwnd in self.hotkey_allowed:
-                self.hotkey_allowed.discard(hwnd)
+            if self.hotkey_allowed.get(hwnd) == identity:
+                del self.hotkey_allowed[hwnd]
                 user32.MessageBeep(BEEP_REMOVED)
             else:
-                self.hotkey_allowed.add(hwnd)
+                self.hotkey_allowed[hwnd] = identity
                 user32.MessageBeep(BEEP_OK)
 
 

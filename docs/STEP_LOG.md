@@ -1014,3 +1014,28 @@ the rules changed is also still open.
 
 Checked: the server loads, and `claude plugin validate` passes. The warnings
 are only about the missing version and icon.
+
+## Security fix 4: no work as administrator, and permissions tied to one window
+
+Two smaller findings, fixed together because both live in `safety.py`:
+
+- **As administrator:** Windows normally stops a normal program from sending
+  input to administrator windows. If Claude Code is started with "Run as
+  administrator", Second Screen would run that way too, and that protection
+  would be gone.
+  - **Now:** Second Screen refuses every action, with a message saying to
+    start Claude Code normally.
+  - Ctrl+Alt+F11 does nothing in that case.
+  - `second-screen check` reports FAIL.
+- **Window numbers get reused:** Windows gives a closed window's number to a
+  new window later. A Ctrl+Alt+F11 permission was remembered only by that
+  number.
+  - **Now:** it also remembers the window's process and program.
+  - If the number later belongs to another process, the permission is
+    dropped.
+
+**Test:** the new `tests/test_rights.py` has 7 checks, all OK. It pretends
+to run as administrator, and it pretends a window number now belongs to
+another process. Ctrl+Alt+F11 is simulated, so no keys are pressed. The
+earlier security tests still pass: `test_blocked` 8/8, `test_folder_code`
+4/4.

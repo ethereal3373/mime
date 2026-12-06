@@ -44,6 +44,7 @@ from .check import mark_server_running, try_take_lead
 from .actions import Actions, Activity, NotPossible, Violation
 from .preview import PreviewControl
 from .monitors import Mover, restore_all, start_watchdog
+from . import safety as safety_module
 from .safety import Safety, HotkeyThread, NotAllowed, Stopped
 
 INSTRUCTIONS = """\
@@ -135,6 +136,7 @@ async def list_windows() -> dict:
     Each has a window_id to pass to the other tools."""
     windows = await _run("list_windows")
     note = ("STOPPED by the user - no actions possible." if safety.stopped.is_set()
+            else safety_module.ADMIN_REFUSAL if safety.elevated
             else "Only these windows can be used." if windows
             else "No windows are allowed yet. Ask the user to allow one "
                  "(Ctrl+Alt+F11 on that window, or a rule in config.json).")

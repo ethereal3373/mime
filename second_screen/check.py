@@ -31,7 +31,7 @@ from ctypes import wintypes
 
 from . import paths
 from .monitors import agent_monitor, safe_python_args, safe_python_env
-from .safety import MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_F10, VK_F11, VK_F12, is_blocked_program
+from .safety import MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_F10, VK_F11, VK_F12, is_blocked_program, running_as_admin
 from .win32 import kernel32, user32
 
 RUNNING_MUTEX = "Local\\SecondScreenServer"   # exists while a server runs (any session of this user)
@@ -85,6 +85,10 @@ def check_windows():
     bits = platform.machine()
     if bits.upper() not in ("AMD64", "ARM64"):
         return "FAIL", f"{name} (build {build}), {bits}", "A 64-bit Windows is needed."
+    if running_as_admin():
+        return ("FAIL", f"{name} (build {build}), {bits}, running as administrator",
+                "Start Claude Code (and this check) normally, not with 'Run as administrator'. "
+                "Second Screen refuses to work as administrator.")
     if build < 19041:
         return "NOTE", f"{name} (build {build}), {bits}", "Older than Windows 10 2004: not tested."
     return "OK", f"{name} (build {build}), {bits}", ""

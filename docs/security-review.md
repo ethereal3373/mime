@@ -168,6 +168,10 @@ protection is gone.
 
 **Fix:** the server refuses to start when it runs as administrator.
 
+**Status: fixed.** The server starts, but it refuses every action with a
+clear message, and Ctrl+Alt+F11 does nothing. The setup check reports FAIL.
+`tests/test_rights.py` covers it.
+
 ### 7. LOW – a Ctrl+Alt+F11 permission is tied only to a window number
 
 Windows reuses window numbers after a window closes. In rare cases, a new,
@@ -175,6 +179,9 @@ unrelated window could inherit the permission.
 
 **Fix:** remember the program and process together with the window number,
 and check all three.
+
+**Status: fixed.** A permission whose window number now belongs to another
+process is dropped. `tests/test_rights.py` covers it.
 
 ### 8. LOW – rules match the program's file name only
 
