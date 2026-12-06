@@ -139,3 +139,31 @@ Alt or Windows-key shortcuts. There is no real-input fallback anywhere.
   zlib. Python can do it with no extra package.
 - *Coordinates:* the agent uses x, y from the window's top-left corner – the
   same numbers as in the window's screenshot.
+
+## Stage 2, step 4 – The MCP server
+
+**What I did.** `second_screen/server.py` is the program Claude Code starts
+and talks to. It offers 6 tools: `list_windows`, `screenshot_window`, `click`,
+`type_text`, `scroll`, `press_keys`. It contains no AI: it just does what is
+asked, through the actions from step 3.
+
+- All Windows work happens on **one worker thread** (the Ctrl-key trick only
+  works from a thread that has a message queue).
+- When the server starts, it registers the hotkeys. If Ctrl+Alt+F12 is
+  already taken (for example, a second copy of the server is running), this
+  copy refuses every action. That is safe, but use only one copy at a time.
+- Errors reach the agent as clear text: "Not possible in the background:
+  ...", "Not allowed: ...", "STOPPED: ...". The agent is told **not** to
+  look for another way when it gets "not possible".
+
+`tests/test_server.py` starts the server **exactly as Claude Code will** (a
+separate process talking over stdin/stdout) and calls every tool against the
+Notepad test window: **10/10 OK**, all guards PASS.
+
+**New concepts.**
+- *MCP (Model Context Protocol):* a standard way for an AI app to discover
+  and call tools. The server describes each tool (name, parameters,
+  description), and the agent decides when to call it.
+- *stdio transport:* agent and server talk through the server's
+  stdin/stdout. That's why the server must never `print()` to stdout – it
+  would corrupt the conversation – and writes its messages to stderr instead.

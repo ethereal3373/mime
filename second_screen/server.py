@@ -1,0 +1,139 @@
+"""
+server.py - the MCP server an external agent (e.g. Claude Code) talks to.
+
+It only EXPOSES actions; there is no AI inside. The agent calls:
+
+  list_windows       - which windows it may use (only the ones you allowed)
+  screenshot_window  - a picture of one window (even if covered)
+  click              - click at x, y (pixels from the window's top-left)
+  type_text          - put text into a text field
+  scroll             - scroll at x, y
+  press_keys         - e.g. "enter", "f5", "ctrl+s" (no Alt, no Windows key)
+
+Everything runs on ONE worker thread (Windows input tricks need that), and
+every action goes through safety.py (allow-list, stop key) and the guard.
+
+The conversation with the agent uses stdin/stdout, so nothing may be printed
+there; messages go to stderr. Window contents are never logged.
+
+Start (Claude Code does this itself via .mcp.json):
+    .venv\\Scripts\\python.exe -m second_screen.server
+"""
+
+import asyncio
+import concurrent.futures
+import sys
+from typing import Literal
+
+from mcp.server.mcpserver import MCPServer, Image
+from mcp.server.mcpserver.exceptions import ToolError
+
+from .actions import Actions, NotPossible, Violation
+from .safety import Safety, HotkeyThread, NotAllowed, Stopped
+
+INSTRUCTIONS = """\
+Second Screen lets you use Windows apps IN THE BACKGROUND while the user keeps
+working with their own mouse and keyboard. You can only see and use windows
+the user allowed. Start with list_windows, then screenshot_window to look.
+x and y are pixels from the window's top-left corner, as in its screenshot.
+If an action answers "not possible in the background", do NOT look for another
+way: tell the user. If it answers STOPPED, the user pressed the stop key: stop."""
+
+server = MCPServer(name="second-screen", instructions=INSTRUCTIONS, log_level="WARNING")
+
+safety = Safety()
+_worker = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="win32")
+_actions = None
+
+
+def _on_worker(function, *args, **kwargs):
+    """Run an Actions method on the single Win32 worker thread."""
+    def call():
+        global _actions
+        if _actions is None:
+            _actions = Actions(safety)     # created on the worker thread itself
+        return getattr(_actions, function)(*args, **kwargs)
+    return _worker.submit(call)
+
+
+async def _run(function, *args, **kwargs):
+    try:
+        return await asyncio.wrap_future(_on_worker(function, *args, **kwargs))
+    except Stopped as error:
+        raise ToolError(f"STOPPED: {error}") from error
+    except NotPossible as error:
+        raise ToolError(f"Not possible in the background: {error}") from error
+    except Violation as error:
+        raise ToolError(f"STOPPED: {error}") from error
+    except NotAllowed as error:
+        raise ToolError(f"Not allowed: {error}") from error
+    except (ValueError, PermissionError) as error:
+        raise ToolError(str(error)) from error
+
+
+@server.tool()
+async def list_windows() -> dict:
+    """List the windows you are allowed to use (the user decides which).
+    Each has a window_id to pass to the other tools."""
+    windows = await _run("list_windows")
+    note = ("STOPPED by the user - no actions possible." if safety.stopped.is_set()
+            else "Only these windows can be used." if windows
+            else "No windows are allowed yet. Ask the user to allow one "
+                 "(Ctrl+Alt+F11 on that window, or a rule in config.json).")
+    return {"windows": windows, "note": note}
+
+
+@server.tool()
+async def screenshot_window(window_id: int) -> Image:
+    """A picture of one allowed window, even if other windows cover it.
+    Its top-left pixel is x=0, y=0 for click, scroll and type_text."""
+    png, _, _ = await _run("screenshot", window_id)
+    return Image(data=png, format="png")
+
+
+@server.tool()
+async def click(window_id: int, x: int, y: int, button: Literal["left", "right"] = "left",
+                double: bool = False) -> str:
+    """Click at x, y inside the window (pixels from its top-left corner)."""
+    return await _run("click", window_id, x, y, button=button, double=double)
+
+
+@server.tool()
+async def type_text(window_id: int, text: str, x: int | None = None, y: int | None = None,
+                    replace_all: bool = False) -> str:
+    """Type text into a text field: the one at x, y if given, otherwise the field
+    that has the keyboard focus in that window. The text goes in at the caret.
+    replace_all=True replaces everything in the field."""
+    return await _run("type_text", window_id, text, x=x, y=y, replace_all=replace_all)
+
+
+@server.tool()
+async def scroll(window_id: int, x: int, y: int, direction: Literal["up", "down"] = "down",
+                 amount: int = 3) -> str:
+    """Scroll the part of the window at x, y. amount = number of wheel notches (1-50)."""
+    return await _run("scroll", window_id, x, y, direction=direction, amount=amount)
+
+
+@server.tool()
+async def press_keys(window_id: int, keys: str, x: int | None = None, y: int | None = None) -> str:
+    """Press a key or shortcut, e.g. "enter", "tab", "f2", "ctrl+s", "ctrl+shift+z".
+    Alt and the Windows key are not possible in the background.
+    Goes to the focused control, or to the control at x, y if given."""
+    return await _run("press_keys", window_id, keys, x=x, y=y)
+
+
+def main():
+    hotkeys = HotkeyThread(safety)
+    hotkeys.start()
+    hotkeys.ready.wait(5)
+    print(f"second-screen: ready. Hotkeys: {safety.hotkey_status}. "
+          f"Config: {safety.config_path} ({len(safety.rules)} rule(s)).", file=sys.stderr)
+    try:
+        server.run(transport="stdio")
+    finally:
+        hotkeys.stop_listening()
+        _worker.shutdown(wait=False, cancel_futures=True)
+
+
+if __name__ == "__main__":
+    main()
