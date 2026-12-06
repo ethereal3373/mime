@@ -19,6 +19,12 @@ it safer?**
   much more than the README says.
 - Fixing those two, plus a few smaller points, puts it in good shape.
 
+**Update, same day:**
+- Both high findings are **fixed**, and so are findings 4, 6 and 7.
+- `SECURITY.md` was added.
+- What's left is mostly GitHub settings and a release, which need the owner.
+  See the table at the end.
+
 ## What Second Screen can and cannot do (the attack surface)
 
 | | |
@@ -230,14 +236,19 @@ possible, but it changes every commit id.
   block the server's running marker. That is outside what any normal program
   can defend against.
 
-## Proposed order of fixes
+## Order of fixes, and where they stand
 
-| # | What | Size |
+| # | What | Status |
 |---|---|---|
-| 1 | `-P` everywhere the server or watchdog starts (finding 1) | tiny |
-| 2 | Built-in block list + clear wording (finding 2) | small |
-| 3 | Agent instructions on window text, honest README wording, config-change notice, optional deny rule (3, 4) | small |
-| 4 | Refuse to run as admin, permission tied to program + process (6, 7) | small |
-| 5 | SECURITY.md, tagged release, pinned marketplace and guide, pinned driver (5, 9) | small |
-| 6 | On GitHub, by you: two-factor login, protect `main`, noreply email (5, 10) | settings |
+| 1 | `-P` everywhere the server or watchdog starts (finding 1) | ✅ fixed, commit 1c5a359 |
+| 2 | Built-in block list + clear wording (finding 2) | ✅ fixed, commit b24f486 |
+| 3 | Agent instructions on window text, honest README wording (3, 4) | ✅ done, commit 9b5e451 |
+| 3b | Claude Code deny rule for the config folder, notice when rules changed (3) | open: needs a test in a live session |
+| 4 | Refuse to run as admin, permission tied to program + process (6, 7) | ✅ fixed, commit 94c1e94 |
+| 5 | SECURITY.md (5) | ✅ done, commit 7c2cd73 |
+| 5b | Tagged release, pinned marketplace and guide, pinned driver (5, 9) | open: needs the owner's OK (public release) |
+| 6 | On GitHub, by the owner: private reporting on, two-factor login, protect `main`, noreply email (5, 10) | open: settings |
 | – | Full-path rules (8) | optional |
+
+Each fix has its own test (`test_folder_code`, `test_blocked`, `test_rights`),
+which runs with every full test run.
