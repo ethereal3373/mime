@@ -7,9 +7,17 @@
   "repository": "https://github.com/ethereal3373/second-screen",
   "license": "MIT",
   "keywords": ["windows", "gui", "background", "virtual-monitor", "mcp", "automation"],
+  "userConfig": {
+    "uv_path": {
+      "type": "string",
+      "title": "uv program",
+      "description": "Full path of uv.exe, so the server starts even when uv is not on PATH yet (the install guide fills this in). Leave it as uv if uv is on PATH.",
+      "default": "uv"
+    }
+  },
   "mcpServers": {
     "second-screen": {
-      "command": "uv",
+      "command": "${user_config.uv_path}",
       "args": ["run", "--project", "${CLAUDE_PLUGIN_ROOT}", "--frozen", "--quiet", "second-screen"],
       "env": { "UV_PROJECT_ENVIRONMENT": "${CLAUDE_PLUGIN_DATA}/venv" }
     }
