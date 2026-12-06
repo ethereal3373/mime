@@ -1,0 +1,109 @@
+# Developing Second Screen
+
+For people who want to change the code or run the tests. To *use* Second
+Screen, see the [README](../README.md).
+
+## Setup from a clone
+
+```powershell
+git clone https://github.com/ethereal3373/second-screen
+cd second-screen
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -e .
+.venv\Scripts\python.exe tools\make_mcp_json.py
+```
+
+`make_mcp_json.py` writes `.mcp.json`, which makes Claude Code start the server
+from this folder when you open a session here. It isn't committed, because it
+holds paths of your PC. If you also have the plugin installed, both servers
+start. Only one acts at a time; the other answers BUSY. So turn one of them
+off.
+
+Check the setup:
+
+```powershell
+.venv\Scripts\second-screen.exe check
+```
+
+With uv instead of pip: `uv run second-screen check` (it uses `uv.lock`).
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `second_screen/server.py` | the MCP server: 8 tools, one leading server at a time |
+| `second_screen/actions.py` | the background actions (window messages, PrintWindow) |
+| `second_screen/guard.py` | proves each action caused no fake input and no focus change |
+| `second_screen/safety.py` | the allow-list and the hotkeys |
+| `second_screen/monitors.py`, `watchdog.py` | moving windows to the agent screen and back, even after a crash |
+| `second_screen/preview.py` | the preview window with the STOP button |
+| `second_screen/check.py`, `cli.py` | `second-screen check` and the command line |
+| `second_screen/paths.py` | where the config and state files live |
+| `.claude-plugin/`, `skills/` | the Claude Code plugin, the marketplace and the usage skill |
+| `tests/` | tests that drive real windows (see below) |
+| `tools/` | measuring, the Done test, the test-report tool |
+| `spike/` | the Stage 1 experiments (needs `pip install -e .[spike]`) |
+
+## Tests
+
+They use real windows on your PC, so:
+- Open the Notepad test window first: `notepad scratch\test.txt` (create
+  `scratch\test.txt` if it doesn't exist).
+- Don't touch Notepad or the mouse while they run (about 2 minutes).
+- No other Second Screen server may be running, or its hotkeys get in the way.
+
+Run them all and write a report:
+
+```powershell
+.venv\Scripts\python.exe tools\run_all_tests.py --note "why this run"
+```
+
+The report goes to [test-results/](test-results/README.md). It keeps only
+check names, OK/FAIL and CPU numbers, never details, because those can
+contain window titles. Every full run is committed. Single test:
+`.venv\Scripts\python.exe -m tests.test_server`.
+
+Idle CPU and memory of the server: `.venv\Scripts\python.exe tools\measure_server.py --seconds 60`.
+
+## The Done test (the project's goal)
+
+Claude Code fills in and saves `scratch\test.txt` in Notepad on the agent
+screen, using only the Second Screen tools, while you type in a checker
+window. The checker proves nothing of yours was lost or disturbed. It counts
+key presses but never records them.
+
+```powershell
+.venv\Scripts\python.exe tools\done_test.py --run final
+```
+
+Type with the keyboard only until Claude Code says it is done, then press
+Ctrl+Enter. It passed on 2026-12-06: 193 of 193 key presses arrived, with no
+fake input and the cursor and front window untouched. Details are in the
+[step log](STEP_LOG.md).
+
+## Project rules
+
+- No real mouse or keyboard input, ever. If something can't be done in the
+  background, it is a "not possible in the background" error, never a
+  fallback.
+- Never move the user's cursor or take the focus. The guard proves this for
+  every action.
+- Only windows the user allowed. A stop hotkey.
+- No AI inside the tool: it only exposes actions.
+- Idle: about 0 % CPU and little memory, measured at every stage.
+- Never commit secrets, screenshots of the desktop, or logs with window
+  contents.
+
+## History
+
+| Stage | What | Summary |
+|---|---|---|
+| 0 | Research of existing tools | [stage-0-research.md](stage-0-research.md) |
+| 1 | What works in the background (Notepad, Explorer, Chromium) | [stage-1-summary.md](stage-1-summary.md) |
+| 2 | The MCP server | [stage-2-summary.md](stage-2-summary.md) |
+| 3 | The virtual monitor: moving windows there and back | [virtual-display-driver.md](virtual-display-driver.md) |
+| 4 | The preview with the agent's cursor and a STOP button | [stage-4-summary.md](stage-4-summary.md) |
+| – | The Done test | [STEP_LOG.md](STEP_LOG.md) |
+| 5 | Packaging: plugin, install guide, this README | [stage-5-plan.md](stage-5-plan.md) |
+
+Every step, in plain language: [STEP_LOG.md](STEP_LOG.md).

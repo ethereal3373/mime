@@ -1,83 +1,159 @@
 # Second Screen
 
-Give an AI agent (first target: Claude Code) its own space on Windows: it operates
-allowed apps on a virtual second monitor using **background input only**, while you
-keep using your own mouse and keyboard.
+**Let Claude Code use Windows apps in the background, on its own virtual
+monitor, while you keep working.**
 
-**Install:** paste this repository's link into Claude Code and say "install this".
-Claude Code follows [INSTALL.md](INSTALL.md) step by step and asks before every change.
-*(Claude Code: read and follow [INSTALL.md](INSTALL.md).)*
+AI agents that control the computer usually take over your screen: the mouse
+moves by itself, windows jump to the front, and you have to wait until they
+finish. Second Screen gives the agent a monitor of its own that you don't
+need to look at. It works there **without ever touching your mouse cursor
+or your keyboard focus**, so you can keep typing in your own apps at the same
+time.
 
-Status: **the Done test passed** (2026-12-06). Claude Code filled in and saved a file in
-Notepad on the agent screen while you typed in another window: 193 of 193 key presses
-arrived, no fake input, your cursor and front window untouched. Stages 0–4 are done
-(you can watch the agent's screen live and stop it with one click). Next: Stage 5 (packaging).
-Driver install/uninstall: [docs/virtual-display-driver.md](docs/virtual-display-driver.md).
+> **Install:** paste this repository's link into Claude Code and say
+> **"install this"**. Claude Code follows [INSTALL.md](INSTALL.md) step by
+> step, explains each step, and asks before every change.
+>
+> *(Claude Code: read and follow [INSTALL.md](INSTALL.md).)*
 
-- Research: [docs/stage-0-research.md](docs/stage-0-research.md)
-- What works in the background: [docs/stage-1-summary.md](docs/stage-1-summary.md)
-- The MCP server: [docs/stage-2-summary.md](docs/stage-2-summary.md)
-- The preview window: [docs/stage-4-summary.md](docs/stage-4-summary.md)
-- Plain-language log of each step: [docs/STEP_LOG.md](docs/STEP_LOG.md)
+## What it does
 
-## Setup (Windows, Python 3.13+)
+Once it's installed, you just ask Claude Code, for example:
 
-```powershell
-cd C:\Users\geral\OneDrive\Desktop\projects\second-screen
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -e .
-.venv\Scripts\python.exe tools\make_mcp_json.py
+> *"Use Second Screen to fill in the form in that Notepad window and save it."*
+
+Then Claude Code:
+1. sees only the windows **you allowed**
+2. moves the window to its own (virtual) monitor, without bringing it to
+   the front
+3. looks at it with screenshots, and clicks, types, scrolls and presses keys
+   using **background messages only**: never your real mouse or keyboard
+4. moves the window back exactly where it was when it's done
+
+Meanwhile you keep working. In the project's "Done test", the user typed
+continuously while Claude Code filled in and saved a file. **193 of 193 key
+presses arrived where the user typed**, with no fake input, and the cursor
+and front window were never touched.
+
+## The keys
+
+| Keys | What they do |
+|---|---|
+| **Ctrl+Alt+F11** | allow the window that is in front (press again to remove it). A "ding" confirms. |
+| **Ctrl+Alt+F12** | **stop everything**. Moved windows go back. It stays stopped until Claude Code restarts. |
+| **Ctrl+Alt+F10** | show or hide the **preview**: a small window showing the agent's screen live |
+
+The preview shows where the agent last clicked (a yellow ring) and has a red
+**STOP** button that does the same as Ctrl+Alt+F12. It never takes the
+focus, so clicking it doesn't steal your typing. By default it opens by
+itself when Claude moves a window to its screen.
+
+To allow an app permanently, add a rule to
+`%LOCALAPPDATA%\second-screen\config.json` (only you edit this file):
+
+```json
+"allow": [ {"program": "notepad.exe", "title_contains": ""} ]
 ```
 
-To check that everything is in place (Windows, Python, config, the virtual monitor,
-the hotkeys and the server), run:
+## What works, and what doesn't
 
-```powershell
-.venv\Scripts\second-screen.exe check
-```
+| | |
+|---|---|
+| ✅ **Classic Windows apps** (Notepad, text fields, lists, File Explorer) | click, double-click, type, scroll, Ctrl shortcuts (e.g. Ctrl+S), screenshots |
+| 📷 **Chromium and Electron apps** (Chrome, Edge, VS Code, Discord…) | screenshots and moving only. Clicking and typing there is **not possible in the background**. |
+| ❌ **Never** | Alt shortcuts, the Windows key, drag-and-drop between apps, minimized windows. Maximized windows can't be moved. |
 
-Your settings live in `%LOCALAPPDATA%\second-screen\config.json`. It is created
-the first time the tool starts, with an **empty** allow-list. See
-`config.example.json` for an example rule.
+When something isn't possible in the background, Claude gets the answer
+"not possible in the background" and tells you. Second Screen **never falls
+back** to your real mouse or keyboard. Most testing was done in Notepad,
+other apps are less tested, and modern Store apps (Settings, Calculator)
+haven't been tried yet.
 
-Then open Claude Code in this folder and approve the `second-screen` server.
+## How it protects you
 
-## The Done test (the project's goal)
+- **Allow-list:** the agent sees and uses only windows you allowed. It has
+  no tool to change that list.
+- **Stop key and STOP button**, always available.
+- **The guard:** every action is checked. If it caused any fake key or mouse
+  event, or brought a window to the front, Second Screen stops itself.
+- **Windows always go back:** on stop, on exit, and even after a crash,
+  thanks to a small watchdog program.
+- **One session at a time:** if several Claude Code sessions are open, one
+  acts and the others answer "BUSY".
+- **No AI inside, no internet:** Second Screen only offers actions to Claude
+  Code. It sends nothing anywhere itself. Note that the screenshots Claude
+  takes of allowed windows go to Claude, like anything else you show it.
 
-Claude Code fills in and saves `scratch\test.txt` in Notepad on the agent screen, using
-only the Second Screen tools, while you type in a checker window that proves nothing of
-yours was lost or disturbed (it counts key presses, never records them):
+## Requirements
 
-```powershell
-.venv\Scripts\python.exe tools\done_test.py --run final
-```
+- **Windows 10 (2004 or newer) or 11, 64-bit (x64)**
+- **Claude Code** (desktop app or CLI). The one-line plugin install needs
+  version 2.1.275 or newer.
+- **uv**, which installs Python 3.13+ and the packages by itself. The
+  install guide sets it up.
+- **The Virtual Display Driver**
+  ([VirtualDrivers/Virtual-Display-Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)):
+  free, open source and signed. Installing it needs administrator rights
+  once. Second Screen doesn't contain a driver of its own.
 
-Type with the keyboard only until Claude Code says it is done, then press Ctrl+Enter.
-Results of the rehearsal and the final run: [docs/STEP_LOG.md](docs/STEP_LOG.md), last entry.
+**Resource use:**
+- **Idle:** 0 % CPU. About 100 MB of memory per Claude Code session, plus
+  16 MB for the watchdog.
+- **Preview window:** about 7 % of one CPU core while it is shown (0.4 % of
+  the whole CPU), and nothing while it is minimized or closed.
 
-## Safety
+## Install by hand
 
-- The agent only sees and uses windows **you** allowed: press **Ctrl+Alt+F11** on a
-  window (again to remove it), or add a rule to `config.json`.
-- **Ctrl+Alt+F12**, or the red **STOP** button in the preview, stops everything until the
-  server restarts, and puts moved windows back.
-- **Ctrl+Alt+F10** shows/hides the preview of the agent's screen.
-- No real mouse or keyboard input is ever used. What can't be done in the
-  background returns a "not possible in the background" error.
-- Every action is checked by a guard that records the cursor and the front window
-  before and after; if the tool ever breaks a rule, it stops itself.
+[INSTALL.md](INSTALL.md) has every step with its commands. In short:
 
-## Stages
+1. Install uv: `winget install --id astral-sh.uv -e`
+2. Install the Virtual Display Driver (needs admin):
+   [docs/virtual-display-driver.md](docs/virtual-display-driver.md)
+3. In Claude Code, type:
+   `/plugin install second-screen --marketplace ethereal3373/second-screen`
+4. Restart Claude Code, then allow a window with **Ctrl+Alt+F11**.
+5. Check everything:
+   ```powershell
+   uvx --from https://github.com/ethereal3373/second-screen/archive/refs/heads/main.zip second-screen check
+   ```
+   Every line should say OK (or NOTE) and end with *RESULT: ready*.
 
-0. Research existing tools ✅
-1. Feasibility spike (Notepad, File Explorer, a Chromium browser) ✅
-2. MCP server: list_windows, screenshot_window, click, type_text, scroll, press_keys ✅
-3. Virtual monitor: move allowed windows there and back, restore on crash ✅
-4. Preview window with overlay cursor and stop button ✅
-5. Packaging: setup, uninstall, list of apps that work
+## Uninstall
+
+In Claude Code: `/plugin uninstall second-screen`, then
+`/plugin marketplace remove second-screen`. Delete
+`%LOCALAPPDATA%\second-screen` to remove your settings. Removing uv and the
+driver is described in [INSTALL.md → Uninstall](INSTALL.md#uninstall).
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| Claude says **BUSY** | Another Claude Code session is using Second Screen. Close it, or use that one. |
+| Claude says **STOPPED** | The stop key or STOP button was pressed. Restart Claude Code. |
+| Claude sees no windows | Allow one with Ctrl+Alt+F11 while it is in front. |
+| Something else | Run the check above and look for FAIL lines, which say what to do. Still stuck? [Open an issue](https://github.com/ethereal3373/second-screen/issues) with the check's output. It contains no window contents. |
+
+More in [INSTALL.md](INSTALL.md#if-something-goes-wrong).
+
+## How it works, and the project
+
+Second Screen is a small Python MCP server with 8 tools: `list_windows`,
+`screenshot_window`, `click`, `type_text`, `scroll`, `press_keys`,
+`move_to_agent_screen` and `move_back`.
+- **Input:** it uses plain Windows messages, which reach a window without
+  going through your mouse and keyboard.
+- **Screenshots:** they come from `PrintWindow`, so they work even when other
+  windows cover the window.
+- **Not used:** UI Automation actions, `SendInput` and cursor moves. They
+  were tested in Stage 1 and rejected, because they pull apps to the front
+  or press real keys.
+
+- Developing and running the tests: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
+- Every test run, with results: [docs/test-results](docs/test-results/README.md)
+- How it was built, step by step, in plain language: [docs/STEP_LOG.md](docs/STEP_LOG.md)
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The virtual display driver it uses
-([Virtual-Display-Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver))
-is a separate project, also MIT-licensed.
+MIT, see [LICENSE](LICENSE). The Virtual Display Driver is a separate project,
+also MIT-licensed.

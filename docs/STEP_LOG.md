@@ -779,3 +779,32 @@ uv, driver) and a table of "if something goes wrong".
   Second Screen. That is step 7.
 
 No program code changed in this step, so tests and idle use are as in step 4.
+
+## Stage 5, step 6 – The front page (README) is now the guide
+
+**What I did.** The README is written for someone who finds the repo on
+GitHub:
+- **What it does:** the problem it solves, an example request, the 4 things
+  Claude does, and the Done-test result as proof.
+- **Install:** paste the link into Claude Code and say "install this" (it
+  follows INSTALL.md), or **by hand** in 5 short steps.
+- **The keys:** F11 allow, F12 stop, F10 preview, plus the STOP button and how
+  to allow an app permanently.
+- **What works and what doesn't:** classic apps fully. Chromium/Electron
+  apps (Chrome, Edge, VS Code…) only screenshots and moving. Never Alt
+  shortcuts, the Windows key, drag-and-drop or minimized windows. It says
+  honestly what has been tested least.
+- **How it protects you:** allow-list, stop, the guard, windows always go
+  back, one session at a time, no AI inside. It also says plainly that
+  screenshots of allowed windows go to Claude.
+- **Requirements and resource use**, **Uninstall**, **If something goes
+  wrong**, **How it works**, and links to the test results and this log.
+
+The developer setup, the tests, the Done test, the project rules and the
+stage history moved to [DEVELOPMENT.md](DEVELOPMENT.md).
+
+**Checked.** Every link and `#anchor` in README, INSTALL.md and DEVELOPMENT.md
+points to something that exists. `claude plugin validate` passes, and its
+earlier advice ("the README has no install line") is gone.
+
+No program code changed, so tests and idle use are as in step 4.
