@@ -167,3 +167,19 @@ Notepad test window: **10/10 OK**, all guards PASS.
 - *stdio transport:* agent and server talk through the server's
   stdin/stdout. That's why the server must never `print()` to stdout – it
   would corrupt the conversation – and writes its messages to stderr instead.
+
+## Stage 2, step 5 – Connecting to Claude Code, and measuring
+
+**What I did.**
+- `tools/make_mcp_json.py` writes `.mcp.json`. That file tells Claude Code
+  how to start the server. It holds paths of this PC, so it is not on GitHub.
+  I generated it. The next time you open Claude Code in this folder, it asks
+  you once to approve `second-screen`.
+- `tools/measure_server.py` measured the idle server for 60 s: **0.000 s CPU**
+  just after starting, and **0.016 s** (0.03 % of one core) after doing some
+  work. Memory is about 73 MB, mostly the MCP library.
+- `docs/stage-2-summary.md` and the README sum up Stage 2.
+
+**Note.** You still have no `config.json`, so no window is allowed until you
+press Ctrl+Alt+F11 on one or create the file (copy `config.example.json`).
+That is on purpose: only you decide.
