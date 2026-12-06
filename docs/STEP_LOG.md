@@ -183,3 +183,17 @@ Notepad test window: **10/10 OK**, all guards PASS.
 **Note.** You still have no `config.json`, so no window is allowed until you
 press Ctrl+Alt+F11 on one or create the file (copy `config.example.json`).
 That is on purpose: only you decide.
+
+## Stage 3 prep, step 1 – Driver install and uninstall guide
+
+**What I did.** `docs/virtual-display-driver.md` explains how to remove the
+Virtual Display Driver (three ways, plus what to do if a screen stays black),
+how to turn it off without removing it, and how we'll install it together.
+The uninstall part comes **first**, as you asked. Nothing was installed; that
+needs admin rights, so we do it together.
+
+**New concepts.**
+- *Indirect display driver (IddCx):* a kind of Windows driver that makes
+  Windows believe a monitor is connected. Windows then draws a desktop for it
+  like for a real screen – nobody sees it unless you look at it.
+- *pnputil:* Windows' built-in command-line tool to list and remove drivers.
