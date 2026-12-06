@@ -19,7 +19,7 @@
     "second-screen": {
       "command": "${user_config.uv_path}",
       "args": ["run", "--project", "${CLAUDE_PLUGIN_ROOT}", "--frozen", "--quiet",
-               "python", "-m", "second_screen.server"],
+               "python", "-P", "-m", "second_screen.server"],
       "env": {
         "UV_PROJECT_ENVIRONMENT": "${CLAUDE_PLUGIN_DATA}/venv",
         "PYTHONPATH": "${CLAUDE_PLUGIN_ROOT}"

@@ -223,18 +223,35 @@ class Mover:
         return "Moved back to where it was." if ok else "The window no longer exists."
 
 
+# --- starting our own Python processes safely ----------------------------------------------
+PACKAGE_ROOT = Path(__file__).resolve().parent.parent   # the folder that holds second_screen/
+
+
+def safe_python_args():
+    """-P: Python must NOT look for code in the current folder. Otherwise a folder
+    the user opens in Claude Code could slip in its own 'second_screen' or 'json.py'."""
+    return ["-P"]
+
+
+def safe_python_env():
+    """The environment for our own Python processes: our package is found through
+    PYTHONPATH (its real folder), never through the current folder."""
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(p for p in (str(PACKAGE_ROOT), env.get("PYTHONPATH")) if p)
+    return env
+
+
 # --- watchdog -------------------------------------------------------------------------------
 def _spawn_quietly(arguments):
     import subprocess
     import sys
-    root = Path(__file__).resolve().parent.parent
     # The plain interpreter (not the venv launcher): the watchdog needs only the
     # standard library, and this saves one extra process.
     python = getattr(sys, "_base_executable", None) or sys.executable
     CREATE_NO_WINDOW, CREATE_BREAKAWAY_FROM_JOB = 0x08000000, 0x01000000
-    quiet = dict(cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                 stderr=subprocess.DEVNULL, close_fds=True)
-    command = [python, "-m", "second_screen.watchdog", *arguments]
+    quiet = dict(cwd=PACKAGE_ROOT, env=safe_python_env(), stdin=subprocess.DEVNULL,
+                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+    command = [python, *safe_python_args(), "-m", "second_screen.watchdog", *arguments]
     try:
         # Break away from the job object, so that whoever kills the server's
         # job (e.g. Claude Code closing it) does not kill the watchdog too.

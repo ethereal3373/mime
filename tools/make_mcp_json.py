@@ -26,7 +26,8 @@ def main():
             "second-screen": {
                 "type": "stdio",
                 "command": str(python),
-                "args": ["-m", "second_screen.server"],
+                # -P: never load code from the folder Claude Code was opened in
+                "args": ["-P", "-m", "second_screen.server"],
                 "env": {"PYTHONPATH": str(ROOT)},
             }
         }

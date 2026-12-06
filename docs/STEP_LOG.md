@@ -933,3 +933,30 @@ You asked for a plan for a demo GIF. The plan is in
   you check it for privacy, then it goes online.
 - **It is uploaded to GitHub, not committed,** so the "no screenshots in the
   repo" rule stays as it is.
+
+## Security review, and fix 1: folders you open can't run code in Second Screen
+
+You asked whether Second Screen is really safe to install. The full review is
+in [security-review.md](security-review.md): what it can and can't do, what is
+already strong, and 10 findings with fixes, most important first.
+
+The most important finding was a real hole: Claude Code starts the server in
+the folder you opened, and Python looks for code in that folder first. A
+downloaded repo with its own `second_screen` folder, or even a file called
+`json.py`, would have had its code run inside Second Screen. A harmless test
+proved it.
+
+**The fix:** Python is now started with `-P`, which means "never look in the
+current folder". That applies everywhere Second Screen starts Python: the
+plugin, the setup check, the watchdog and the developer `.mcp.json`. Our own
+code is found through its real folder instead.
+
+**Test:** the new `tests/test_folder_code.py` builds such a "bad folder" with
+fake code and checks four things:
+- the plugin uses `-P`
+- without `-P` the fake code really would run (so the test can see it)
+- with the plugin's command, the real server answers
+- the helper processes load the real code
+
+All 4 checks OK. The review was committed together with this fix, so the
+hole was public only once it was closed.

@@ -30,7 +30,7 @@ import threading
 from ctypes import wintypes
 
 from . import paths
-from .monitors import agent_monitor
+from .monitors import agent_monitor, safe_python_args, safe_python_env
 from .safety import MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_F10, VK_F11, VK_F12
 from .win32 import kernel32, user32
 
@@ -148,9 +148,10 @@ def check_server(timeout=30):
     the windows the first one moved."""
     if server_running():
         return "OK", "Already running in a Claude Code session (not started a second time).", ""
-    process = subprocess.Popen([sys.executable, "-m", "second_screen.server"],
+    process = subprocess.Popen([sys.executable, *safe_python_args(), "-m", "second_screen.server"],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                               text=True, encoding="utf-8", creationflags=0x08000000)  # no console window
+                               text=True, encoding="utf-8", env=safe_python_env(),
+                               creationflags=0x08000000)  # no console window
     lines = queue.Queue()
     def read():
         for line in process.stdout:
