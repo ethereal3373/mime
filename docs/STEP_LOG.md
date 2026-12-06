@@ -514,3 +514,22 @@ app the tools were built and tested on first; other apps are Stage 5's list.
   and the cursor position, with no hook.
 - *Rehearsal:* a dry run of the real test. It found the timing problem
   before the run that counts.
+
+## Stage 5, step 1 – MIT license
+
+**What I did.** Added a `LICENSE` file with the MIT license
+(copyright 2026 ethereal3373), and a short "License" section at the end of
+the README. The plan for the rest of Stage 5 is in
+[stage-5-plan.md](stage-5-plan.md).
+
+**Why.** The repo is public, but without a license nobody else is legally
+allowed to use, copy or change the code. They could only read it. MIT
+lets anyone use it for anything, as long as they keep your name and the
+license text. It gives no warranty: if it breaks something, you're not
+responsible.
+
+**New concepts.**
+- *Open-source license:* a short legal text saying what other people may do
+  with your code. With no license, the default is "all rights reserved".
+- *MIT:* one of the shortest and most permissive licenses. The display
+  driver we use has the same one.

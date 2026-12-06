@@ -61,3 +61,9 @@ Results of the rehearsal and the final run: [docs/STEP_LOG.md](docs/STEP_LOG.md)
 3. Virtual monitor: move allowed windows there and back, restore on crash ✅
 4. Preview window with overlay cursor and stop button ✅
 5. Packaging: setup, uninstall, list of apps that work
+
+## License
+
+MIT, see [LICENSE](LICENSE). The virtual display driver it uses
+([Virtual-Display-Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver))
+is a separate project, also MIT-licensed.
