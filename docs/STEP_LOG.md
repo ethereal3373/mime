@@ -917,3 +917,19 @@ description. The quick wins:
 Still open, each needs your OK: a demo GIF, a first release (v0.5.0), a
 preview image for shared links, and listing the repo in MCP directories and
 "awesome" lists.
+
+## Demo video – the plan
+
+You asked for a plan for a demo GIF. The plan is in
+[demo-plan.md](demo-plan.md). In short:
+- It becomes a short **MP4 video** (20–30 s) rather than a GIF: GitHub plays
+  MP4 right in the README, and it is sharper and smaller.
+- It shows three windows: Claude Code with the prompt, a "Your work" window
+  where you type with **live counters** (fake inputs 0, mouse moves 0), and
+  the preview where Claude fills in a made-up form.
+- **Nothing to install:** Snipping Tool records, Clipchamp edits. Both are
+  already on this PC.
+- 7 steps. Claude builds the demo window and the stage, you record and edit,
+  you check it for privacy, then it goes online.
+- **It is uploaded to GitHub, not committed,** so the "no screenshots in the
+  repo" rule stays as it is.
