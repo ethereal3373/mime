@@ -25,7 +25,10 @@ Check the setup:
 .venv\Scripts\second-screen.exe check
 ```
 
-With uv instead of pip: `uv run second-screen check` (it uses `uv.lock`).
+With uv instead of pip: `uv run python -m second_screen.cli check`. It uses
+`uv.lock`. uv installs only the libraries (`[tool.uv] package = false`), and
+the code runs from this folder, just as the plugin runs it from its own
+folder.
 
 ## Layout
 

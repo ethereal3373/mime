@@ -11,8 +11,9 @@ or your keyboard focus**, so you can keep typing in your own apps at the same
 time.
 
 > **Install:** paste this repository's link into Claude Code and say
-> **"install this"**. Claude Code follows [INSTALL.md](INSTALL.md) step by
-> step, explains each step, and asks before every change.
+> **"install this"**. Claude Code follows [INSTALL.md](INSTALL.md) and does
+> the work itself. You answer one question, name the apps it may use, and
+> restart Claude Code once.
 >
 > *(Claude Code: read and follow [INSTALL.md](INSTALL.md).)*
 

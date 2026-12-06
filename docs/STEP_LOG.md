@@ -808,3 +808,67 @@ points to something that exists. `claude plugin validate` passes, and its
 earlier advice ("the README has no install line") is gone.
 
 No program code changed, so tests and idle use are as in step 4.
+
+## Stage 5, step 7a – The clean-install test, and what it changed
+
+**The test.** I reset this PC to a stranger's starting point: uninstalled the
+test plugin and uv, and set your config aside. The driver stayed. You then
+pasted the repo link into a new Claude Code session and said "install this".
+It worked in the end, but it was **too manual and confusing**:
+- The guide told you to type `/plugin install ...`. In the desktop app that
+  didn't work. Claude then sent you looking through the plugin page, until it
+  found Claude Code's own program and installed the plugin itself. That
+  should have been the first move.
+- After the restart, the server didn't start. A session that was already
+  open had tried to start it before uv was on its PATH, and failed.
+- Allowing a window meant a key press (forgotten at the next restart) or
+  editing a file by hand.
+
+**Problems found and fixed.**
+1. **The plugin depended on uv being on PATH.** It now has a setting,
+   `uv_path`, that the installer fills in with uv's exact location. Tested
+   with uv deliberately hidden from PATH: *Connected*.
+2. **A plugin update couldn't start while a server was running.** uv wanted
+   to reinstall Second Screen and replace `second-screen.exe`, which the
+   running server holds open, and Windows doesn't allow that. Now uv installs
+   only the libraries (`[tool.uv] package = false`), and the code runs
+   straight from the plugin folder. An update never touches a running file,
+   and there is one small process fewer.
+3. **Uninstalling uv left two empty folders.** The uninstall steps now
+   remove them.
+
+**The new INSTALL.md** (you asked: Claude does as much as possible itself,
+and is clear when a hand is needed):
+- Claude does every step with its own shell, including installing the
+  plugin with Claude Code's own program (found through the running session).
+- It asks **once** at the start for permission to install everything, and
+  separately only for the display driver (admin rights).
+- Every moment that needs the person is marked **✋ HAND NEEDED**, with a
+  ready-made message: short numbered lines, what you'll see, what to reply.
+  That leaves at most 4 moments: the first question, which apps, the
+  driver's Windows prompt (only if needed), and one restart.
+- While the driver installs, Claude notices by itself when the new screen
+  appears, so there's no "tell me when it's done".
+- **The allow-list:** you decided Claude may write it **during the install
+  only**, with exactly the apps the person names. The skill still forbids it
+  at all other times. Store apps (Calculator, Settings) are flagged as not
+  working yet, because their windows belong to `ApplicationFrameHost.exe`.
+- After the restart, Claude checks the tools itself and reconnects the server
+  if needed.
+- Uninstall: Claude can do everything itself except the driver.
+
+**Checked.** The guide's own command blocks, run exactly as written:
+- step 0 finds Windows, uv, Claude Code's program and winget
+- step 3 (setup check) says *ready*
+- the step-4 wait loop sees the virtual monitor by itself
+- step 6 is safe to repeat ("already installed", "configuration saved")
+- the allow-list snippet was tested on a copy, including the single-app case
+  where PowerShell 5.1 often breaks lists
+
+Not re-run: the whole guide on a clean PC again. That is step 7b.
+
+**Idle use** with the new start command (60 s): uv 0.016 s CPU (practically
+0), Python 0.000 s. Memory **96.0 MB** working set in total (uv 22.9 MB, a
+4.2 MB launcher, the server 68.9 MB).
+
+Your `config.json` is back (1 rule).

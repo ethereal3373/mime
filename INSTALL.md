@@ -1,108 +1,145 @@
 # Installing Second Screen with Claude Code
 
 **For the person:** paste the link of this repository into Claude Code and say
-"install this". Claude Code follows this file. It explains each step, asks
-before it changes anything, and you stay in control. The whole thing takes
-about 10 minutes. You will click "Yes" on one Windows prompt (for the display
-driver), type one command, and restart Claude Code once.
+**"install this"**. Claude Code does the installing itself. You only:
 
-**For Claude Code:** the rest of this file is written to you. Follow it in
-order. Use PowerShell commands as written (Claude Code on Windows can run them
-with its shell tool).
+1. **answer one question** at the start (and a second one if a display driver
+   is needed)
+2. **say which apps** Claude may use (for example "Notepad")
+3. **click "Yes"** on a Windows prompt and one button in an installer, *only
+   if* a display driver is needed
+4. **restart Claude Code once** at the end
 
----
-
-## Rules while installing
-
-1. **Explain, then ask.** Before each step, tell the person in plain words
-   what it does and what it changes, and wait for a clear yes. One step at a
-   time.
-2. **Uninstall steps first.** Before installing anything (uv, the driver, the
-   plugin), show how to remove it again (see "Uninstall" at the end).
-3. **Admin rights only for the driver,** and only after the person agrees. The
-   person clicks the Windows prompt themselves. Never try to get around it.
-4. **Official sources only:** winget for uv, the GitHub releases of
-   `VirtualDrivers/Virtual-Display-Driver` for the driver, and
-   `ethereal3373/second-screen` for the plugin. Check the driver's signature
-   before running it.
-5. **Never edit the allow-list** (`config.json`) and **never change Claude Code
-   permission settings** yourself. Show the person what to add, and let them
-   do it. Those files decide what you may do, so the person controls them.
-6. **If a step fails, stop.** Tell the person what failed (the exact message)
-   and what you suggest. Don't improvise a workaround with other tools.
+It takes about 5 minutes.
 
 ---
 
-## Step 1 – Check the computer
+**For Claude Code:** the rest of this file is written to you.
 
-Tell the person what you are checking, then run:
+## How to work
+
+- **Do every step yourself** with your PowerShell tool. Don't send the person
+  to menus, settings pages, files or slash commands. Ask them only at the
+  moments marked **✋ HAND NEEDED**.
+- **At a ✋ moment, show the message given there.** Use the same short
+  numbered lines, one action per line, and say what they will see and what to
+  reply. Then wait for their answer. Never mix a hand-needed step with
+  explanations.
+- **Ask once, at the start** (step 1), for permission to install everything.
+  Ask again only for the display driver, because it needs admin rights. Don't
+  ask before each small step.
+- **Keep updates short:** one line per finished step, e.g. "✓ uv installed".
+- **You don't need to clone or review the repository:** the commands below
+  fetch what they need. If the person asks, you may read the code first.
+- **If a step fails:** try the fix listed under it once. If it still fails,
+  stop and tell the person in one or two sentences what failed and what you
+  suggest.
+- **Safety rules:**
+  - Write the allow-list **only in step 5**, and only with the apps the person
+    named.
+  - **Never** change Claude Code permission settings.
+  - Use **only** the official sources named here.
+
+Run each block in **one** PowerShell call. Variables like `$uv` and `$claude`
+don't survive between calls, so every block that needs them finds them again
+first.
+
+---
+
+## Step 0 – Look around (no questions, nothing changes)
 
 ```powershell
-[Environment]::OSVersion.Version; $env:PROCESSOR_ARCHITECTURE
+"windows: $([Environment]::OSVersion.Version)  $env:PROCESSOR_ARCHITECTURE"
+$uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
+if (-not $uv) { $uv = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_*\uv.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+"uv: $uv"
+$claude = (Get-Command claude -ErrorAction SilentlyContinue).Source
+if (-not $claude -and $env:CLAUDE_PID) { $claude = (Get-Process -Id $env:CLAUDE_PID -ErrorAction SilentlyContinue).Path }
+if (-not $claude) { $claude = (Get-ChildItem "$env:LOCALAPPDATA\Claude-Data\*\claude-code\*\*\claude.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }
+"claude: $claude"
+"winget: $((Get-Command winget -ErrorAction SilentlyContinue).Source)"
+if ($claude) { & $claude plugin list 2>$null | Select-String 'second-screen' }
 ```
 
-- Needed: Windows 10 or 11 (version `10.0`, build 19041 or newer) on **x64**
-  (`AMD64`).
-- On ARM64 or anything older, stop. This guide doesn't cover it; say so.
+- **Windows:** you need version 10.0 with build 19041 or newer, on **AMD64**.
+  On anything else, stop and say: "Second Screen needs 64-bit Windows 10
+  (2004 or newer) or Windows 11."
+- **claude:** this is Claude Code's own program. In the desktop app it is the
+  `claude.exe` the session runs in. You use it in step 6. If none is found,
+  step 6 has a ✋ fallback.
+- **Already installed:** if `second-screen` already shows in the plugin list,
+  this is an update or repair. Run all steps anyway. They are safe to repeat.
 
-## Step 2 – uv (installs Python and the packages for Second Screen)
+## Step 1 – One question for everything
+
+✋ **HAND NEEDED.** Ask this, with a yes/no choice if your interface has one:
+
+> I'll set up Second Screen for you. I will:
+> 1. install **uv**, a free tool that installs Python for Second Screen (no admin rights), *(leave this line out if uv was found)*
+> 2. install the **Second Screen plugin** for Claude Code,
+> 3. save the **apps you choose** as the ones I may use.
+>
+> Everything can be removed again: the steps are in the "Uninstall" section of
+> INSTALL.md, and I can do it for you. If a virtual display driver is also
+> needed, I'll ask you separately.
+>
+> **Shall I go ahead?**
+
+## Step 2 – uv
+
+Skip if step 0 found uv. Otherwise:
 
 ```powershell
-Get-Command uv -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
-```
-
-If uv is found, go to step 3. If not:
-- Explain: *uv is a free, open-source tool by Astral that installs Python
-  and the packages Second Screen needs. It doesn't need admin rights.*
-- Show its uninstall steps (end of this file) and ask. On yes:
-
-```powershell
-winget install --id astral-sh.uv -e --accept-source-agreements --accept-package-agreements
-```
-
-Claude Code won't see the new `uv` command until it restarts (step 6).
-Until then, use its full path:
-
-```powershell
+winget install --id astral-sh.uv -e --accept-source-agreements --accept-package-agreements --disable-interactivity
 $uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
 if (-not $uv) { $uv = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_*\uv.exe" | Select-Object -First 1).FullName }
 & $uv --version
 ```
 
-If winget is missing, stop and point the person to https://docs.astral.sh/uv/
-to install uv themselves.
-
-## Step 3 – First setup check
-
-This runs Second Screen's own check straight from GitHub. Nothing gets
-installed for good. uv keeps a cached copy, removed with `uv cache clean`.
+**If winget is missing**, use the official installer instead. It is also free
+and needs no admin rights:
 
 ```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+$uv = "$env:USERPROFILE\.local\bin\uv.exe"; & $uv --version
+```
+
+## Step 3 – Setup check
+
+This runs Second Screen's own check straight from GitHub. Nothing gets
+installed for good.
+
+```powershell
+$uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
+if (-not $uv) { $uv = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_*\uv.exe", "$env:USERPROFILE\.local\bin\uv.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
 & $uv tool run --quiet --from https://github.com/ethereal3373/second-screen/archive/refs/heads/main.zip second-screen check
 ```
 
-(`$uv` comes from step 2. If uv was already installed, plain `uv` works too.)
-Each line is OK, NOTE or FAIL, and a "->" line says what to do. Expected at
-this point:
-- **Agent screen FAIL** ("No virtual monitor found"): normal before step 4.
-- **Hotkeys FAIL**: another program uses Ctrl+Alt+F12. Ask the person to
-  close it, then check again. Second Screen won't act without its stop key.
-- **Config NOTE** ("no windows allowed yet"): normal. Step 7 deals with it.
-- Anything else that FAILs: stop, and show the person the line.
+Read the lines:
+- **Agent screen FAIL:** there is no virtual monitor yet. Go to step 4.
+  Otherwise skip step 4.
+- **Hotkeys FAIL:** another program uses Ctrl+Alt+F12. Tell the person:
+  "Another program uses Ctrl+Alt+F12, which Second Screen needs as its stop
+  key. Please close that program and tell me when it's done."
+- **Config NOTE** (no windows allowed): normal. Step 5 deals with it.
+- **Any other FAIL:** stop, and show the person that line and its "->" advice.
 
-If the agent screen is already OK, a virtual monitor exists: skip step 4.
+## Step 4 – The virtual monitor (only if the check said Agent screen FAIL)
 
-## Step 4 – The virtual monitor (needs admin rights)
+✋ **HAND NEEDED.** Ask:
 
-Explain:
-- *Second Screen gives me my own monitor that you don't see, so I can work
-  without getting in your way.*
-- *It uses the free, signed, open-source Virtual Display Driver
-  (github.com/VirtualDrivers/Virtual-Display-Driver). Second Screen doesn't
-  contain a driver of its own.*
-- *Installing it needs administrator rights: Windows will ask you once.*
+> Second Screen needs a virtual monitor: a screen that only I use, so I don't
+> get in your way. For that I'll install the free, signed, open-source
+> **Virtual Display Driver**
+> (github.com/VirtualDrivers/Virtual-Display-Driver).
+>
+> Windows will ask you to allow it (admin rights). To remove it later:
+> Device Manager → Display adapters → right-click "Virtual Display Driver" →
+> Uninstall device.
+>
+> **Shall I install it?**
 
-First show the **driver uninstall steps** (end of this file), then ask. On yes:
+On yes, download it and check the signature:
 
 ```powershell
 $release = Invoke-RestMethod https://api.github.com/repos/VirtualDrivers/Virtual-Display-Driver/releases/latest
@@ -110,150 +147,212 @@ $asset = $release.assets | Where-Object name -like 'VirtualDriverControl-*-x64.e
 $folder = Join-Path $env:TEMP 'second-screen-driver'; New-Item -ItemType Directory -Force $folder | Out-Null
 $installer = Join-Path $folder $asset.name
 Invoke-WebRequest $asset.browser_download_url -OutFile $installer
-"$($release.tag_name)  $($asset.name)  $([math]::Round($asset.size/1MB)) MB"
 $signature = Get-AuthenticodeSignature $installer
-$signature.Status; $signature.SignerCertificate.Subject
+"$($release.tag_name)  $($asset.name)  signature: $($signature.Status)  $($signature.SignerCertificate.Subject)"
 ```
 
-- Continue **only if** the status is `Valid` and the signer starts with
+- Continue **only if** the signature is `Valid` and the signer starts with
   `CN=SignPath Foundation`. Otherwise delete the file, stop, and tell the
   person.
-- Then start it. Windows asks the person for admin rights:
+- Then start the installer:
 
 ```powershell
-Start-Process $installer
+Start-Process (Get-ChildItem "$env:TEMP\second-screen-driver\VirtualDriverControl-*-x64.exe" | Select-Object -First 1).FullName
 ```
 
-Then guide the person (they click, not you):
-1. Approve the Windows prompt ("Yes").
-2. In the Virtual Driver Control app: **Dashboard → Display driver lifecycle →
-   Download & install**. Wait for **"Driver online"**.
-3. Set the number of virtual displays to **1**.
-4. Optional: Windows Settings → System → Display. Place the new screen out of
-   the way (e.g. to the right) at 1920 × 1080.
-5. If Windows says `VCRUNTIME140.dll` is missing, they need the Microsoft
-   Visual C++ Redistributable (x64): `winget install Microsoft.VCRedist.2015+.x64`.
+✋ **HAND NEEDED.** Show this:
 
-Then run the check from step 3 again. **Agent screen** must now be OK.
+> A window called **Virtual Driver Control** is opening.
+> 1. Windows asks "Do you want to allow this app to make changes?" → click **Yes**.
+> 2. In Virtual Driver Control, click **Download & install** (on the Dashboard, under "Display driver lifecycle").
+> 3. If Windows asks again → click **Yes**.
+> 4. Wait until it says **Driver online**, then close Virtual Driver Control.
+>
+> I'll notice by myself when the new screen is there. You don't need to reply.
 
-## Step 5 – The plugin
+Then **wait for the screen yourself**. This checks every 10 seconds for up to
+10 minutes:
 
-Explain: *the plugin adds Second Screen's tools to every Claude Code session,
-plus a short guide (skill) on how to use them. It starts a small background
-program in each session. It uses no CPU while idle and about 100 MB of
-memory.* Show the plugin uninstall steps, then ask.
-
-You can't run slash commands, so ask the person to **type this into Claude
-Code**:
-
-```
-/plugin install second-screen --marketplace ethereal3373/second-screen
-```
-
-If Claude Code asks for a scope, **user** (every session) is the usual
-choice. **project** limits it to one folder.
-
-(The `claude` command does the same thing, if it's available in your shell:
-`claude plugin marketplace add ethereal3373/second-screen`, then
-`claude plugin install second-screen@second-screen`.)
-
-## Step 6 – Restart Claude Code
-
-Ask the person to **quit Claude Code completely and start it again**. This
-loads the plugin, and if uv was just installed, lets Claude Code find it.
-Tell them to come back to this conversation (or a new one) and say
-"continue the Second Screen install".
-
-## Step 7 – Allow windows and know the keys
-
-Explain the safety controls:
-
-| Keys | What they do |
-|---|---|
-| **Ctrl+Alt+F11** | allow (or stop allowing) the window that is in front. A "ding" confirms. |
-| **Ctrl+Alt+F12** | **stop** everything at once. Moved windows go back. Restart Claude Code to use it again. |
-| **Ctrl+Alt+F10** | show or hide the preview of the agent's screen, which has a red STOP button. |
-
-To allow an app **permanently**, the person adds a rule to
-`%LOCALAPPDATA%\second-screen\config.json` themselves:
-
-```json
-"allow": [
-  {"program": "notepad.exe", "title_contains": ""}
-]
+```powershell
+$uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
+if (-not $uv) { $uv = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_*\uv.exe", "$env:USERPROFILE\.local\bin\uv.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+$ready = $false
+for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
+  $report = & $uv tool run --quiet --from https://github.com/ethereal3373/second-screen/archive/refs/heads/main.zip second-screen check --json | Out-String | ConvertFrom-Json
+  $ready = [bool]($report.checks | Where-Object { $_.check -eq 'Agent screen' -and $_.status -eq 'OK' })
+  if (-not $ready) { Start-Sleep 10 }
+}
+"virtual monitor ready: $ready"
 ```
 
-- `program` is the app's .exe name.
-- `title_contains` limits the rule to windows whose title contains that text
-  (empty = every window of that app).
-- You may open the file for them (`notepad "$env:LOCALAPPDATA\second-screen\config.json"`)
-  and show the text to add. **Don't edit it yourself.**
-- They restart Claude Code after editing it.
+If after 10 minutes there is still no
+virtual monitor, tell the person:
 
-## Step 8 – Final check
+> I don't see the new screen yet. In Virtual Driver Control, does it say
+> **Driver online**? If it does, set "Virtual displays" to **1** and tell me.
 
-1. Run the check from step 3 again. **Server** should now say *"Already
-   running in a Claude Code session"*: that's the plugin's server. Everything
-   should be OK, and *RESULT: ready*.
-2. Call the `list_windows` tool. If the person allowed a window, it is listed.
-3. Optional demo, with the person's OK:
-   - `move_to_agent_screen` on an allowed window
-   - `screenshot_window`
-   - `move_back`
-   The preview shows what happens.
+When it is ready, tell them: "✓ Virtual monitor ready." The person may move
+it in Windows Settings → Display, but doesn't have to.
 
-## Step 9 – Optional: no approval prompts
+## Step 5 – Which apps may I use?
 
-Claude Code asks before each Second Screen tool call. If the person wants
-that to stop, show them the line to add to `"permissions"` → `"allow"` in
-`%USERPROFILE%\.claude\settings.json`:
+✋ **HAND NEEDED.** Ask:
 
-```json
-"mcp__plugin_second-screen_second-screen"
+> Which apps may I use on my screen? For example: **Notepad**, **Paint**,
+> **File Explorer**. You can change this later.
+>
+> Good to know: in Chrome, Edge, VS Code and similar apps I can only look
+> (take screenshots), not click or type. Classic Windows apps work best.
+
+Turn their answer into program names. Common ones:
+
+| App | program | |
+|---|---|---|
+| Notepad | `notepad.exe` | tested the most |
+| Paint | `mspaint.exe` | not tested yet |
+| Chrome / Edge | `chrome.exe` / `msedge.exe` | look only |
+
+Store apps such as Calculator or Settings don't work yet: their windows
+belong to a helper program (`ApplicationFrameHost.exe`), so a rule with
+their own program name never matches. Tell the person if they ask for one.
+
+Others: ask the person to open the app, then run
+`Get-Process | Where-Object MainWindowTitle | Select-Object ProcessName, MainWindowTitle`.
+`ProcessName` + `.exe` is the program name. Don't allow `explorer.exe`, which
+is also the taskbar and desktop: for File Explorer, tell the person to press
+**Ctrl+Alt+F11** on the folder window instead, once Second Screen runs.
+
+Tell them which programs you will allow ("I'll allow: notepad.exe,
+mspaint.exe"), then save them. This is the **only** time you write this file:
+
+```powershell
+$apps = @('notepad.exe')          # <- the programs the person named
+$cfgPath = "$env:LOCALAPPDATA\second-screen\config.json"
+$cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
+$rules = @($cfg.allow | Where-Object { $_ })
+foreach ($app in $apps) { if (-not ($rules | Where-Object { $_.program -eq $app })) { $rules += [pscustomobject]@{ program = $app; title_contains = '' } } }
+$cfg.allow = $rules
+[IO.File]::WriteAllText($cfgPath, ($cfg | ConvertTo-Json -Depth 5))
+(Get-Content $cfgPath -Raw | ConvertFrom-Json).allow
 ```
 
-Explain the trade-off: tools then run without asking. The allow-list, the
-stop key, the STOP button and the guard still protect them. **Let them add
-it themselves.**
+(The config file was created by the check in step 3. Write it with
+`WriteAllText` as above: Second Screen can't read a file with a BOM.)
 
-Done. Tell the person how to use it, e.g. *"Use Second Screen to fill in this
-form in Notepad"*.
+## Step 6 – The plugin
+
+```powershell
+$uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
+if (-not $uv) { $uv = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_*\uv.exe", "$env:USERPROFILE\.local\bin\uv.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+$claude = (Get-Command claude -ErrorAction SilentlyContinue).Source
+if (-not $claude -and $env:CLAUDE_PID) { $claude = (Get-Process -Id $env:CLAUDE_PID -ErrorAction SilentlyContinue).Path }
+if (-not $claude) { $claude = (Get-ChildItem "$env:LOCALAPPDATA\Claude-Data\*\claude-code\*\*\claude.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }
+Set-Location $env:TEMP
+& $claude plugin marketplace add ethereal3373/second-screen
+& $claude plugin marketplace update second-screen
+& $claude plugin install second-screen@second-screen --scope user --config "uv_path=$uv"
+& $claude plugin update second-screen@second-screen
+$file = Join-Path $env:TEMP 'second-screen-plugin-config.json'
+[IO.File]::WriteAllText($file, (@{ uv_path = $uv } | ConvertTo-Json -Compress))
+cmd /c "`"$claude`" plugin configure second-screen@second-screen --values-stdin < `"$file`""
+Remove-Item $file
+& $claude plugin list | Select-String 'second-screen' -Context 0,3
+```
+
+- **`uv_path`** tells the plugin exactly where uv is, so the server also
+  starts in Claude Code windows that were opened before uv was installed.
+  Re-running `configure` makes sure it is set, even on an update.
+- **Messages like "already added" or "already installed"** are fine.
+- **Success** means `second-screen@second-screen` is listed as installed and
+  enabled.
+
+✋ **HAND NEEDED, only if no `claude` program was found.** Show this:
+
+> Please type this line into Claude Code's message box and send it:
+> `/plugin install second-screen --marketplace ethereal3373/second-screen`
+> If it asks where to install, choose **user**. Tell me when it's done.
+
+Afterwards, still run the `configure` lines above if you can. If you can't,
+uv must be on PATH, which it is after the restart in step 7.
+
+## Step 7 – Restart Claude Code
+
+Before asking, tell the person what Second Screen gives them (short), then:
+
+✋ **HAND NEEDED.** Show this:
+
+> Last step for you: **restart Claude Code** so it loads Second Screen.
+> 1. Close Claude completely. If it has an icon near the clock, right-click it → **Quit**.
+> 2. Open Claude again and come back to this conversation.
+> 3. Type **continue**.
+
+## Step 8 – Final check (after the restart)
+
+1. **Check that the tools exist.** You should have tools named
+   `mcp__plugin_second-screen_second-screen__…` (you may have to load them
+   with your tool search). If they're missing or failed to start:
+   - if you have a tool that reconnects MCP servers / connectors, reconnect
+     `plugin:second-screen:second-screen`, and check again
+   - otherwise, ✋ ask the person: *"Please type `/mcp`, choose
+     **plugin:second-screen:second-screen**, then **Reconnect**, and tell me
+     when it's done."*
+2. **Run the setup check from step 3 again.** Server should say *"Already
+   running in a Claude Code session"*, and the result should be *ready*.
+3. **Call `list_windows`.** If it's empty, the allowed apps aren't open.
+   That's fine.
+4. **Finish with this message:**
+
+> ✓ Second Screen is installed.
+>
+> **Try it:** open Notepad and say *"Use Second Screen to write a shopping list in Notepad"*. I'll do it on my own screen while you keep working.
+>
+> **Your keys:**
+> - **Ctrl+Alt+F12**: stop me at once (windows go back to you)
+> - **Ctrl+Alt+F10**: show/hide the preview of my screen (it has a red STOP button)
+> - **Ctrl+Alt+F11**: allow the window in front, until the next restart
+>
+> Claude Code will ask before each Second Screen action. To change which apps I may use, or to stop the approval questions, just ask me how.
+
+If the person later asks how to stop the approval questions, explain:
+- they themselves add `"mcp__plugin_second-screen_second-screen"` to
+  `"permissions"` → `"allow"` in `%USERPROFILE%\.claude\settings.json`
+- you may open the file for them (`notepad "$env:USERPROFILE\.claude\settings.json"`),
+  but **don't edit it yourself**
+- the allow-list, the stop key and the guard still protect them
 
 ---
 
 ## Uninstall
 
-Show the relevant part **before** installing each piece.
+You can do all of this for the person (ask first). Only the driver needs
+their hands.
 
-**The plugin** (type into Claude Code):
-```
-/plugin uninstall second-screen
-/plugin marketplace remove second-screen
-```
-The plugin's Python environment is removed with it.
-
-**Second Screen's settings** (the allow-list):
 ```powershell
-Remove-Item -Recurse -Force "$env:LOCALAPPDATA\second-screen"
+$claude = (Get-Command claude -ErrorAction SilentlyContinue).Source
+if (-not $claude -and $env:CLAUDE_PID) { $claude = (Get-Process -Id $env:CLAUDE_PID -ErrorAction SilentlyContinue).Path }
+if (-not $claude) { $claude = (Get-ChildItem "$env:LOCALAPPDATA\Claude-Data\*\claude-code\*\*\claude.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }
+Set-Location $env:TEMP
+& $claude plugin uninstall second-screen@second-screen --scope user -y      # the plugin and its Python environment
+& $claude plugin marketplace remove second-screen
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\second-screen"               # settings and the allow-list
 ```
 
-**uv** (first the Pythons and packages it downloaded, then uv itself):
+**uv** (only if nothing else uses it):
 ```powershell
 uv cache clean
-Remove-Item -Recurse -Force "$(uv python dir)"
-winget uninstall astral-sh.uv
+Remove-Item -Recurse -Force "$(uv python dir)" -ErrorAction SilentlyContinue
+winget uninstall --id astral-sh.uv -e
 Remove-Item -Recurse -Force "$env:APPDATA\uv", "$env:LOCALAPPDATA\uv" -ErrorAction SilentlyContinue
 ```
 
-**The virtual display driver** (any one of these):
-- **Virtual Driver Control app:** Dashboard → Display driver lifecycle →
-  uninstall.
-- **Device Manager:** Display adapters → right-click **Virtual Display
-  Driver** → Uninstall device → tick "Attempt to remove the driver" →
-  Uninstall → restart Windows.
-- **Just switch it off:** Device Manager → right-click → Disable device.
-- **More detail** (command line, cleanup, black-screen recovery):
-  [docs/virtual-display-driver.md](docs/virtual-display-driver.md).
+**The display driver.** ✋ HAND NEEDED, because it needs admin rights. Show this:
+
+> 1. Right-click Start → **Device Manager**.
+> 2. Open **Display adapters**, right-click **Virtual Display Driver** → **Uninstall device**.
+> 3. Tick **Attempt to remove the driver for this device** → **Uninstall**, then restart Windows.
+
+More detail (command line, black-screen recovery):
+[docs/virtual-display-driver.md](docs/virtual-display-driver.md).
 
 ---
 
@@ -261,10 +360,9 @@ Remove-Item -Recurse -Force "$env:APPDATA\uv", "$env:LOCALAPPDATA\uv" -ErrorActi
 
 | What you see | What to do |
 |---|---|
-| Tools answer **BUSY** | Another Claude Code session is using Second Screen. Close it, or use that session. |
+| Tools answer **BUSY** | Another Claude Code session is using Second Screen. Tell the person to close it, or use that session. |
 | Tools answer **STOPPED** | The stop key or STOP button was pressed. Restart Claude Code. |
-| `list_windows` is empty | Nothing is allowed yet: Ctrl+Alt+F11 on the window, or a rule in config.json. |
-| **Hotkeys FAIL** in the check | Another program uses Ctrl+Alt+F12/F11. Close it. |
-| The plugin's server doesn't start | Was Claude Code restarted after installing uv? Run the check from step 3 and show the result. |
+| `list_windows` is empty | No allowed app is open. Open one, or allow a window with Ctrl+Alt+F11. |
+| The plugin's server doesn't start | Run step 6 again (it sets `uv_path`), then reconnect as in step 8. |
 | A screen stays black after a graphics-driver update | Uninstall the virtual driver (Safe Mode if needed), update, reinstall. See the driver doc. |
 | Anything else | Report it at https://github.com/ethereal3373/second-screen/issues with the setup check's output. It contains no window contents. |
