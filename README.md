@@ -4,6 +4,10 @@ Give an AI agent (first target: Claude Code) its own space on Windows: it operat
 allowed apps on a virtual second monitor using **background input only**, while you
 keep using your own mouse and keyboard.
 
+**Install:** paste this repository's link into Claude Code and say "install this".
+Claude Code follows [INSTALL.md](INSTALL.md) step by step and asks before every change.
+*(Claude Code: read and follow [INSTALL.md](INSTALL.md).)*
+
 Status: **the Done test passed** (2026-12-06). Claude Code filled in and saved a file in
 Notepad on the agent screen while you typed in another window: 193 of 193 key presses
 arrived, no fake input, your cursor and front window untouched. Stages 0–4 are done
