@@ -1,14 +1,29 @@
 # Second Screen
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)](#requirements)
+[![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757)](INSTALL.md)
+[![MCP server](https://img.shields.io/badge/MCP-server-555)](#how-it-works-and-the-project)
+[![Tests: 89 checks passing](https://img.shields.io/badge/tests-89%20checks%20passing-brightgreen)](docs/test-results/README.md)
+
 **Let Claude Code use Windows apps in the background, on its own virtual
 monitor, while you keep working.**
 
-AI agents that control the computer usually take over your screen: the mouse
-moves by itself, windows jump to the front, and you have to wait until they
-finish. Second Screen gives the agent a monitor of its own that you don't
-need to look at. It works there **without ever touching your mouse cursor
-or your keyboard focus**, so you can keep typing in your own apps at the same
-time.
+A Claude Code plugin and MCP server for **background computer use on
+Windows**. Other computer-use tools take over your screen: the mouse moves by
+itself, windows jump to the front, and you wait until they finish. Second
+Screen gives the agent a monitor of its own that you don't need to look at.
+
+| | Usual computer-use tools | Second Screen |
+|---|---|---|
+| **Your mouse** | moves by itself | never touched |
+| **Your typing** | windows jump to the front and catch your keys | stays in your app: 193 of 193 key presses arrived in the test |
+| **Your screen** | taken over until the agent finishes | the agent works on its own virtual monitor |
+| **Which apps** | anything on screen | only the windows you allow |
+
+**Made for desktop apps** (Notepad, forms, lists, File Explorer). For
+websites, use Claude in Chrome instead: browsers can only be looked at here
+(see [what works](#what-works-and-what-doesnt)).
 
 > **Install:** paste this repository's link into Claude Code and say
 > **"install this"**. Claude Code follows [INSTALL.md](INSTALL.md) and does
@@ -49,12 +64,17 @@ The preview shows where the agent last clicked (a yellow ring) and has a red
 focus, so clicking it doesn't steal your typing. By default it opens by
 itself when Claude moves a window to its screen.
 
-To allow an app permanently, add a rule to
-`%LOCALAPPDATA%\second-screen\config.json` (only you edit this file):
+<details>
+<summary><b>Allow an app permanently</b></summary>
+
+Add a rule to `%LOCALAPPDATA%\second-screen\config.json` (only you edit this
+file):
 
 ```json
 "allow": [ {"program": "notepad.exe", "title_contains": ""} ]
 ```
+
+</details>
 
 ## What works, and what doesn't
 
@@ -97,13 +117,22 @@ haven't been tried yet.
   free, open source and signed. Installing it needs administrator rights
   once. Second Screen doesn't contain a driver of its own.
 
-**Resource use:**
+**Resource use:** 0 % CPU while idle.
+
+<details>
+<summary>Details: memory and the preview</summary>
+
 - **Idle:** 0 % CPU. About 100 MB of memory per Claude Code session, plus
   16 MB for the watchdog.
 - **Preview window:** about 7 % of one CPU core while it is shown (0.4 % of
   the whole CPU), and nothing while it is minimized or closed.
 
+</details>
+
 ## Install by hand
+
+<details>
+<summary>Only if you don't want Claude Code to do it</summary>
 
 [INSTALL.md](INSTALL.md) has every step with its commands. In short:
 
@@ -118,6 +147,8 @@ haven't been tried yet.
    uvx --from https://github.com/ethereal3373/second-screen/archive/refs/heads/main.zip second-screen check
    ```
    Every line should say OK (or NOTE) and end with *RESULT: ready*.
+
+</details>
 
 ## Uninstall
 

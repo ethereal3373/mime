@@ -892,3 +892,28 @@ in [stage-5-summary.md](stage-5-summary.md). It covers:
   - the unexplained Notepad guard alarm
 
 **All five stages (0–5) are done.**
+
+## After Stage 5 – making the repo easier to find and to like
+
+You asked whether the front page would convince a stranger, and how people
+would find it. The content was good, but the page had no "why" at the top,
+and GitHub had nothing for search to work with: no topics and a short
+description. The quick wins:
+
+- **On GitHub (not in the files):** a new description with the words people
+  search for ("Claude Code plugin", "MCP server", "background", "never moves
+  your mouse"), and 9 topics: mcp, mcp-server, claude-code,
+  claude-code-plugin, computer-use, windows, desktop-automation, ai-agent,
+  virtual-display. Topics are what GitHub search and "similar repos" use.
+- **The top of the README:**
+  - badges (MIT, Windows, Claude Code plugin, MCP, tests passing → links to
+    the test reports)
+  - one line with the search words "background computer use on Windows"
+  - a small table: usual computer-use tools vs Second Screen
+  - a pointer for people who want to control websites: use Claude in Chrome
+- **Less to read on the first screen:** the config rule, the memory details
+  and "install by hand" now fold open on a click.
+
+Still open, each needs your OK: a demo GIF, a first release (v0.5.0), a
+preview image for shared links, and listing the repo in MCP directories and
+"awesome" lists.
