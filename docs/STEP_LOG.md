@@ -673,3 +673,60 @@ watchdog), but I did not measure it separately.
 - *Owning a mutex:* the marker from step 3 can be "taken" by one program
   at a time. If that program dies, Windows marks the marker "abandoned",
   and the next one can take it.
+
+## Stage 5, step 4b – The Claude Code plugin
+
+**What I did.** The repo itself is now a Claude Code **plugin**, and also its
+own **marketplace** (the list Claude Code installs plugins from):
+- `.claude-plugin/plugin.json`: name, description, license, and how to start
+  the server: `uv run ... second-screen`. uv sets up Python and the
+  packages by itself. The Python environment goes in the plugin's own data
+  folder (`~\.claude\plugins\data\...`), which survives updates.
+- `.claude-plugin/marketplace.json`: one plugin, "second-screen", at the repo
+  root.
+- `skills/second-screen/SKILL.md`: usage tips for Claude:
+  - the usual flow: look → move → act → check → move back
+  - what NOT POSSIBLE, STOPPED and BUSY mean
+  - no Alt shortcuts
+- `uv.lock`: the exact package versions, so every install is the same.
+- uv 0.13.13 was installed on this PC with winget (you approved it).
+
+**How someone installs it** (in a Claude Code session):
+`/plugin install second-screen --marketplace ethereal3373/second-screen`.
+The tools are then called `mcp__plugin_second-screen_second-screen__<tool>`.
+
+**Checks.**
+- `claude plugin validate`: passes. The only warning is that there is no
+  icon, which is optional.
+- Started through uv with a brand-new environment: the setup check says
+  *ready*. uv chose Python **3.13.2**, so 3.13 works too (only 3.15 had been
+  used before). It takes 9 s the first time and 2 s after that.
+- Installed from GitHub into a test folder only (`scratch\plugin-test`,
+  "local" scope), so your other sessions don't have it. `claude mcp list`
+  there: `plugin:second-screen:second-screen ... ✔ Connected`.
+- Not checked yet: a real chat session using the plugin's tools. The
+  `claude` command outside the app isn't logged in. The app also has to be
+  restarted once before it can find uv. This happens in step 7, the
+  clean-install test.
+
+**Idle use** (server started through uv, 60 s, nothing to do), CPU in
+every process: **0.000 s**. Memory (working set / private):
+
+| Process | Working set | Private |
+|---|---|---|
+| uv | 19.1 MB | 41.0 MB |
+| two small launchers | 5.1 + 4.1 MB | 0.8 + 0.8 MB |
+| the server | 69.8 MB | 56.0 MB |
+| watchdog (as before) | 16 MB | 9 MB |
+
+uv adds about 20–40 MB that wasn't there before. Every Claude Code session
+with the plugin turned on starts its own server: the first one leads, the
+others wait (step 4a), but each still uses this memory.
+
+**New concepts.**
+- *Plugin:* a package of extras for Claude Code (here: a server and a
+  skill) that installs and updates with one command.
+- *Marketplace:* a list of plugins that Claude Code can install from. A
+  GitHub repo can be one.
+- *Lock file:* a list of the exact versions of every package, so installs
+  are repeatable.
