@@ -4,8 +4,10 @@ Give an AI agent (first target: Claude Code) its own space on Windows: it operat
 allowed apps on a virtual second monitor using **background input only**, while you
 keep using your own mouse and keyboard.
 
-Status: **Stage 4 (preview window) done** – you can watch the agent's screen live, see
-where it acts, and stop it with one click. Next: Stage 5 (packaging).
+Status: **the Done test passed** (2026-12-06). Claude Code filled in and saved a file in
+Notepad on the agent screen while you typed in another window: 193 of 193 key presses
+arrived, no fake input, your cursor and front window untouched. Stages 0–4 are done
+(you can watch the agent's screen live and stop it with one click). Next: Stage 5 (packaging).
 Driver install/uninstall: [docs/virtual-display-driver.md](docs/virtual-display-driver.md).
 
 - Research: [docs/stage-0-research.md](docs/stage-0-research.md)
@@ -25,6 +27,19 @@ copy config.example.json config.json
 ```
 
 Then open Claude Code in this folder and approve the `second-screen` server.
+
+## The Done test (the project's goal)
+
+Claude Code fills in and saves `scratch\test.txt` in Notepad on the agent screen, using
+only the Second Screen tools, while you type in a checker window that proves nothing of
+yours was lost or disturbed (it counts key presses, never records them):
+
+```powershell
+.venv\Scripts\python.exe tools\done_test.py --run final
+```
+
+Type with the keyboard only until Claude Code says it is done, then press Ctrl+Enter.
+Results of the rehearsal and the final run: [docs/STEP_LOG.md](docs/STEP_LOG.md), last entry.
 
 ## Safety
 

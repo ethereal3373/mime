@@ -437,3 +437,80 @@ the STOP button; now it names both.
 **Idle (60 s).** Server with the preview closed: **0.000 s CPU**, 75 MB / 59 MB.
 Watchdog: 0.000 s. With the preview showing: about 6 % of one core.
 Preview minimized: 0.
+
+## The Done test – rehearsal and final run (the project's goal)
+
+**What the test is.** `tools/done_test.py` opens a typing window. You type the
+passage it shows, keyboard only, while Claude Code (a normal session, using
+**only** the Second Screen tools) fills in `scratch\test.txt` in Notepad on
+the agent screen, saves it, and puts the window back. You press Ctrl+Enter
+when Claude Code says it is done. Between your first key and Ctrl+Enter the
+window checks 8 things:
+- every real key press Windows saw arrived in the typing box;
+- no fake key or mouse events, from any program;
+- the mouse cursor never moved;
+- the typing window never lost the front;
+- the file on disk is exactly the expected text;
+- it was saved while you were typing;
+- nothing of yours is in the file, and nothing of the agent's in your box.
+
+Only counts and yes/no answers are kept (`scratch\done-test-result.json`),
+never what you typed.
+
+**What the agent did (both runs).** `move_to_agent_screen` → `type_text`
+(replace everything) → `ctrl+s` → `move_back`, with screenshots in between
+to check the text and that it was saved. Every action: guard PASS.
+
+**Rehearsal: PASS 8/8, but not proof.** 97 of 97 key presses arrived in
+23.5 s, 0 fake events, cursor moved 0 times. But my "you've started typing"
+signal (typing window in front + Windows' "last input" time) also reacted to
+your mouse, so I started too early. The checked period was 14:26:04–14:26:28:
+the save (14:26:18) and the move back were inside it, but the move to the
+agent screen, and probably the typing, came before your first key.
+
+**Between the runs.** The server then answered "STOPPED by the user" (the
+stop key or the STOP button had been pressed). As designed, I did nothing
+until you restarted it (`/mcp` → second-screen → Reconnect).
+
+**The fix (on my side; `done_test.py` unchanged).** I now start only when the
+final typing window is in front, input keeps coming, **and the mouse cursor
+does not move**, for 4 s in a row. That is typing. Then I measure 4 more
+seconds (about 30 input moments, cursor still) before the first action.
+
+**Final: PASS 8/8, with every agent step inside the checked period.**
+
+| Time | What |
+|---|---|
+| 14:29:49 | your first key: the checks start |
+| after the start signal | Notepad moved to the agent screen, text replaced (screenshot of it at 14:30:25) |
+| 14:30:27 | file saved |
+| 14:30:29–14:30:34 | Notepad moved back |
+| 14:30:34 | Ctrl+Enter: the checks end |
+
+| Check | Final |
+|---|---|
+| key presses: Windows saw / arrived in the box | **193 / 193** in 45.2 s |
+| fake key / mouse events (any program) | **0 / 0** |
+| cursor moves | **0** |
+| other programs that came to the front | **none** |
+| file is exactly the expected text, saved while you typed | **yes** |
+| differences from the passage (typos or lost keys) | **0** |
+
+**What this proves.** While the agent worked in Notepad on its own screen,
+nothing you typed was lost or went elsewhere, your cursor and your front
+window were left alone, and the agent's file was exactly right. The earlier
+unexplained guard alarm ("Check run before reporting") did not come back:
+0 fake events from any program in either run.
+
+**Limits.** One app (Notepad), one person typing for 45 s. Notepad is the
+app the tools were built and tested on first; other apps are Stage 5's list.
+
+**New concepts.**
+- *Low-level keyboard hook:* Windows lets a program see every key press
+  before it reaches a window. The checker uses it only to **count** presses
+  and to tell real ones from fake ("injected") ones, never to record which key.
+- *Last input time:* Windows remembers when the last key or mouse input
+  happened. My start signal reads only that time, the front window's title
+  and the cursor position, with no hook.
+- *Rehearsal:* a dry run of the real test. It found the timing problem
+  before the run that counts.
