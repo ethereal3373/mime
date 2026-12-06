@@ -1063,3 +1063,33 @@ The README links it, together with the security review.
 (Tried and dropped: declaring "no network" in the plugin file. On its first
 start, uv downloads Python and the libraries, so the declaration would be
 untrue.)
+
+## Full test run after the security fixes
+
+**Before the run:**
+- I stopped a leftover Second Screen server (with your OK). It came from a
+  Claude Code process started at 15:39, probably from the clean-install test,
+  and it held the stop keys.
+- I opened the Notepad test window.
+- This session's own plugin server was still running: stopping it was
+  blocked, because only the leftover one was approved. It never leads and
+  doesn't hold the keys, but it does hold the "a server runs" marker.
+
+**Run 1 (19:54):** 11 of 13 test files passed.
+- `test_server` failed from "click" onward: the guard stopped everything.
+  It's the known alarm right after Notepad has just been opened. Run alone
+  a minute later, it passed 17/17.
+
+**Run 2 (19:56):** 12 of 13 passed, 120 of 123 checks.
+- All three new security tests passed: `test_blocked` 9, `test_folder_code`
+  4, `test_rights` 7.
+- The only failures are 3 checks in `test_check`. Each one expects "no
+  server is running", and this session's waiting server keeps the marker:
+  - the broken-config server test is skipped
+  - a held stop key counts as "held by Second Screen"
+  - "marker gone"
+
+  They pass when no Claude Code session with the plugin is open, as in the
+  15:06 run.
+
+Both reports are committed, as always.
