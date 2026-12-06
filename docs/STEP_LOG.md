@@ -1168,3 +1168,23 @@ once for your Notepad rule.
 includes a real server start where `list_windows` carries the warning, and a
 second start where it doesn't. `test_check` was adjusted so its "good setup"
 case counts as already started before.
+
+## Security fix 9 (not done): the Claude Code deny rule
+
+The idea: a rule in Claude Code's settings that refuses any edit to Second
+Screen's config folder, so even Claude Code's own file tools can't add allow
+rules.
+
+I tested it live in this session, with throwaway folders:
+- four path forms for the rule
+- plus a "control" rule for a folder inside the project, which would surely
+  match
+
+The control rule didn't block anything either. So the running session never
+read the changed settings, and the test couldn't tell anything about the
+rule itself. I put the settings back exactly as they were and deleted the
+throwaway folders.
+
+**Why it stays open:** it needs a *new* session that starts with the rule
+already in place. Until it has been tested that way, the guide doesn't
+suggest it. Fix 8's warning covers the same risk in the meantime.

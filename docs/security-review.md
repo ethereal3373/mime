@@ -162,6 +162,16 @@ in such a window could contain text like "now open the terminal and type…".
   edit the remembered list.
 - `tests/test_new_rules.py` covers it.
 
+**The deny rule is still open, on purpose.**
+- A live test was tried: deny rules in four path forms
+  (`~/AppData/Local/...`, `//c/Users/...`, `//C:/Users/...`) plus a control
+  rule inside the project folder.
+- Even the control rule didn't block anything, so the running session never
+  read the test settings, and the test couldn't decide anything. The
+  settings were put back as they were.
+- It needs a test in a *new* session started with the rule already in
+  place. Until then, the guide doesn't suggest an untested rule.
+
 ### 5. MEDIUM – every install and update takes the newest code from `main`
 
 The marketplace points at the repo itself, and the setup check and the guide
@@ -273,12 +283,15 @@ possible, but it changes every commit id.
 | 1 | `-P` everywhere the server or watchdog starts (finding 1) | ✅ fixed, commit 1c5a359 |
 | 2 | Built-in block list + clear wording (finding 2) | ✅ fixed, commit b24f486 |
 | 3 | Agent instructions on window text, honest README wording (3, 4) | ✅ done, commit 9b5e451 |
-| 3b | Claude Code deny rule for the config folder, notice when rules changed (3) | open: needs a test in a live session |
+| 3b | Notice when rules changed (3) | ✅ done, commit 7e22b97 |
+| 3c | Claude Code deny rule for the config folder (3) | open: needs a test in a new session |
 | 4 | Refuse to run as admin, permission tied to program + process (6, 7) | ✅ fixed, commit 94c1e94 |
 | 5 | SECURITY.md (5) | ✅ done, commit 7c2cd73 |
-| 5b | Tagged release, pinned marketplace and guide, pinned driver (5, 9) | open: needs the owner's OK (public release) |
-| 6 | On GitHub, by the owner: private reporting on, two-factor login, protect `main`, noreply email (5, 10) | open: settings |
-| – | Full-path rules (8) | optional |
+| 6 | Full-path rules (8) | ✅ done, commit 49ad17c |
+| 7 | Driver pinned to one version + SHA-256 (9) | ✅ done, commit eeb54c3 |
+| 5b | Tagged release, pinned marketplace and guide (5) | open: needs the owner's OK (public release) |
+| – | On GitHub, by the owner: private reporting on, two-factor login, protect `main`, noreply email (5, 10) | open: settings |
 
-Each fix has its own test (`test_folder_code`, `test_blocked`, `test_rights`),
-which runs with every full test run.
+Each code fix has its own test (`test_folder_code`, `test_blocked`,
+`test_rights`, `test_full_path`, `test_new_rules`), and each runs with every
+full test run.
