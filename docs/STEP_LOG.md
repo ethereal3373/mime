@@ -305,3 +305,44 @@ Second Screen finds it **on its own** as the agent screen, with no setting neede
 Watchdog: **0.000 s CPU**, 17 MB / 10 MB.
 
 **To remove the driver later:** see `docs/virtual-display-driver.md`.
+
+## Stage 4, step 1 – The preview window (live picture)
+
+**What I did.** `second_screen/preview.py` is a small window, in the bottom-right
+corner of your main screen, that shows the **agent's screen** live (5 pictures
+per second), scaled down to fit. Try it on its own:
+
+    .venv\Scripts\python.exe -m second_screen.preview
+
+- The picture goes straight from the screen into the window; it is never
+  saved anywhere.
+- It opens **without taking the focus** from your app, and clicking it won't
+  take the focus either. That matters for the stop button in the next step:
+  you will be able to press it while you keep typing elsewhere.
+- **Minimized, it does nothing at all** (0 % CPU).
+- It is plain Windows code (ctypes), with no extra package.
+
+**Tests** (`tests/test_preview.py`, **7/7 OK**):
+- it opened without coming to the front (guard on our own program);
+- when the Notepad test window moved onto the agent screen, 24 % of the
+  preview's picture changed, so it really is live;
+- 5 pictures per second while shown, 0 while minimized, and it draws again
+  after being restored;
+- it closes cleanly.
+
+**CPU (10 s).**
+- Showing: 5.5 % of one core (0.27 % of the whole CPU).
+- Minimized: **0.000 s**.
+- Showing at 3 pictures per second: 3.0 %. A cheaper scaling mode halves the
+  cost but makes small text unreadable, so I kept the smooth one.
+
+**A bug found and fixed.** When the preview was opened a second time in the
+same program, Windows kept calling the *first* window's code. Now one shared
+function looks up the right window every time.
+
+**New concepts.**
+- *Window class and window procedure:* on Windows, every window belongs to a
+  "class", and Windows calls the class's function for each event (paint,
+  resize, timer...). The function is registered once per program.
+- *Double buffering:* draw into an invisible picture first, then copy it in
+  one go, so the window never flickers.

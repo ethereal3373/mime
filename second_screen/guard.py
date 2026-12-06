@@ -135,9 +135,10 @@ class Guard:
 
     SETTLE_SECONDS = 0.3   # wait a moment after the action for late events
 
-    def __init__(self, target_hwnd):
+    def __init__(self, target_hwnd, target_pid=None):
+        """target_pid: watch a whole program instead (e.g. our own, for the preview)."""
         self.target_hwnd = target_hwnd
-        self.target_pid = thread_and_process(target_hwnd)[1]
+        self.target_pid = target_pid or thread_and_process(target_hwnd)[1]
         self.before = self.after = None
         self.watcher = None
 

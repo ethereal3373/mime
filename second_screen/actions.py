@@ -140,25 +140,8 @@ class Actions:
     def screenshot(self, hwnd):
         """Return (png_bytes, width, height). Kept in memory, never saved."""
         self._prepare(hwnd, needs_input=False)
-        left, top, right, bottom = win32.window_rect(hwnd)
-        width, height = right - left, bottom - top
-        screen_dc = user32.GetDC(None)
-        memory_dc = gdi32.CreateCompatibleDC(screen_dc)
-        bitmap = gdi32.CreateCompatibleBitmap(screen_dc, width, height)
-        old = gdi32.SelectObject(memory_dc, bitmap)
-        try:
-            PW_RENDERFULLCONTENT = 2      # needed for DirectX-drawn apps
-            if not user32.PrintWindow(hwnd, memory_dc, PW_RENDERFULLCONTENT):
-                raise NotPossible("PrintWindow failed for this window.")
-            header = struct.pack("<IiiHHIIiiII", 40, width, -height, 1, 32, 0, 0, 0, 0, 0, 0)
-            pixels = ctypes.create_string_buffer(width * height * 4)
-            gdi32.GetDIBits(memory_dc, bitmap, 0, height, pixels, header, 0)
-        finally:
-            gdi32.SelectObject(memory_dc, old)
-            gdi32.DeleteObject(bitmap)
-            gdi32.DeleteDC(memory_dc)
-            user32.ReleaseDC(None, screen_dc)
-        return encode_png(pixels.raw, width, height), width, height
+        pixels, width, height = capture_pixels(hwnd)
+        return encode_png(pixels, width, height), width, height
 
     # --- click -------------------------------------------------------------------------
     def click(self, hwnd, x, y, button="left", double=False):
@@ -332,6 +315,29 @@ class Actions:
         self.safety.check(hwnd)
         message, guard = self._guarded(hwnd, lambda: self.mover.move_back(hwnd))
         return f"{message} {guard}"
+
+
+def capture_pixels(hwnd):
+    """PrintWindow -> (raw 32-bit BGRA pixels, width, height), in memory only."""
+    left, top, right, bottom = win32.window_rect(hwnd)
+    width, height = right - left, bottom - top
+    screen_dc = user32.GetDC(None)
+    memory_dc = gdi32.CreateCompatibleDC(screen_dc)
+    bitmap = gdi32.CreateCompatibleBitmap(screen_dc, width, height)
+    old = gdi32.SelectObject(memory_dc, bitmap)
+    try:
+        PW_RENDERFULLCONTENT = 2      # needed for DirectX-drawn apps
+        if not user32.PrintWindow(hwnd, memory_dc, PW_RENDERFULLCONTENT):
+            raise NotPossible("PrintWindow failed for this window.")
+        header = struct.pack("<IiiHHIIiiII", 40, width, -height, 1, 32, 0, 0, 0, 0, 0, 0)
+        pixels = ctypes.create_string_buffer(width * height * 4)
+        gdi32.GetDIBits(memory_dc, bitmap, 0, height, pixels, header, 0)
+    finally:
+        gdi32.SelectObject(memory_dc, old)
+        gdi32.DeleteObject(bitmap)
+        gdi32.DeleteDC(memory_dc)
+        user32.ReleaseDC(None, screen_dc)
+    return pixels.raw, width, height
 
 
 def encode_png(bgra, width, height):
