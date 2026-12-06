@@ -9,3 +9,4 @@ Every full test run, newest last. Made with `tools/run_all_tests.py`.
 - [2026-12-06 15:06](2026-12-06_1506.md) - 10/10 tests passed - Stage 5 step 4a: one server leads, others answer BUSY and take over later
 - [2026-12-06 19:54](2026-12-06_1954.md) - 11/13 tests passed - after security fixes 1-5; this session's own (waiting) plugin server was still running
 - [2026-12-06 19:56](2026-12-06_1956.md) - 12/13 tests passed - rerun after security fixes 1-5 (Notepad no longer freshly opened); this session's own waiting plugin server still running
+- [2026-12-06 20:08](2026-12-06_2008.md) - 14/15 tests passed - after security fixes 6-8; this session's own waiting plugin server still running

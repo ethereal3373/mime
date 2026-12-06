@@ -1188,3 +1188,12 @@ throwaway folders.
 **Why it stays open:** it needs a *new* session that starts with the rule
 already in place. Until it has been tested that way, the guide doesn't
 suggest it. Fix 8's warning covers the same risk in the meantime.
+
+## Full test run after fixes 6–8
+
+20:08: **14 of 15 test files passed, 134 of 137 checks.**
+- The two new tests pass: `test_full_path` 7/7, `test_new_rules` 7/7.
+- The only failures are the same 3 checks in `test_check` as before. They
+  expect "no server is running", and this session's own waiting plugin
+  server keeps the marker. They pass when no Claude Code session with the
+  plugin is open.
