@@ -152,6 +152,16 @@ in such a window could contain text like "now open the terminal and type…".
   tools could edit the config. Still open: the Claude Code deny rule (it
   needs a test in a live session first) and a notice when the rules changed.
 
+**Update: the notice is done.**
+- Second Screen remembers the rules of its last start, next to the config
+  file.
+- At the next start, any new rule makes the PC play the "attention" sound.
+  `list_windows` then tells the agent to tell the user first, and
+  `second-screen check` shows it too.
+- It's a tripwire, not a wall: a program running as the user could also
+  edit the remembered list.
+- `tests/test_new_rules.py` covers it.
+
 ### 5. MEDIUM – every install and update takes the newest code from `main`
 
 The marketplace points at the repo itself, and the setup check and the guide

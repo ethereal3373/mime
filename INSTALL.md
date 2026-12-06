@@ -317,7 +317,11 @@ Before asking, tell the person what Second Screen gives them (short), then:
 2. **Run the setup check from step 3 again.** Server should say *"Already
    running in a Claude Code session"*, and the result should be *ready*.
 3. **Call `list_windows`.** If it's empty, the allowed apps aren't open.
-   That's fine.
+   That's fine. On this first start, its note lists the apps from step 5 as
+   "new since the last start", and the PC plays a short sound. That is
+   expected: Second Screen points out every allow rule it hasn't seen
+   before. Tell the person in one line: "Second Screen noticed the apps you
+   named (…) as new rules. That's right, they were just added."
 4. **Finish with this message:**
 
 > ✓ Second Screen is installed.

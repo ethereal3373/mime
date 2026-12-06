@@ -155,6 +155,33 @@ class Safety:
                           "title_contains": str(rule.get("title_contains", "")).lower()})
         return rules
 
+    # --- noticing rules nobody expected ---------------------------------------
+    def seen_rules_path(self):
+        """Where the rules of the last start are remembered, next to the config file."""
+        return self.config_path.with_name(self.config_path.stem + ".seen-rules.json")
+
+    def new_rules_since_last_start(self, remember=True):
+        """Allow rules that weren't there at the last start, as short descriptions.
+
+        The leading server calls this at start: if the list isn't empty it beeps and
+        tells the agent to tell the user, so a rule that someone or something else
+        added (e.g. an agent's file tool) gets noticed. No remembered list yet
+        counts as "all new". remember=False only looks (for the setup check)."""
+        now = sorted({rule["path"] or rule["program"]
+                      + (f' (title contains "{rule["title_contains"]}")' if rule["title_contains"] else "")
+                      for rule in self.rules})
+        path = self.seen_rules_path()
+        try:
+            seen = set(json.loads(path.read_text(encoding="utf-8"))["rules"])
+        except (OSError, ValueError, KeyError, TypeError):
+            seen = set()
+        if remember:
+            try:
+                path.write_text(json.dumps({"rules": now}, indent=2) + "\n", encoding="utf-8")
+            except OSError as error:
+                print(f"second-screen: can't remember the rules: {error}", file=sys.stderr)
+        return [rule for rule in now if rule not in seen]
+
     def _matches_rule(self, hwnd, program, pid):
         if not self.rules:
             return False

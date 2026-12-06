@@ -1142,3 +1142,29 @@ hand.
 
 Not re-run: the full download and install, because the driver is already on
 your PC.
+
+## Security fix 8: a warning when allow rules appear that weren't there before
+
+Only you are supposed to add allow rules. But something else running as you
+could also write to `config.json`, for example an agent's own file tool.
+
+**Now** Second Screen remembers the rules it had at its last start, in a
+small file next to `config.json`. When it starts and finds a rule that
+wasn't there before:
+- the PC plays the "attention" sound (no window, nothing takes the focus)
+- `list_windows` tells the agent: *tell the user first* which rules are new,
+  and that they should remove them if they didn't add them
+- `second-screen check` shows it as a NOTE
+
+This is a tripwire, not a wall: a program running as you could also edit
+the remembered list. But an unexpected rule no longer slips in silently.
+
+**Expected once:** the first start after an install, or after this update,
+reports the existing rules as new, because nothing was remembered before.
+The install guide tells Claude to explain that. On your PC it will happen
+once for your Notepad rule.
+
+**Test:** the new `tests/test_new_rules.py` has 7 checks, all OK. It
+includes a real server start where `list_windows` carries the warning, and a
+second start where it doesn't. `test_check` was adjusted so its "good setup"
+case counts as already started before.

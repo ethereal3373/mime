@@ -73,6 +73,7 @@ _worker = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefi
 _actions = None
 _marker = None                            # the "a server runs" mutex; the lead owns it
 _hotkeys = None                           # set once this server leads
+_new_rules_notice = []                    # allow rules that are new since the last start
 
 
 class Busy(Exception):
@@ -90,6 +91,12 @@ def _lead_if_free():
     if leftovers:
         print(f"second-screen: put {leftovers} window(s) back after an earlier crash", file=sys.stderr)
     start_watchdog()
+    new_rules = safety.new_rules_since_last_start()
+    if new_rules:
+        _new_rules_notice.extend(new_rules)
+        safety_module.user32.MessageBeep(0x30)   # the "attention" sound; takes no focus
+        print(f"second-screen: allow rules new since the last start: {'; '.join(new_rules)}",
+              file=sys.stderr)
     if PREVIEW_MODE == "at_start":
         preview.show()
     _hotkeys = HotkeyThread(safety, on_preview=preview.toggle)
@@ -140,6 +147,10 @@ async def list_windows() -> dict:
             else "Only these windows can be used." if windows
             else "No windows are allowed yet. Ask the user to allow one "
                  "(Ctrl+Alt+F11 on that window, or a rule in config.json).")
+    if _new_rules_notice:
+        note += (" TELL THE USER FIRST: these allow rules in Second Screen's config.json are new "
+                 "since its last start: " + "; ".join(_new_rules_notice) + ". If they didn't add "
+                 "them themselves, they should remove them before you continue.")
     return {"windows": windows, "note": note}
 
 

@@ -32,7 +32,7 @@ from ctypes import wintypes
 from . import paths
 from .monitors import agent_monitor, safe_python_args, safe_python_env
 from .safety import (MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_F10, VK_F11, VK_F12, is_blocked_program,
-                     is_path, normal_path, running_as_admin)
+                     is_path, normal_path, running_as_admin, Safety)
 from .win32 import kernel32, user32
 
 RUNNING_MUTEX = "Local\\SecondScreenServer"   # exists while a server runs (any session of this user)
@@ -122,6 +122,12 @@ def check_config():
     if not rules:
         return ("NOTE", f"{path}: no windows allowed yet",
                 "Allow a window with Ctrl+Alt+F11 while it is in front, or add a rule to this file.")
+    new = Safety(path).new_rules_since_last_start(remember=False)
+    if new:
+        return ("NOTE", f"{path}: {len(rules)} rule(s), preview {preview}; new since Second Screen "
+                        f"last started: {'; '.join(new)}",
+                "If you didn't add these rules yourself, remove them. (Right after installing, "
+                "this lists the apps you named.)")
     return "OK", f"{path}: {len(rules)} rule(s), preview {preview}", ""
 
 

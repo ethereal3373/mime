@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 from second_screen import check
-from second_screen.safety import MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_F12
+from second_screen.safety import MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_F12, Safety
 from second_screen.win32 import kernel32, user32
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -50,6 +50,7 @@ def main():
     results = []
 
     use_config(json.dumps({"allow": [{"program": "notepad.exe"}], "preview": "when_used"}))
+    Safety(CONFIG).new_rules_since_last_start()     # as if Second Screen had started with it before
     report = by_name(check.run_checks())
     results.append(("good setup: all 6 checks, all OK",
                     list(report) == ["Windows", "Python", "Config", "Agent screen", "Hotkeys", "Server"]
@@ -97,6 +98,7 @@ def main():
     results.append(("marker gone when the server ends", not check.server_running(), ""))
 
     CONFIG.unlink(missing_ok=True)
+    Safety(CONFIG).seen_rules_path().unlink(missing_ok=True)
     for name, ok, detail in results:
         print(f"{'OK  ' if ok else 'FAIL'} {name}" + (f"  - {detail}" if detail else ""))
     return 0 if results and all(ok for _, ok, _ in results) else 1

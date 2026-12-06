@@ -103,7 +103,9 @@ haven't been tried yet.
   Screen has no tool to change that list. (Claude Code's *own* file and
   command tools could edit the config file if you allow those tools. The
   agent is told never to, and Claude Code asks before editing files outside
-  your project, unless you've turned that off.)
+  your project, unless you've turned that off.) If a rule appears that
+  wasn't there at the last start, Second Screen plays a warning sound and
+  the agent has to tell you before it continues.
 - **Block list:** programs that could start other programs (terminals, File
   Explorer, Claude Code itself…) can never be allowed, not even by you, so
   Second Screen can't be used to get around Claude Code's permission prompts.
