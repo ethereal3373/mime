@@ -18,7 +18,7 @@ from pathlib import Path
 
 from mcp import ClientSession
 from second_screen import win32
-from second_screen.monitors import list_monitors, monitor_of
+from second_screen.monitors import agent_monitor, list_monitors, monitor_of
 from second_screen.safety import Safety
 from mcp.client.stdio import stdio_client, StdioServerParameters
 
@@ -45,9 +45,11 @@ def prepare():
     CONFIG.parent.mkdir(exist_ok=True)
     CONFIG.write_text(json.dumps({"allow": [rule]}), encoding="utf-8")
     hwnd = next(h for h in Safety(CONFIG).allowed_windows() if win32.class_name(h) == "Notepad")
-    home = monitor_of(win32.window_rect(hwnd))
-    other = next(m for m in list_monitors() if m["device"] != home["device"])
-    CONFIG.write_text(json.dumps({"allow": [rule], "agent_monitor": other["device"]}), encoding="utf-8")
+    if agent_monitor(CONFIG) is None:       # no virtual monitor: use the other real one
+        home = monitor_of(win32.window_rect(hwnd))
+        other = next(m for m in list_monitors() if m["device"] != home["device"])
+        CONFIG.write_text(json.dumps({"allow": [rule], "agent_monitor": other["device"]}), encoding="utf-8")
+    print("agent screen:", agent_monitor(CONFIG)["adapter"], agent_monitor(CONFIG)["device"])
     return hwnd, win32.window_rect(hwnd)
 
 
@@ -106,8 +108,13 @@ async def run(hwnd, original):
             r = await session.call_tool("move_to_agent_screen", {"window_id": wid})
             results.append(("move_to_agent_screen", passed(r) and win32.window_rect(hwnd) != original,
                             text_of(r)[:90]))
+            on_agent = monitor_of(win32.window_rect(hwnd))["device"] == agent_monitor(CONFIG)["device"]
+            results.append(("window is on the agent screen", on_agent, ""))
             r = await session.call_tool("type_text", {"window_id": wid, "text": " (typed on the agent screen)"})
             results.append(("type_text while on the agent screen", passed(r), ""))
+            shot = await session.call_tool("screenshot_window", {"window_id": wid})
+            results.append(("screenshot while on the agent screen",
+                            any(getattr(p, "type", "") == "image" for p in shot.content), ""))
             r = await session.call_tool("move_back", {"window_id": wid})
             results.append(("move_back to the exact place", passed(r) and win32.window_rect(hwnd) == original,
                             text_of(r)[:90]))

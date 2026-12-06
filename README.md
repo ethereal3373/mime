@@ -4,9 +4,9 @@ Give an AI agent (first target: Claude Code) its own space on Windows: it operat
 allowed apps on a virtual second monitor using **background input only**, while you
 keep using your own mouse and keyboard.
 
-Status: **Stage 2 (MCP server) done**; Stage 3 code is ready and tested on a real
-second monitor. Next: install the virtual monitor driver together
-([docs/virtual-display-driver.md](docs/virtual-display-driver.md), uninstall steps first).
+Status: **Stage 3 (virtual monitor) working** – the Virtual Display Driver is installed
+and allowed windows can be moved onto the agent's screen and back.
+Driver install/uninstall: [docs/virtual-display-driver.md](docs/virtual-display-driver.md).
 
 - Research: [docs/stage-0-research.md](docs/stage-0-research.md)
 - What works in the background: [docs/stage-1-summary.md](docs/stage-1-summary.md)
@@ -40,6 +40,6 @@ Then open Claude Code in this folder and approve the `second-screen` server.
 0. Research existing tools ✅
 1. Feasibility spike (Notepad, File Explorer, a Chromium browser) ✅
 2. MCP server: list_windows, screenshot_window, click, type_text, scroll, press_keys ✅
-3. Virtual monitor: move allowed windows there and back, restore on crash
+3. Virtual monitor: move allowed windows there and back, restore on crash ✅
 4. Preview window with overlay cursor and stop button
 5. Packaging: setup, uninstall, list of apps that work

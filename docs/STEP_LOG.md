@@ -274,3 +274,34 @@ had been minimized, and another Chrome window was in front. Or another
 program created fake input (the guard counts fake input from *any* program,
 which is strict on purpose). I can't prove which, so I'm reporting it
 rather than hiding it. The Done test with you typing will show it clearly.
+
+## Stage 3, step 1 – The virtual monitor is installed
+
+**What we did (together).**
+- I downloaded `VirtualDriverControl-2.0.1-x64.exe` (111 MB) from the official
+  GitHub release 26.12.3, into `scratch\driver` (not on GitHub).
+- I checked it before opening it:
+  - its fingerprint (SHA-256) matched the one GitHub lists exactly;
+  - its digital signature is valid (signed by the SignPath Foundation).
+- The app asks for admin rights as soon as it opens. The first prompt was
+  cancelled; you approved the second one and installed the driver with
+  "Download & install".
+
+**Result.** Windows now has a third screen: `DISPLAY5`, adapter
+"Virtual Display Driver", 1920 × 1080, to the right of your second monitor.
+Second Screen finds it **on its own** as the agent screen, with no setting needed.
+
+**Tests on the real virtual screen.**
+- `tests/test_monitors.py`: **7/7 OK** (there and back to the exact pixel;
+  crash recovery).
+- `tests/test_server.py`: **17/17 OK**, over MCP the way Claude Code uses it.
+  New checks: the window really is on the agent screen; typing and
+  screenshots work while it is there.
+- You were moving your mouse during the test. The guard saw it, noted
+  "the cursor moved (no fake mouse events, so it was the user)", and did
+  **not** blame the tool – exactly as intended.
+
+**Idle (60 s).** Server: **0.000 s CPU**, 74 MB working set / 59 MB private.
+Watchdog: **0.000 s CPU**, 17 MB / 10 MB.
+
+**To remove the driver later:** see `docs/virtual-display-driver.md`.

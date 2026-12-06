@@ -21,7 +21,7 @@ from pathlib import Path
 
 from second_screen import win32
 from second_screen.guard import Guard
-from second_screen.monitors import Mover, list_monitors, monitor_of, restore_all, _write_state
+from second_screen.monitors import Mover, agent_monitor, list_monitors, monitor_of, restore_all, _write_state
 from second_screen.safety import Safety
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,7 +30,7 @@ STATE = ROOT / "scratch" / "moved-test.json"
 
 CHILD = r"""
 import sys, time
-from second_screen.monitors import Mover, list_monitors, start_watchdog
+from second_screen.monitors import Mover, agent_monitor, list_monitors, start_watchdog
 hwnd, device, state = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 start_watchdog(state)
 time.sleep(1.5)                      # let the watchdog start waiting
@@ -61,7 +61,7 @@ def main():
     monitors = list_monitors()
     original = win32.window_rect(hwnd)
     home = monitor_of(original, monitors)
-    other = next(m for m in monitors if m["device"] != home["device"])
+    other = agent_monitor() or next(m for m in monitors if m["device"] != home["device"])
     print(f"window on {home['device']}, test target {other['device']}")
     results = []
     mover = Mover(STATE)
