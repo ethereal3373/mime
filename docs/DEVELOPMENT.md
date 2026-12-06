@@ -107,6 +107,6 @@ fake input and the cursor and front window untouched. Details are in the
 | 3 | The virtual monitor: moving windows there and back | [virtual-display-driver.md](virtual-display-driver.md) |
 | 4 | The preview with the agent's cursor and a STOP button | [stage-4-summary.md](stage-4-summary.md) |
 | – | The Done test | [STEP_LOG.md](STEP_LOG.md) |
-| 5 | Packaging: plugin, install guide, this README | [stage-5-plan.md](stage-5-plan.md) |
+| 5 | Packaging: plugin, install guide, front-page README | [stage-5-summary.md](stage-5-summary.md) (plan: [stage-5-plan.md](stage-5-plan.md)) |
 
 Every step, in plain language: [STEP_LOG.md](STEP_LOG.md).

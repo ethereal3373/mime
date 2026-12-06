@@ -872,3 +872,23 @@ Not re-run: the whole guide on a clean PC again. That is step 7b.
 4.2 MB launcher, the server 68.9 MB).
 
 Your `config.json` is back (1 rule).
+
+## Stage 5 – done: summary
+
+You chose to skip a second full clean-install run. The Stage 5 summary is
+in [stage-5-summary.md](stage-5-summary.md). It covers:
+- what someone gets now: paste the link, say "install this", at most 4
+  hand-needed moments
+- what was built in each step, with its commit
+- the 3 bugs the clean-install test found, and their fixes
+- tests: last full run 10/10 with 89 checks; the program code hasn't changed
+  since
+- idle use per session: practically 0 CPU, 96 MB
+- known limits:
+  - the new guide hasn't been run start to finish
+  - the driver step has never run end to end
+  - Store apps don't work yet
+  - memory per session
+  - the unexplained Notepad guard alarm
+
+**All five stages (0–5) are done.**

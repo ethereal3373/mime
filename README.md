@@ -153,6 +153,7 @@ Second Screen is a small Python MCP server with 8 tools: `list_windows`,
 - Developing and running the tests: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
 - Every test run, with results: [docs/test-results](docs/test-results/README.md)
 - How it was built, step by step, in plain language: [docs/STEP_LOG.md](docs/STEP_LOG.md)
+- What the latest stage (packaging) delivered and its known limits: [docs/stage-5-summary.md](docs/stage-5-summary.md)
 
 ## License
 
