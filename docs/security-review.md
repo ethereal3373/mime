@@ -222,6 +222,18 @@ paths.
 
 **Fix:** pin the driver version and its SHA-256 in INSTALL.md.
 
+**Status: fixed for the driver.**
+- INSTALL.md now downloads exactly release 26.12.3 /
+  `VirtualDriverControl-2.0.1-x64.exe`, the version tested on the
+  maintainer's PC.
+- It goes on only if the SHA-256 matches the one GitHub publishes *and* the
+  SignPath signature is valid.
+- The download link and its size were checked, and so was the checksum
+  comparison. The full download and install weren't re-run, because the
+  driver is already installed here.
+- uv still comes from winget first. The fallback (Astral's official script)
+  is left as it is.
+
 ### 10. PRIVACY – your email address is public in the repo history
 
 Every commit carries the author's email, and the repo is public. Anyone can

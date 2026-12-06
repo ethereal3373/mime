@@ -1114,3 +1114,31 @@ option for people who want it, and the README says when to use which.
 **Test:** the new `tests/test_full_path.py` has 7 checks, all OK. The
 allow-list tests still pass: `test_safety` 8/8, `test_blocked` 9/9,
 `test_rights` 7/7.
+
+## Security fix 7: the driver download is pinned and checked twice
+
+Before, the install guide downloaded the *newest* driver installer and
+checked only its signature. If the driver project's release were ever
+replaced, by mistake or by an attacker, the guide would trust whatever came.
+
+**Now** the guide downloads exactly one version: release 26.12.3,
+`VirtualDriverControl-2.0.1-x64.exe`, the one installed and tested on your
+PC. It checks two things before running it:
+1. **The checksum** (SHA-256), a fingerprint of the file. It must match the
+   one GitHub published for that release. One changed byte gives a
+   different fingerprint.
+2. **The signature:** valid, and from SignPath Foundation, as before.
+
+If either is wrong, Claude deletes the file, stops, and says so. A note for
+maintainers explains how to move to a newer version.
+`docs/virtual-display-driver.md` lists the checksum for people installing by
+hand.
+
+**Checked:**
+- the download link answers, with exactly the expected size (111,205,792
+  bytes)
+- the checksum comparison works, tested on a small file with a known
+  fingerprint
+
+Not re-run: the full download and install, because the driver is already on
+your PC.

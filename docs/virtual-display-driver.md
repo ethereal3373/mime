@@ -12,6 +12,14 @@ Facts below are from the project's README, releases page and wiki (read on
 **Virtual Driver Control 2.0.1** app. The wiki pages are older than the
 Control app, so where they disagree the README wins.
 
+**The tested version is pinned.** INSTALL.md downloads exactly
+`VirtualDriverControl-2.0.1-x64.exe` from release 26.12.3, and checks its
+SHA-256:
+`875b905fdc1b4b589f99bf96cdfa31cb3b813e7755738645326cee80e275f1cc`
+(as published by GitHub). It also checks that the signature is valid, from
+SignPath Foundation. If you download it by hand, compare the checksum with
+`Get-FileHash <file> -Algorithm SHA256`.
+
 ---
 
 ## 1. Uninstall – read this first

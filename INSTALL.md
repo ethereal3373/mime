@@ -139,26 +139,34 @@ Read the lines:
 >
 > **Shall I install it?**
 
-On yes, download it and check the signature:
+On yes, download **this exact version** and check it twice: its checksum
+must match, and its signature must be valid.
 
 ```powershell
-$release = Invoke-RestMethod https://api.github.com/repos/VirtualDrivers/Virtual-Display-Driver/releases/latest
-$asset = $release.assets | Where-Object name -like 'VirtualDriverControl-*-x64.exe' | Select-Object -First 1
+$tag = '26.12.3'; $name = 'VirtualDriverControl-2.0.1-x64.exe'
+$sha256 = '875b905fdc1b4b589f99bf96cdfa31cb3b813e7755738645326cee80e275f1cc'
 $folder = Join-Path $env:TEMP 'second-screen-driver'; New-Item -ItemType Directory -Force $folder | Out-Null
-$installer = Join-Path $folder $asset.name
-Invoke-WebRequest $asset.browser_download_url -OutFile $installer
+$installer = Join-Path $folder $name
+Invoke-WebRequest "https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/$tag/$name" -OutFile $installer
+$hashOk = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower() -eq $sha256
 $signature = Get-AuthenticodeSignature $installer
-"$($release.tag_name)  $($asset.name)  signature: $($signature.Status)  $($signature.SignerCertificate.Subject)"
+"$tag  $name  checksum ok: $hashOk  signature: $($signature.Status)  $($signature.SignerCertificate.Subject)"
 ```
 
-- Continue **only if** the signature is `Valid` and the signer starts with
-  `CN=SignPath Foundation`. Otherwise delete the file, stop, and tell the
-  person.
+- Continue **only if** `checksum ok: True`, the signature is `Valid`, and the
+  signer starts with `CN=SignPath Foundation`. Otherwise delete the file,
+  stop, and tell the person: "The download doesn't match the expected file,
+  so I stopped. Please report this on the Second Screen GitHub page."
 - Then start the installer:
 
 ```powershell
-Start-Process (Get-ChildItem "$env:TEMP\second-screen-driver\VirtualDriverControl-*-x64.exe" | Select-Object -First 1).FullName
+Start-Process "$env:TEMP\second-screen-driver\VirtualDriverControl-2.0.1-x64.exe"
 ```
+
+*(For maintainers: the version is pinned on purpose, so that a changed or
+replaced download is caught. To move to a newer release, update `$tag`,
+`$name` and `$sha256`. GitHub shows each file's SHA-256 on the release
+page, and the API calls it `digest`.)*
 
 ✋ **HAND NEEDED.** Show this:
 
