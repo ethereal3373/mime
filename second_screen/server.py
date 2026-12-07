@@ -13,7 +13,8 @@ It only EXPOSES actions; there is no AI inside. The agent calls:
                        (virtual) monitor, and back where it was
 
 Windows that were moved go back on stop (Ctrl+Alt+F12), on exit, and -
-thanks to a small watchdog process - even if the server crashes.
+thanks to a small watchdog process - even if the server crashes. The watchdog
+starts only when the first window is moved: before that there is nothing to put back.
 
 Only ONE server acts at a time (the "lead"). Each Claude Code session starts
 its own server; the others answer BUSY - no hotkeys, no watchdog, nothing put
@@ -40,7 +41,7 @@ from .mcp_stdio import StdioServer, Image, ToolError
 from .check import mark_server_running, try_take_lead
 from .actions import Actions, Activity, NotPossible, Violation
 from .preview import PreviewControl
-from .monitors import Mover, restore_all, start_watchdog
+from .monitors import Mover, restore_all
 from . import safety as safety_module
 from .safety import Safety, HotkeyThread, NotAllowed, Stopped
 
@@ -59,7 +60,7 @@ Never edit Second Screen's config.json or your own permission settings."""
 server = StdioServer(name="second-screen", version=__version__, instructions=INSTRUCTIONS)
 
 safety = Safety()
-mover = Mover()
+mover = Mover(watchdog_on_first_move=True)   # the watchdog starts with the first move
 activity = Activity()                     # the agent's last action, for the preview's yellow ring
 # "preview" in config.json: "when_used" (default: opens when a window goes to the
 # agent screen), "at_start", or "hotkey_only". Ctrl+Alt+F10 always shows/hides it.
@@ -87,7 +88,6 @@ def _lead_if_free():
     leftovers = restore_all(only_if_owner_dead=True)   # after a crash of an earlier run
     if leftovers:
         print(f"second-screen: put {leftovers} window(s) back after an earlier crash", file=sys.stderr)
-    start_watchdog()
     new_rules = safety.new_rules_since_last_start()
     if new_rules:
         _new_rules_notice.extend(new_rules)

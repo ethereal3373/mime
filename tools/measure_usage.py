@@ -12,6 +12,7 @@ own environment), then measures:
   actions    - time and server CPU per action, median of a few rounds, on
                the Notepad test window (scratch\\test.txt). Harmless actions
                only: nothing is typed (an empty text), keys are ctrl+end/home
+  watchdog   - that it starts only with the first move to the agent screen
   leak       - memory after 30 screenshots compared with before
   preview    - CPU while the preview window is open (a second server start
                with "preview": "at_start")
@@ -212,6 +213,15 @@ def main():
             report["actions"].append({"action": name, "median_ms": round(statistics.median(times) * 1000),
                                       "median_server_cpu_ms": round(statistics.median(cpus) * 1000)})
 
+        # The watchdog starts only with the first move to the agent screen.
+        report["watchdog_before_move"] = bool(watchdog_pid())
+        server.call("move_to_agent_screen", window_id=window["window_id"])
+        server.call("move_back", window_id=window["window_id"])
+        watchdog = watchdog_pid()
+        if watchdog:
+            time.sleep(2)
+            report["watchdog_after_move"] = idle_usage([Process(watchdog, "watchdog")], 5)[0]
+
         before = real.memory()
         for _ in range(30):
             actions["screenshot_window"]()
@@ -251,6 +261,10 @@ def main():
         print(f"  {row['action']:<22} {row['median_ms']:5d} ms   server CPU {row['median_server_cpu_ms']:4d} ms")
     leak = report["leak_30_screenshots"]
     print(f"\n30 screenshots: private memory {leak['private_mb_before']} -> {leak['private_mb_after']} MB")
+    if "watchdog_before_move" in report:
+        w = report.get("watchdog_after_move")
+        print(f"watchdog: running before any move: {report['watchdog_before_move']}; after a move: "
+              + (f"{w['working_set_mb']} MB working set, {w['private_mb']} MB private" if w else "not running"))
     p = report["preview_open"]
     print(f"preview open {min(args.idle_seconds, 20)} s: CPU {p['cpu_seconds']:.3f} s, "
           f"{p['working_set_mb']} MB working set")

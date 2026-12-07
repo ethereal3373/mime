@@ -12,8 +12,8 @@ monitors.py - the agent's own screen (Stage 3).
 Where windows came from is written to a small state file
 (%LOCALAPPDATA%\\second-screen\\moved-windows.json) the moment they move, so
 that even after a crash they can be put back:
-  - a tiny watchdog process (watchdog.py) waits for the server to end, for
-    any reason, and then calls restore_all();
+  - a tiny watchdog process (watchdog.py), started with the first move, waits
+    for the server to end, for any reason, and then calls restore_all();
   - and the next server start restores anything still listed.
 The file holds only window handles, process ids and positions - no titles.
 
@@ -174,8 +174,13 @@ def restore_all(path=STATE_FILE, only_if_owner_dead=False):
 
 # --- moving -------------------------------------------------------------------------------
 class Mover:
-    def __init__(self, state_file=STATE_FILE):
+    def __init__(self, state_file=STATE_FILE, watchdog_on_first_move=False):
+        """watchdog_on_first_move: start the watchdog just before the first window is
+        moved. Until then there is nothing to put back, so most sessions never need
+        that extra process (about 17 MB)."""
         self.state_file = Path(state_file)
+        self.watchdog_on_first_move = watchdog_on_first_move
+        self.watchdog_started = False
 
     def _state(self):
         state = _read_state(self.state_file)
@@ -202,7 +207,11 @@ class Mover:
         x = left + max(0, min(offset_x, (right - left) - width))
         y = top + max(0, min(offset_y, (bottom - top) - height))
 
-        # Write down where it was BEFORE moving it (crash safety).
+        # Crash safety, part 1: the watchdog runs before any window leaves its place.
+        if self.watchdog_on_first_move and not self.watchdog_started:
+            start_watchdog(self.state_file)
+            self.watchdog_started = True
+        # Part 2: write down where it was BEFORE moving it.
         state = self._state()
         if not self.is_moved(hwnd):
             state["windows"].append({"hwnd": int(hwnd), "pid": win32.thread_and_process(hwnd)[1],

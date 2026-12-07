@@ -5,7 +5,8 @@ is installed). Uses only the Notepad test window (scratch/test.txt).
 Checks, each move inside the guard (cursor + front window unchanged, no fake input):
   1. move the window to the other monitor, then back to the exact same place
   2. CRASH: a helper process moves the window and is then killed hard;
-     the watchdog must put the window back within a few seconds
+     the watchdog must put the window back within a few seconds. The helper
+     works like the server: its watchdog starts only with that first move.
   3. leftover state from a crashed run is restored at the next start,
      but NOT while the owning server is still alive
 
@@ -30,11 +31,10 @@ STATE = ROOT / "scratch" / "moved-test.json"
 
 CHILD = r"""
 import sys, time
-from second_screen.monitors import Mover, agent_monitor, list_monitors, start_watchdog
+from second_screen.monitors import Mover, agent_monitor, list_monitors
 hwnd, device, state = int(sys.argv[1]), sys.argv[2], sys.argv[3]
-start_watchdog(state)
-time.sleep(1.5)                      # let the watchdog start waiting
-Mover(state).move_to(hwnd, next(m for m in list_monitors() if m["device"] == device))
+# Like the server: the watchdog starts only with the first move (no head start).
+Mover(state, watchdog_on_first_move=True).move_to(hwnd, next(m for m in list_monitors() if m["device"] == device))
 print("moved", flush=True)
 time.sleep(60)                       # the test kills us long before this
 """

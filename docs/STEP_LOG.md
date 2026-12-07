@@ -1546,3 +1546,30 @@ properly, without stopping:
 
 **For developers:** the setup is now `pip install -e .[test]`, and a
 release also changes `__version__` in `second_screen/__init__.py`.
+
+## Efficiency 2: the watchdog starts only with the first move
+
+The watchdog's only job is to put moved windows back if the server dies.
+Before any window has moved, there is nothing to put back. So it now
+starts **just before the first window moves to the agent screen**, not
+at every server start. Most sessions never move a window, so they save a
+whole process.
+
+- **Safe:** the watchdog is running before the window leaves its place.
+  If the server is already gone by the time the watchdog looks, the
+  watchdog puts the windows back at once.
+- **Test:** `test_monitors`' crash check now works exactly like the
+  server: the watchdog starts with the move, with no head start. The test
+  process is killed hard right after the move, and the window comes back.
+  7/7.
+- `test_server` (17/17), `test_two_servers` (8/8) and `test_preview`
+  (7/7) still pass.
+- `measure_usage.py` now checks it: before any move there is no watchdog,
+  and after one it runs (16.8 MB).
+
+**Measured:** all processes of an unused session, **51.5 MB** (it was 69
+before this step, and 135 at the start). Idle CPU is still 0.
+
+I also tried starting Python without the plugin's own environment
+(`uv run --no-project`). It gave no gain: uv and Python used the same
+memory. So that stays as it is.
