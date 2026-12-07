@@ -1685,3 +1685,30 @@ is missing but doesn't remove what is no longer needed.
   entries. A start by Claude Code (`claude mcp list`: **✔ Connected**)
   removed all of them, leaving **0**.
 - The setup check from the v0.7.1 release zip says *RESULT: ready*.
+
+## README: one style from top to bottom
+
+Some parts of the README looked different from others: bold words in the
+middle of sentences, some lists ending with full stops and some without,
+one table with no header, dense paragraphs where other sections had
+lists, and one collapsible section with a bold title while the others
+had a plain one.
+
+**The style now:**
+- **Lists:** every bullet starts with a bold label, followed by full
+  sentences that end with a full stop. Numbered steps are full sentences
+  too.
+- **Tables:** every table has a header row and a bold first column. The
+  other cells are short phrases that start with a capital letter.
+- **Bold:** only for labels, the first column of tables and the tagline,
+  never in the middle of a sentence.
+- **The same patterns everywhere:** all collapsible sections have plain
+  titles, and the text says "for example", never "e.g.".
+- **Paragraphs:** dense ones became lists, for example Uninstall (now
+  numbered steps) and the preview (now a list).
+- **"How it works" and "The project"** are separate sections now.
+- **The test badge** says 133 checks: it still said 89.
+
+The content and all links are unchanged. GitHub's own Markdown renderer
+was used to check the result: 4 tables, and all 33 bullets begin with a
+label.
