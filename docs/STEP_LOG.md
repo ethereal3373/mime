@@ -1631,3 +1631,13 @@ Shortening those waits would make the safety proof weaker.
 - **Python itself:** about 10 MB of the server's 22 MB.
 
 These changes reach users with the next release.
+
+## Release 0.7.0 (efficiency)
+
+- The version is 0.7.0 in `pyproject.toml`, `plugin.json`,
+  `second_screen/__init__.py` and `uv.lock`.
+- The marketplace and the setup-check links point at the `v0.7.0` tag.
+- `claude plugin validate` passes.
+- The release notes list the gains: 135 → 52 MB, a start in 0.24 s
+  instead of 3.2 s, the preview at 0.9 % instead of 5.9 % of a core, and
+  no third-party packages.
