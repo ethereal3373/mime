@@ -75,9 +75,12 @@ class Activity:
 
     def __init__(self):
         self.latest = None          # (what, x, y, time) - replaced as a whole
+        self.listeners = []         # called after each action (the preview speeds up)
 
     def record(self, what, x, y):
         self.latest = (what, int(x), int(y), time.monotonic())
+        for listener in list(self.listeners):
+            listener()
 
 
 def center_of(hwnd):

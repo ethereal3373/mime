@@ -5,8 +5,10 @@ test_preview.py - checks the preview window (Stage 4, step 1).
      never come to the front, and no fake input)
   2. it shows the agent screen LIVE: moving the Notepad test window onto the
      agent screen changes the preview's picture
-  3. minimized, it stops drawing; restored, it draws again
-  4. CPU while showing, and while minimized (10 s each)
+  3. it draws 1 picture per second while the agent does nothing, and about 5
+     per second right after an action (it speeds up at once)
+  4. minimized, it stops drawing; restored, it draws again
+  5. CPU while showing (agent idle), and while minimized (10 s each)
 
 Uses the Notepad test window (scratch/test.txt); it goes back where it was.
 The preview's pixels are compared in memory only.
@@ -21,7 +23,7 @@ import time
 from pathlib import Path
 
 from second_screen import win32
-from second_screen.actions import capture_pixels
+from second_screen.actions import Activity, capture_pixels
 from second_screen.guard import Guard
 from second_screen.monitors import Mover, agent_monitor
 from second_screen.preview import Preview
@@ -53,7 +55,8 @@ def main():
     results = []
 
     with Guard(None, target_pid=os.getpid()) as guard:
-        preview = Preview(CONFIG)
+        activity = Activity()
+        preview = Preview(CONFIG, activity=activity)
         preview.start()
         time.sleep(1.5)
     results.append(("opens without taking the focus", not guard.tool_violations, guard.summary()))
@@ -74,9 +77,18 @@ def main():
                     change > 0.05 and not guard.tool_violations, f"{change:.0%} changed; {guard.summary()}"))
 
     frames = preview.frames
+    time.sleep(3.0)
+    drawn = preview.frames - frames
+    results.append(("agent idle: about 1 picture per second", 2 <= drawn <= 4, f"{drawn} in 3 s"))
+
+    activity.record("test click", monitor["x"] + 10, monitor["y"] + 10)   # as after an action
+    time.sleep(0.1)
+    frames = preview.frames
     time.sleep(1.0)
     drawn = preview.frames - frames
-    results.append(("draws about 5 pictures per second", 3 <= drawn <= 7, f"{drawn} in 1 s"))
+    results.append(("after an action: about 5 pictures per second", 3 <= drawn <= 7, f"{drawn} in 1 s"))
+    activity.latest = None                   # idle again for the CPU measurement below
+    time.sleep(1.5)
 
     cpu_showing = measure(os.getpid(), 10, warmup=1)
 

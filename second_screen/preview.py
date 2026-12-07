@@ -2,7 +2,9 @@
 preview.py - a small window that shows the AGENT's screen, live (Stage 4).
 
 What you see: the virtual monitor, scaled down to fit the window, refreshed
-a few times per second. The picture goes straight from the screen into the
+5 times per second while the agent works, and once per second when it has
+done nothing for a while (each picture costs about 10 ms of CPU, so this
+saves most of the work while you just leave the preview open). The picture goes straight from the screen into the
 window (StretchBlt) and is never saved anywhere.
 
 It is careful with your work:
@@ -114,6 +116,8 @@ _class_registered = False
 BAR_HEIGHT = 40                  # the strip at the bottom: status text + stop button
 BUTTON_WIDTH = 190
 CURSOR_SECONDS = 4.0             # how long the agent's cursor stays visible after an action
+ACTIVE_SECONDS = 10.0            # after an action: refresh fast for this long
+SLOW_INTERVAL_MS = 1000          # otherwise: one picture per second
 RED, GREY, WHITE, YELLOW = 0x003030D0, 0x00505050, 0x00FFFFFF, 0x0000D7FF   # 0x00BBGGRR
 WM_LBUTTONDOWN, WM_MOUSEACTIVATE, MA_NOACTIVATE = 0x0201, 0x0021, 3
 PS_SOLID, NULL_BRUSH = 0, 5
@@ -139,7 +143,8 @@ class Preview:
         self.config_path = config_path
         self.safety = safety
         self.activity = activity
-        self.interval_ms = max(50, 1000 // fps)
+        self.interval_ms = max(50, 1000 // fps)        # while the agent works
+        self.timer_ms = None                            # the timer's interval right now
         self.size = size
         self.hwnd = None
         self.frames = 0                     # pictures drawn so far (for tests)
@@ -177,7 +182,9 @@ class Preview:
             None, None, instance, None)
         _previews[self.hwnd] = self
         user32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)      # show, but don't take the focus
-        user32.SetTimer(self.hwnd, TIMER_ID, self.interval_ms, None)
+        self._set_timer()
+        if self.activity:
+            self.activity.listeners.append(self.wake)
         self.ready.set()
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
@@ -188,6 +195,24 @@ class Preview:
         if self.hwnd:
             win32.post_message(self.hwnd, WM_CLOSE)
 
+    def wake(self):
+        """The agent just acted: refresh now and fast (called from the actions' thread)."""
+        hwnd = self.hwnd
+        if hwnd and user32.IsWindow(hwnd):
+            user32.PostMessageW(hwnd, WM_TIMER, TIMER_ID, 0)
+
+    def _wanted_interval(self):
+        latest = self.activity.latest if self.activity else None
+        active = latest and time.monotonic() - latest[3] < ACTIVE_SECONDS
+        return self.interval_ms if active else max(self.interval_ms, SLOW_INTERVAL_MS)
+
+    def _set_timer(self):
+        """(Re)start the refresh timer if its interval should change."""
+        wanted = self._wanted_interval()
+        if wanted != self.timer_ms:
+            user32.SetTimer(self.hwnd, TIMER_ID, wanted, None)   # same id: replaces the old timer
+            self.timer_ms = wanted
+
     def _title(self):
         if self.monitor:
             return f"Second Screen - agent screen ({self.monitor['device'].lstrip(chr(92) + '.')})"
@@ -196,7 +221,10 @@ class Preview:
     # --- messages from Windows -------------------------------------------------------------
     def _on_message(self, hwnd, message, wparam, lparam):
         if message == WM_TIMER:
+            if self.paused:
+                return 0                                     # minimized: a late wake-up does nothing
             user32.InvalidateRect(hwnd, None, False)         # "please repaint"
+            self._set_timer()                                # fast while the agent works, else slow
             return 0
         if message == WM_PAINT:
             self._paint(hwnd)
@@ -216,8 +244,10 @@ class Preview:
             minimized = wparam == SIZE_MINIMIZED
             if minimized and not self.paused:
                 user32.KillTimer(hwnd, TIMER_ID)             # nothing to show: no work at all
+                self.timer_ms = None
             elif not minimized and self.paused:
-                user32.SetTimer(hwnd, TIMER_ID, self.interval_ms, None)
+                self.paused = False
+                self._set_timer()
             self.paused = minimized
             return 0
         if message == WM_DISPLAYCHANGE:                      # monitors changed: look again
@@ -225,6 +255,8 @@ class Preview:
             return 0
         if message == WM_DESTROY:
             user32.KillTimer(hwnd, TIMER_ID)
+            if self.activity and self.wake in self.activity.listeners:
+                self.activity.listeners.remove(self.wake)
             _previews.pop(hwnd, None)
             for handle in (*self._brushes.values(), self._pen, self._font):
                 gdi32.DeleteObject(handle)                   # give the drawing tools back

@@ -1573,3 +1573,29 @@ before this step, and 135 at the start). Idle CPU is still 0.
 I also tried starting Python without the plugin's own environment
 (`uv run --no-project`). It gave no gain: uv and Python used the same
 memory. So that stays as it is.
+
+## Efficiency 3: the preview refreshes fast only while the agent works
+
+Each preview picture is the agent screen shrunk with smoothing (HALFTONE),
+and it costs about **10 ms of CPU**. At 5 pictures per second that was
+5–6 % of one core, for as long as the preview stayed open, even when the
+agent did nothing.
+
+**Now:**
+- **5 pictures per second for 10 s after each action**, and 1 per second
+  otherwise. Things that change by themselves on the agent screen still
+  show up within a second.
+- A new action **speeds it up at once**: the action wakes the preview, so
+  there is no wait of up to 1 s.
+- Minimized, it still draws nothing.
+- The picture quality is unchanged. A cheaper way to shrink the picture
+  (COLORONCOLOR, about 3 ms) was tried. It makes text in the preview hard
+  to read, so it wasn't used.
+
+**Measured:** preview open, agent idle, 20 s: **0.17 s CPU** (it was 1.17 s
+at the start), so about **0.9 % of one core instead of 5.9 %**.
+`test_preview`: 1.1 % while showing, 0 % minimized.
+
+**Tests:** `test_preview` now checks both speeds. Idle gave 3 pictures in
+3 s, and right after an action 5 pictures in 1 s. Also passing:
+`test_preview_controls` and `test_server_preview`.
