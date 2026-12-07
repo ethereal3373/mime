@@ -75,7 +75,7 @@ contain window titles. Every full run is committed. Single test:
 When the number of checks changes, refresh the README's test badge, which
 is a file in the repository (GitHub's image proxy often times out on
 shields.io badges):
-`curl.exe -s "https://img.shields.io/badge/tests-<N>_checks_passing-brightgreen" -o docsssets	ests-badge.svg`.
+`curl.exe -s "https://img.shields.io/badge/tests-<N>_checks_passing-brightgreen" -o docs/assets/tests-badge.svg`.
 
 Idle CPU and memory of the server: `.venv\Scripts\python.exe tools\measure_server.py --seconds 60`.
 Everything at once (start-up, idle use of every process, each action, the
