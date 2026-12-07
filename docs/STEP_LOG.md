@@ -1764,3 +1764,14 @@ first thing a visitor sees is a picture that says what Mime does.
   Second Screen until v0.8.0.
 
 The banner was checked in the browser at a normal page width.
+
+## The test badge is now a file in the repository
+
+The "137 checks passing" badge showed as a broken picture on GitHub. The
+badge service (shields.io) answered quickly, but GitHub's image proxy,
+which fetches every outside picture for the README, kept giving up after
+4 seconds. The badge is now saved in `docs/assets/tests-badge.svg`, so
+GitHub serves it itself and it can't break this way again. The other
+badges still come from shields.io; they never change, so the proxy keeps
+them cached. DEVELOPMENT.md says how to refresh the file when the number
+of checks changes.
