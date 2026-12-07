@@ -207,6 +207,12 @@ protection.
 **Status: partly done.**
 - **Done:** `SECURITY.md` says how to report privately and what Second
   Screen does and doesn't protect against.
+- **Update (2026-12-07):**
+  - Private vulnerability reporting is **on**.
+  - `main` is **protected**: no force-pushes and no deleting, for everyone,
+    admins included. Normal pushes still work.
+  - New commits use GitHub's private noreply address (finding 10).
+  - Still the owner's own job: two-factor login.
 - **Waiting for the owner** (GitHub settings and public releases):
   - turn on private vulnerability reporting, which SECURITY.md points to
   - two-factor login

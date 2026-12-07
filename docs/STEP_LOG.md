@@ -1244,3 +1244,26 @@ fallback.
 **Checked:** the link answers (23,293 bytes), and the fingerprint comes
 from the release's own data. The script wasn't run, because uv is already
 installed here. The fingerprint comparison is the same one tested in fix 7.
+
+## Security fix 11: GitHub settings and a private commit address
+
+Changed on GitHub (settings, not files):
+- **Private vulnerability reporting is on.** SECURITY.md already pointed
+  there: the Security tab → "Report a vulnerability". Only you see those
+  reports.
+- **`main` is protected:** nobody can force-push (rewrite its history) or
+  delete it, admins included. Normal pushes still work. This commit is the
+  proof, because it was pushed after the change.
+
+On this PC:
+- **This repo's commits now use GitHub's private "noreply" address**
+  (`…+ethereal3373@users.noreply.github.com`) instead of your Gmail
+  address. It's set only for this repo. Your other projects are unchanged.
+
+Still yours to do (account settings I can't and shouldn't change):
+- turn on **two-factor login** for your GitHub account
+- in GitHub → Settings → Emails, tick **"Keep my email addresses private"**
+  and **"Block command line pushes that expose my email"**
+
+Old commits still show the Gmail address. Removing it would mean rewriting
+the whole history, and the new protection blocks exactly that, on purpose.
