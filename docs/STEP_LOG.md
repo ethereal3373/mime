@@ -1430,3 +1430,11 @@ so the tests could use the hotkeys. Then the Notepad test window was opened.
   browser.
 
 Both reports are in `docs/test-results/`.
+
+## Release 0.6.1 (security)
+
+- The version is 0.6.1 in `pyproject.toml`, `plugin.json` and `uv.lock`.
+- The marketplace and the setup-check links in INSTALL.md and README now
+  point at the `v0.6.1` tag.
+- `claude plugin validate` passes.
+- Release notes: the four re-check fixes and the full test run (16/16).

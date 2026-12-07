@@ -5,7 +5,7 @@
   "plugins": [
     {
       "name": "second-screen",
-      "source": { "source": "url", "url": "https://github.com/ethereal3373/second-screen.git", "ref": "v0.6.0" },
+      "source": { "source": "url", "url": "https://github.com/ethereal3373/second-screen.git", "ref": "v0.6.1" },
       "description": "Claude uses allowed Windows apps on its own virtual monitor, in the background, while you keep working."
     }
   ]
