@@ -184,7 +184,7 @@ file):
 5. Check everything. Every line should say OK (or NOTE) and end with
    "RESULT: ready".
    ```powershell
-   uvx --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.7.1.zip mime check
+   uvx --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.8.0.zip mime check
    ```
 
 </details>

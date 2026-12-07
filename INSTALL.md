@@ -130,7 +130,7 @@ installed for good.
 ```powershell
 $uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
 if (-not $uv) { $uv = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_*\uv.exe", "$env:USERPROFILE\.local\bin\uv.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
-& $uv tool run --quiet --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.7.1.zip mime check
+& $uv tool run --quiet --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.8.0.zip mime check
 ```
 
 Read the lines:
@@ -204,7 +204,7 @@ $uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
 if (-not $uv) { $uv = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_*\uv.exe", "$env:USERPROFILE\.local\bin\uv.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
 $ready = $false
 for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
-  $report = & $uv tool run --quiet --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.7.1.zip mime check --json | Out-String | ConvertFrom-Json
+  $report = & $uv tool run --quiet --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.8.0.zip mime check --json | Out-String | ConvertFrom-Json
   $ready = [bool]($report.checks | Where-Object { $_.check -eq 'Agent screen' -and $_.status -eq 'OK' })
   if (-not $ready) { Start-Sleep 10 }
 }

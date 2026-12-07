@@ -1775,3 +1775,11 @@ GitHub serves it itself and it can't break this way again. The other
 badges still come from shields.io; they never change, so the proxy keeps
 them cached. DEVELOPMENT.md says how to refresh the file when the number
 of checks changes.
+
+## Release 0.8.0: the first release called Mime
+
+All 17 test files passed (137 checks) after the rename, so it was released
+as v0.8.0. The version number is set in `pyproject.toml`,
+`.claude-plugin/plugin.json` and `mime/__init__.py`, the marketplace
+points at the tag `v0.8.0`, and the download links in README.md and
+INSTALL.md point at its zip.
