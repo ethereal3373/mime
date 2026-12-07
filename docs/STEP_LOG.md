@@ -1599,3 +1599,35 @@ at the start), so about **0.9 % of one core instead of 5.9 %**.
 **Tests:** `test_preview` now checks both speeds. Idle gave 3 pictures in
 3 s, and right after an action 5 pictures in 1 s. Also passing:
 `test_preview_controls` and `test_server_preview`.
+
+## Efficiency: the result
+
+**Full test run (22:14): 16 of 16 files, all 133 checks pass.** The setup
+check, built fresh from the code (with no libraries now), says *ready*.
+
+| What | v0.6.1 | now |
+|---|---|---|
+| start until the server answers | 3.2 s | **0.24 s** |
+| memory, all processes of an unused session | 135 MB | **52 MB** (−62 %) |
+| the server itself | 70.5 MB | **21.7 MB** |
+| watchdog | always (17 MB) | only after a window moved |
+| idle CPU | 0 | 0 |
+| preview open, agent idle | 5.9 % of a core | **0.9 %** |
+| memory growth after 30 screenshots | +3.4 MB | none |
+| third-party packages in the server | 32 | **0** |
+
+**Not changed, on purpose:** an action still takes 0.5–0.9 s. That is
+waiting, not work (the server's CPU per action rounds to 0–16 ms):
+- The guard waits 0.3 s for late events, to prove nothing fake happened.
+- The app gets a moment to react.
+
+Shortening those waits would make the safety proof weaker.
+
+**What's left, and why it stays:**
+- **uv (18.5 MB):** it starts the server and waits for it as long as it
+  runs. Windows has no way for it to step aside.
+- **The console host (7.5 MB) and Python's small launcher (4.1 MB):**
+  Windows and Python add these.
+- **Python itself:** about 10 MB of the server's 22 MB.
+
+These changes reach users with the next release.
