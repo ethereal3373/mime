@@ -341,6 +341,13 @@ proven, but the address bar is the kind of field that already works.
   has a name still works.
 - Add a test that opens Notepad's Open dialog and checks it is refused.
 
+**Status: fixed** (commit 56859bd).
+- Every window with a file-browser part is refused, in any program. The
+  agent is told to ask the user.
+- `tests/test_file_dialogs.py` covers it. The test borrows the file-browser
+  part from the Windows desktop, so no dialog has to open on the screen.
+- Not checked live: a real Open dialog.
+
 ### 12. MEDIUM – gaps in the block list
 
 The block list checks only the program that owns the *top* window. Some
@@ -364,6 +371,11 @@ programs that can start other programs are missing:
 - Also check the programs of a window's inner parts, and refuse it if any
   of them is blocked.
 
+**Status: fixed** (commit 28701e0).
+- All the names above are on the block list, Notepad++ included.
+- A window with an inner part from a blocked program is refused.
+- `tests/test_blocked.py` covers both.
+
 ### 13. LOW – the new-rules warning misses a widened full-path rule *(confirmed)*
 
 A missing pair of brackets in `new_rules_since_last_start` drops the title
@@ -374,6 +386,8 @@ filter from the description of full-path rules. Test result:
 
 **Fix:** add the brackets, plus a check for it in `tests/test_new_rules.py`.
 
+**Status: fixed** (commit a86eb03).
+
 ### 14. LOW – GitHub's free security scans are off
 
 For this public repo, GitHub's **secret scanning**, **push protection**
@@ -383,6 +397,10 @@ found no secrets today, so this is about the future.
 
 **Fix:** turn them on in Settings → Code security, or let Claude do it with
 `gh`.
+
+**Status: done** (2026-12-07, with the owner's OK).
+- Secret scanning, push protection and Dependabot alerts are **on**.
+- Right after, there were no open alerts of either kind.
 
 ### The tests during the re-check
 
@@ -423,11 +441,15 @@ found no secrets today, so this is about the future.
 | 9 | Private reporting on, `main` protected, noreply commit address (5, 10) | ✅ done, commit 1d0f6e0 |
 | 10 | Release v0.6.0; marketplace and guide pinned to the tag (5) | ✅ done, release v0.6.0 |
 | – | Owner's account: two-factor login, "keep my email private" + "block pushes that expose my email" | open: only the owner can |
-| 11 | Refuse windows with a file-browser part: Open/Save dialogs (11) | open (re-check) |
-| 12 | Longer block list + check inner windows' programs (12) | open (re-check) |
-| 13 | Brackets fix in the new-rules warning (13) | open (re-check) |
-| 14 | Secret scanning, push protection, Dependabot alerts (14) | open: owner's setting |
+| 11 | Refuse windows with a file-browser part: Open/Save dialogs (11) | ✅ fixed, commit 56859bd |
+| 12 | Longer block list + check inner windows' programs (12) | ✅ fixed, commit 28701e0 |
+| 13 | Brackets fix in the new-rules warning (13) | ✅ fixed, commit a86eb03 |
+| 14 | Secret scanning, push protection, Dependabot alerts (14) | ✅ on (GitHub setting) |
 
 Each code fix has its own test (`test_folder_code`, `test_blocked`,
-`test_rights`, `test_full_path`, `test_new_rules`), and each runs with every
-full test run.
+`test_rights`, `test_full_path`, `test_new_rules`, `test_file_dialogs`), and
+each runs with every full test run.
+
+The re-check fixes are on `main`. The newest release is still v0.6.0, so
+installs and updates get them only after the next release (see "Releasing"
+in DEVELOPMENT.md).

@@ -1396,3 +1396,18 @@ details are in `docs/security-review.md`, under "Re-check findings".
   main window isn't hit by mistake (it has no such parts as far as is
   known). The next full test run with the Notepad test window open covers
   the second point.
+
+## Security fix 14: GitHub's free security scans are on
+
+With your OK ("fix all four"), turned on for the repo with `gh`:
+- **Secret scanning:** GitHub looks for passwords and keys in the code.
+- **Push protection:** a push that contains one is blocked before it
+  lands.
+- **Dependabot alerts:** a warning when a library in `uv.lock` gets a
+  known security hole.
+
+Right after, there were 0 open alerts of either kind.
+`docs/security-review.md` now marks findings 11 to 14 as fixed.
+
+**Still to do:** the fixes for 11 to 13 are on `main`, but installs still
+get release v0.6.0. They reach users with the next release.
