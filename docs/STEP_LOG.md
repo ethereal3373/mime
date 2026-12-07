@@ -1677,3 +1677,11 @@ is missing but doesn't remove what is no longer needed.
 - **No full test run for this release:** the program code is the same as
   in the 22:14 run (16/16). Only the start command changed, and the test
   above covers it.
+
+## v0.7.1 installed on this PC: the cleanup works
+
+- **The plugin updated** from 0.7.0 to **0.7.1**.
+- **Before its first start**, the plugin's environment held 74 leftover
+  entries. A start by Claude Code (`claude mcp list`: **✔ Connected**)
+  removed all of them, leaving **0**.
+- The setup check from the v0.7.1 release zip says *RESULT: ready*.
