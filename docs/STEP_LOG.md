@@ -1661,3 +1661,19 @@ is missing but doesn't remove what is no longer needed.
   still run at every start.
 - **The fix:** `uv run --exact`, which removes what isn't in the lock
   file. It is planned for the next release.
+
+## Release 0.7.1: old libraries are cleaned out of the plugin's environment
+
+- **The fix:** the plugin now starts uv with `--exact`. At every start, uv
+  makes the plugin's environment match the lock file *exactly*, and
+  removes what isn't in it. `measure_usage.py` starts the server the same
+  way.
+- **Tested on a copy** of this PC's plugin environment, which came from
+  0.6.1: all **74** leftover entries were removed (`mcp`, `pydantic`,
+  `starlette`, `cryptography`, the `.pth` start-up files...). The server
+  started and answered.
+- Version 0.7.1 everywhere, links on the `v0.7.1` tag, and
+  `claude plugin validate` passes.
+- **No full test run for this release:** the program code is the same as
+  in the 22:14 run (16/16). Only the start command changed, and the test
+  above covers it.

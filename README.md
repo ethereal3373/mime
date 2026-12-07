@@ -168,7 +168,7 @@ besides Python.
 4. Restart Claude Code, then allow a window with **Ctrl+Alt+F11**.
 5. Check everything:
    ```powershell
-   uvx --from https://github.com/ethereal3373/second-screen/archive/refs/tags/v0.7.0.zip second-screen check
+   uvx --from https://github.com/ethereal3373/second-screen/archive/refs/tags/v0.7.1.zip second-screen check
    ```
    Every line should say OK (or NOTE) and end with *RESULT: ready*.
 

@@ -90,7 +90,7 @@ class Server:
         uv = shutil.which("uv") or str(Path(os.environ["LOCALAPPDATA"]) / "Microsoft/WinGet/Links/uv.exe")
         env = dict(os.environ, SECOND_SCREEN_CONFIG=str(config), PYTHONPATH=str(ROOT),
                    UV_PROJECT_ENVIRONMENT=str(environment))
-        command = [uv, "run", "--project", str(ROOT), "--frozen", "--quiet",
+        command = [uv, "run", "--project", str(ROOT), "--frozen", "--exact", "--quiet",
                    "python", "-P", "-m", "second_screen.server"]
         self.started = time.perf_counter()
         self.process = subprocess.Popen(command, cwd=SCRATCH, env=env, stdin=subprocess.PIPE,
