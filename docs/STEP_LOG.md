@@ -1641,3 +1641,23 @@ These changes reach users with the next release.
 - The release notes list the gains: 135 → 52 MB, a start in 0.24 s
   instead of 3.2 s, the preview at 0.9 % instead of 5.9 % of a core, and
   no third-party packages.
+
+## v0.7.0 installed on this PC
+
+- **The marketplace update worked:** the plugin went from 0.6.1 to
+  **0.7.0**.
+- **Started the way Claude Code starts it** (with a throwaway config), the
+  server says it is version 0.7.0, and all three hotkeys work.
+- `claude mcp list`: **✔ Connected**, so a real Claude Code talks to the
+  new built-in MCP without problems.
+- The setup check from the v0.7.0 release zip says *RESULT: ready*.
+
+**Found on the way:** after an update, the plugin's environment still
+holds the old libraries (`mcp`, `pydantic`, `starlette`...). uv adds what
+is missing but doesn't remove what is no longer needed.
+- They are no longer loaded. The server is the new one, as its version
+  shows.
+- But they take disk space, and two small leftover start-up files (`.pth`)
+  still run at every start.
+- **The fix:** `uv run --exact`, which removes what isn't in the lock
+  file. It is planned for the next release.
