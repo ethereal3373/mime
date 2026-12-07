@@ -1451,3 +1451,47 @@ Both reports are in `docs/test-results/`.
     seen
 - **The setup check from the v0.6.1 release zip** says *RESULT: ready*.
 - Claude Code uses the new version after a restart.
+
+## Hardware use, measured in detail (before optimizing)
+
+New tool: `tools/measure_usage.py`. It starts the server the way the
+plugin does (through uv) and measures:
+- the start-up time
+- CPU and memory of every process while idle
+- time and CPU of each action, on the Notepad test window
+- memory after 30 screenshots, to look for a leak
+- CPU while the preview window is open
+
+**Results at v0.6.1** (30 s idle, median of 5 rounds):
+
+| Process (idle) | CPU | Working set | Private |
+|---|---|---|---|
+| uv | 0.000 s | 36.1 MB | 94.3 MB |
+| console host | 0.000 s | 7.5 MB | 1.2 MB |
+| venv launcher (python.exe) | 0.000 s | 4.1 MB | 0.8 MB |
+| the server | 0.000 s | 70.5 MB | 55.8 MB |
+| watchdog | 0.000 s | 16.8 MB | 9.9 MB |
+| **total** | **0** | **135 MB** | **162 MB** |
+
+- **Start:** 3.2 s until the server answers. This includes uv preparing
+  its environment.
+- **Actions:**
+  - `list_windows`: 4 ms
+  - screenshot: 25 ms (16 ms CPU)
+  - click, typing and scroll: about 0.5 s
+  - shortcuts: 0.6–0.9 s
+
+  Almost all of that time is *waiting*, not work. The guard waits 0.3 s
+  for late events, and each action gives the app time to react. The
+  server's CPU for them rounds to 0 ms.
+- **30 screenshots:** private memory went from 55.6 to 59.0 MB.
+- **Preview window open:** 1.17 s CPU in 20 s, about **6 % of one core**.
+  It is the only real CPU cost.
+
+**Where the memory goes:**
+- The MCP library alone loads **624 Python modules**, including a web
+  server, an HTTP client, encryption and telemetry. Second Screen uses
+  none of them: it only talks through stdin/stdout. They take about 1 s of
+  the start-up and most of the server's 56 MB.
+- uv stays in memory as long as the server runs, because it starts the
+  server and waits for it.
