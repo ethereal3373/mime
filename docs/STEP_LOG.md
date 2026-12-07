@@ -1438,3 +1438,16 @@ Both reports are in `docs/test-results/`.
   point at the `v0.6.1` tag.
 - `claude plugin validate` passes.
 - Release notes: the four re-check fixes and the full test run (16/16).
+
+## v0.6.1 installed on this PC
+
+- **The marketplace update worked:** the plugin went from 0.6.0 to
+  **0.6.1**, and the installed copy has the Open/Save-dialog block.
+- **The installed server starts** the way Claude Code starts it, with a
+  throwaway config:
+  - all three hotkeys registered
+  - the Notepad test window is listed
+  - the new-rules notice appears, as expected for a config it has never
+    seen
+- **The setup check from the v0.6.1 release zip** says *RESULT: ready*.
+- Claude Code uses the new version after a restart.
