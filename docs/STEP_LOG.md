@@ -1332,3 +1332,17 @@ details are in `docs/security-review.md`, under "Re-check findings".
   - **14 (low):** GitHub's free secret scanning, push protection and
     Dependabot alerts are off.
 - **Nothing is fixed yet.** This step only records the findings.
+
+## Security fix 13: the new-rules warning sees a widened full-path rule
+
+- **The bug:** a missing pair of brackets cut the title part off full-path
+  rules when Second Screen remembered them. So a full-path rule whose
+  "title contains" filter was removed (now: *every* window of that program)
+  looked unchanged, and no warning came.
+- **Fix:** the brackets, in `safety.py`.
+- **Test:** `tests/test_new_rules.py` now removes the title filter from a
+  plain-name rule and from a full-path rule. Both must count as new, and
+  both pass.
+- The test also no longer crashes when its server answers BUSY. It reports
+  a FAIL instead. That happens on this PC, because this session's own
+  server leads, so its two server checks can't run here.

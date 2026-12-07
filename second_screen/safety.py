@@ -167,7 +167,9 @@ class Safety:
         tells the agent to tell the user, so a rule that someone or something else
         added (e.g. an agent's file tool) gets noticed. No remembered list yet
         counts as "all new". remember=False only looks (for the setup check)."""
-        now = sorted({rule["path"] or rule["program"]
+        # The brackets matter: without them a full-path rule lost its title part, so
+        # removing its title filter (= allowing more windows) went unnoticed (finding 13).
+        now = sorted({(rule["path"] or rule["program"])
                       + (f' (title contains "{rule["title_contains"]}")' if rule["title_contains"] else "")
                       for rule in self.rules})
         path = self.seen_rules_path()

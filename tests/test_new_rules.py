@@ -10,6 +10,7 @@ start, next to the config file. At the next start, new ones make it play the
   - no remembered list yet: every rule counts as new; then it is remembered
   - the same rules again: nothing new
   - a rule added: only that one is new
+  - a rule's title filter removed (plain name or full path): counts as new
   - the setup check shows it (NOTE) without changing what is remembered
   - a real server start: list_windows says "TELL THE USER FIRST" with the rule
 
@@ -35,6 +36,11 @@ def write_rules(programs):
     CONFIG.write_text(json.dumps({"allow": [{"program": p} for p in programs]}), encoding="utf-8")
 
 
+def write_rule_objects(rules):
+    CONFIG.parent.mkdir(exist_ok=True)
+    CONFIG.write_text(json.dumps({"allow": rules}), encoding="utf-8")
+
+
 def list_windows_note():
     """Start a real server with the test config, call list_windows, return its note."""
     messages = [
@@ -57,6 +63,8 @@ def list_windows_note():
                     break
     process.stdin.close()
     process.wait(30)
+    if answer["result"].get("isError"):   # e.g. BUSY: another session's server leads
+        return "ERROR: " + answer["result"]["content"][0]["text"]
     content = answer["result"].get("structuredContent") or json.loads(answer["result"]["content"][0]["text"])
     return content.get("result", content).get("note", "")
 
@@ -70,6 +78,19 @@ def main():
     results.append(("first start: every rule counts as new",
                     safety.new_rules_since_last_start() == ["notepad.exe"], ""))
     results.append(("same rules again: nothing new", Safety(CONFIG).new_rules_since_last_start() == [], ""))
+
+    # A rule that allows MORE windows than before counts as new - also a full-path
+    # rule whose title filter was removed (security re-check, finding 13).
+    for program in ("notepad.exe", r"C:\Windows\notepad.exe"):
+        write_rule_objects([{"program": program, "title_contains": "test.txt"}])
+        Safety(CONFIG).new_rules_since_last_start()
+        write_rule_objects([{"program": program}])
+        widened = Safety(CONFIG).new_rules_since_last_start()
+        kind = "full-path" if "\\" in program else "plain-name"
+        results.append((f"{kind} rule with its title filter removed counts as new",
+                        len(widened) == 1 and "title" not in widened[0], str(widened)))
+    write_rules(["notepad.exe"])
+    Safety(CONFIG).new_rules_since_last_start()
 
     write_rules(["notepad.exe", "mspaint.exe"])
     os.environ["SECOND_SCREEN_CONFIG"] = str(CONFIG)
