@@ -10,3 +10,5 @@ Every full test run, newest last. Made with `tools/run_all_tests.py`.
 - [2026-12-06 19:54](2026-12-06_1954.md) - 11/13 tests passed - after security fixes 1-5; this session's own (waiting) plugin server was still running
 - [2026-12-06 19:56](2026-12-06_1956.md) - 12/13 tests passed - rerun after security fixes 1-5 (Notepad no longer freshly opened); this session's own waiting plugin server still running
 - [2026-12-06 20:08](2026-12-06_2008.md) - 14/15 tests passed - after security fixes 6-8; this session's own waiting plugin server still running
+- [2026-12-07 21:25](2026-12-07_2125.md) - 15/16 tests passed
+- [2026-12-07 21:27](2026-12-07_2127.md) - 16/16 tests passed

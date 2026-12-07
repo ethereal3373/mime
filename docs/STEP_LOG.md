@@ -1411,3 +1411,22 @@ Right after, there were 0 open alerts of either kind.
 
 **Still to do:** the fixes for 11 to 13 are on `main`, but installs still
 get release v0.6.0. They reach users with the next release.
+
+## Full test run after the re-check fixes
+
+This session's own Second Screen server was stopped first (with your OK),
+so the tests could use the hotkeys. Then the Notepad test window was opened.
+
+- **Run 21:25:** 15 of 16 test files passed. `test_actions` stopped at its
+  first action with a guard alarm. It ran right after Notepad had been
+  opened, and Notepad was still coming to the front. It is the same alarm
+  as in the 19:54 run yesterday.
+- **Run 21:27:** **16 of 16 files, all 132 checks passed.** That includes
+  the new `test_file_dialogs` and the server checks in `test_new_rules`,
+  which couldn't run earlier.
+- **Notepad isn't hit by the Open/Save-dialog block:** every Notepad
+  action works. The "other window refused" check now even gets the new
+  dialog message, because the other window it picks contains a file
+  browser.
+
+Both reports are in `docs/test-results/`.
