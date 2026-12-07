@@ -1312,3 +1312,23 @@ didn't need to change.
   config, so your real config wasn't touched.
 - **The setup check straight from the release zip** (the new guide link)
   says *RESULT: ready*.
+
+## Security re-check (v0.6.0)
+
+A second look at the whole project, after all the security fixes. The
+details are in `docs/security-review.md`, under "Re-check findings".
+
+- **Still good:** every earlier fix is in place. The 32 locked libraries
+  have no known vulnerabilities (OSV database). The repo history has no
+  secrets, screenshots or logs.
+- **New:**
+  - **11 (high, likely):** Open/Save dialogs inside an allowed app can
+    start programs, the way File Explorer can. Not tested live.
+  - **12 (medium):** programs missing from the block list (more terminals
+    and IDEs, launchers, remote-help tools), and Store apps hidden inside
+    a frame window.
+  - **13 (low, confirmed):** the new-rules warning misses a full-path rule
+    whose title filter was removed. Missing brackets.
+  - **14 (low):** GitHub's free secret scanning, push protection and
+    Dependabot alerts are off.
+- **Nothing is fixed yet.** This step only records the findings.

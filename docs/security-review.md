@@ -25,6 +25,17 @@ it safer?**
 - What's left is mostly GitHub settings and a release, which need the owner.
   See the table at the end.
 
+**Re-check, 2026-12-07 (version 0.6.0):**
+- Every earlier fix is still in place: `-P` everywhere a server or watchdog
+  starts, the block list, the admin refusal, the window identity check, the
+  new-rules warning and the pinned downloads.
+- The 32 locked libraries in `uv.lock` have **no known vulnerabilities**
+  (checked in the OSV database).
+- The repo and its whole history have **no secrets, screenshots or logs**.
+  Only old commits still carry the personal email (finding 10).
+- **Four new findings, 11 to 14 below.** The most important is 11: Open and
+  Save dialogs.
+
 ## What Second Screen can and cannot do (the attack surface)
 
 | | |
@@ -305,6 +316,86 @@ read the address and use it for spam or phishing.
 Old commits keep the address unless the history is rewritten. That is
 possible, but it changes every commit id.
 
+## Re-check findings (2026-12-07)
+
+### 11. HIGH (likely, not yet tested live) – Open and Save dialogs are a way out
+
+Almost every app has Open, Save and Browse dialogs, and they are built from
+the same parts as File Explorer. Breaking out of kiosk PCs often works like
+this: in such a dialog you type `cmd` in the address bar, or right-click a
+file and choose Open, and a program starts. Explorer is on the block list
+for exactly that reason (finding 2), but the dialogs are not.
+- A dialog belongs to the app that opened it, e.g. `notepad.exe`.
+- The installer writes rules with no title filter, so **every** window of
+  an allowed app is allowed, its dialogs included.
+- The address bar is a plain "Edit" field, so `type_text` and
+  `press_keys enter` can reach it.
+
+**Not tested live**, because that means opening dialogs on the user's
+screen. Whether posted messages reach every part of the dialog isn't
+proven, but the address bar is the kind of field that already works.
+
+**Fix:** refuse any window that contains a file-browser part (the classes
+`SHELLDLL_DefView`, `Address Band Root`, `NamespaceTreeControl`, ...).
+- The agent then can't use Open/Save dialogs. Ctrl+S on a file that already
+  has a name still works.
+- Add a test that opens Notepad's Open dialog and checks it is refused.
+
+### 12. MEDIUM – gaps in the block list
+
+The block list checks only the program that owns the *top* window. Some
+programs that can start other programs are missing:
+- **More terminals:** Alacritty, WezTerm, Tabby, Hyper, ConEmu, Cmder.
+- **Editors with a terminal or a "Run" command:** JetBrains IDEs, Android
+  Studio, Visual Studio, Zed, Sublime Text. Notepad++ too (F5 opens "Run"),
+  though it is a common, wanted target: maybe a warning instead of a block.
+- **Launchers:** PowerToys Run and Command Palette, Everything, Flow
+  Launcher, Windows' Start menu and search box.
+- **Remote help tools:** Quick Assist, Remote Assistance, AnyDesk,
+  TeamViewer, RustDesk. Allowing one could hand the PC to a stranger.
+- **Script and process tools:** `mshta.exe`, `wscript.exe`, Process
+  Explorer, System Informer.
+- **Store apps:** their top window can belong to `ApplicationFrameHost.exe`,
+  with the real app (e.g. Settings) inside it. Then the block list sees only
+  the frame. No such window was open here, so this is not confirmed.
+
+**Fix:**
+- Add these names.
+- Also check the programs of a window's inner parts, and refuse it if any
+  of them is blocked.
+
+### 13. LOW – the new-rules warning misses a widened full-path rule *(confirmed)*
+
+A missing pair of brackets in `new_rules_since_last_start` drops the title
+filter from the description of full-path rules. Test result:
+- A plain-name rule changed from title "test.txt" to *any title* is
+  reported as new.
+- The same change on a full-path rule is **not** reported.
+
+**Fix:** add the brackets, plus a check for it in `tests/test_new_rules.py`.
+
+### 14. LOW – GitHub's free security scans are off
+
+For this public repo, GitHub's **secret scanning**, **push protection**
+(which blocks a push that contains a password or key) and **Dependabot
+alerts** are all off. They are free for public repos. A scan of the history
+found no secrets today, so this is about the future.
+
+**Fix:** turn them on in Settings → Code security, or let Claude do it with
+`gh`.
+
+### The tests during the re-check
+
+- `test_folder_code`, `test_blocked`, `test_rights`: **passed**.
+- The rest failed **only because of this PC's state**, the same as in the
+  last full run:
+  - `test_full_path` and `test_safety` need a Notepad test window, and none
+    was open. Their security checks passed.
+  - `test_safety`'s hotkey check failed because this session's own Second
+    Screen server holds the hotkeys.
+  - `test_new_rules` couldn't start its own server for the same reason.
+    Finding 13 was checked by hand instead.
+
 ### Known and accepted
 
 - **Screenshots of allowed windows go to Claude** (Anthropic), like anything
@@ -332,6 +423,10 @@ possible, but it changes every commit id.
 | 9 | Private reporting on, `main` protected, noreply commit address (5, 10) | ✅ done, commit 1d0f6e0 |
 | 10 | Release v0.6.0; marketplace and guide pinned to the tag (5) | ✅ done, release v0.6.0 |
 | – | Owner's account: two-factor login, "keep my email private" + "block pushes that expose my email" | open: only the owner can |
+| 11 | Refuse windows with a file-browser part: Open/Save dialogs (11) | open (re-check) |
+| 12 | Longer block list + check inner windows' programs (12) | open (re-check) |
+| 13 | Brackets fix in the new-rules warning (13) | open (re-check) |
+| 14 | Secret scanning, push protection, Dependabot alerts (14) | open: owner's setting |
 
 Each code fix has its own test (`test_folder_code`, `test_blocked`,
 `test_rights`, `test_full_path`, `test_new_rules`), and each runs with every
