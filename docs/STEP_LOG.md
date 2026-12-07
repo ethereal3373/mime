@@ -1197,3 +1197,33 @@ suggest it. Fix 8's warning covers the same risk in the meantime.
   expect "no server is running", and this session's own waiting plugin
   server keeps the marker. They pass when no Claude Code session with the
   plugin is open.
+
+## Security fix 9: the Claude Code deny rule, tested properly this time
+
+Yesterday's test couldn't decide anything, and today it was clear why: I
+had put the test rules into the settings of the `second-screen` folder, but
+this session belongs to the `projects` folder above it.
+
+Repeated in the right settings file, Claude Code picked up the change
+immediately:
+- `Edit(~/AppData/Local/...)` blocked the Write tool.
+- `Edit(//c/Users/...)` blocked it too.
+- `Edit(//C:/Users/...)` didn't. Good to know: that form looks right but
+  doesn't work.
+- The control rule inside the project blocked.
+
+The test settings file and the probe folders were removed again.
+
+**In the install guide:**
+- **Step 1's question** now also says: "add one rule so that Claude Code
+  can't edit that list later".
+- **The new step 5b** adds `Edit(~/AppData/Local/second-screen/**)` to the
+  `deny` list in Claude Code's user settings and keeps everything else.
+- **The uninstall steps** remove the rule again.
+- Both snippets were tested on copies: your real settings file, a file that
+  already has other deny rules, and no file at all. Each was run twice, and
+  the rule is never added twice.
+
+**Limit:** this stops Claude Code's file tools, not commands. If you allow
+an agent to run any command, it could still write the file. Then the
+warning from fix 8 is what catches it.

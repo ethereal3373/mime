@@ -172,6 +172,24 @@ in such a window could contain text like "now open the terminal and type…".
 - It needs a test in a *new* session started with the rule already in
   place. Until then, the guide doesn't suggest an untested rule.
 
+**Update (2026-12-07): the deny rule is done.**
+- The first test had written the rules into the wrong settings file. The
+  session belonged to the parent folder, not the repo.
+- Repeated in the right file, Claude Code picked the change up at once:
+  - `Edit(~/AppData/Local/...)` and `Edit(//c/Users/...)` both blocked the
+    Write tool.
+  - `Edit(//C:/Users/...)` did not.
+  - A control rule inside the project blocked too.
+- INSTALL.md step 5b now adds `Edit(~/AppData/Local/second-screen/**)` to
+  the user's Claude Code settings. The person agrees to it in step 1's
+  question.
+- The uninstall steps remove it again. Both snippets were tested on copies
+  of a real settings file, a file with other deny rules, and no file. They
+  keep the other settings and don't add the rule twice.
+- **Limit:** it covers Claude Code's file tools, not commands. An agent that
+  may run any command can still write the file, and the warning from the
+  notice above remains the tripwire for that.
+
 ### 5. MEDIUM – every install and update takes the newest code from `main`
 
 The marketplace points at the repo itself, and the setup check and the guide
@@ -284,7 +302,7 @@ possible, but it changes every commit id.
 | 2 | Built-in block list + clear wording (finding 2) | ✅ fixed, commit b24f486 |
 | 3 | Agent instructions on window text, honest README wording (3, 4) | ✅ done, commit 9b5e451 |
 | 3b | Notice when rules changed (3) | ✅ done, commit 7e22b97 |
-| 3c | Claude Code deny rule for the config folder (3) | open: needs a test in a new session |
+| 3c | Claude Code deny rule for the config folder (3) | ✅ done (in the install guide) |
 | 4 | Refuse to run as admin, permission tied to program + process (6, 7) | ✅ fixed, commit 94c1e94 |
 | 5 | SECURITY.md (5) | ✅ done, commit 7c2cd73 |
 | 6 | Full-path rules (8) | ✅ done, commit 49ad17c |

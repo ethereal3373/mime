@@ -101,9 +101,10 @@ haven't been tried yet.
 
 - **Allow-list:** the agent sees and uses only windows you allowed. Second
   Screen has no tool to change that list. (Claude Code's *own* file and
-  command tools could edit the config file if you allow those tools. The
-  agent is told never to, and Claude Code asks before editing files outside
-  your project, unless you've turned that off.) If a rule appears that
+  command tools could edit the config file if you allow those tools. So the
+  install adds a Claude Code *deny* rule that makes its file tools refuse to
+  edit Second Screen's settings folder. The agent is also told never to try.)
+  If a rule appears that
   wasn't there at the last start, Second Screen plays a warning sound and
   the agent has to tell you before it continues.
 - **Block list:** programs that could start other programs (terminals, File
@@ -172,7 +173,9 @@ haven't been tried yet.
 
 In Claude Code: `/plugin uninstall second-screen`, then
 `/plugin marketplace remove second-screen`. Delete
-`%LOCALAPPDATA%\second-screen` to remove your settings. Removing uv and the
+`%LOCALAPPDATA%\second-screen` to remove your settings, and remove the rule
+`Edit(~/AppData/Local/second-screen/**)` from `permissions.deny` in
+`%USERPROFILE%\.claude\settings.json`. Removing uv and the
 driver is described in [INSTALL.md → Uninstall](INSTALL.md#uninstall).
 
 ## If something goes wrong

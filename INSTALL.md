@@ -37,7 +37,8 @@ It takes about 5 minutes.
 - **Safety rules:**
   - Write the allow-list **only in step 5**, and only with the apps the person
     named.
-  - **Never** change Claude Code permission settings.
+  - **Never** change Claude Code permission settings, except adding the
+    one protective rule in step 5b (it only takes permissions away).
   - Use **only** the official sources named here.
 
 Run each block in **one** PowerShell call. Variables like `$uv` and `$claude`
@@ -77,7 +78,9 @@ if ($claude) { & $claude plugin list 2>$null | Select-String 'second-screen' }
 > I'll set up Second Screen for you. I will:
 > 1. install **uv**, a free tool that installs Python for Second Screen (no admin rights), *(leave this line out if uv was found)*
 > 2. install the **Second Screen plugin** for Claude Code,
-> 3. save the **apps you choose** as the ones I may use.
+> 3. save the **apps you choose** as the ones I may use,
+> 4. add one rule to Claude Code's settings so that **Claude Code can't edit
+>    that list later**. Only you can, by hand or with Ctrl+Alt+F11.
 >
 > Everything can be removed again: the steps are in the "Uninstall" section of
 > INSTALL.md, and I can do it for you. If a virtual display driver is also
@@ -257,6 +260,31 @@ $cfg.allow = $rules
 (The config file was created by the check in step 3. Write it with
 `WriteAllText` as above: Second Screen can't read a file with a BOM.)
 
+## Step 5b – Protect the allow-list
+
+Add one **deny** rule to Claude Code's user settings. From then on, Claude
+Code's own file tools (in any session) refuse to edit anything in Second
+Screen's settings folder. The person can still edit it by hand. Keep
+everything else in the file as it is:
+
+```powershell
+$settingsPath = "$env:USERPROFILE\.claude\settings.json"
+$rule = 'Edit(~/AppData/Local/second-screen/**)'
+if (Test-Path $settingsPath) { $s = Get-Content $settingsPath -Raw | ConvertFrom-Json } else { $s = New-Object psobject }
+if (-not $s.permissions) { $s | Add-Member -NotePropertyName permissions -NotePropertyValue (New-Object psobject) }
+$deny = @($s.permissions.deny | Where-Object { $_ })
+if ($deny -notcontains $rule) { $deny += $rule }
+$s.permissions | Add-Member -NotePropertyName deny -NotePropertyValue $deny -Force
+[IO.File]::WriteAllText($settingsPath, ($s | ConvertTo-Json -Depth 20))
+(Get-Content $settingsPath -Raw | ConvertFrom-Json).permissions.deny
+```
+
+The last line should list `Edit(~/AppData/Local/second-screen/**)` (and any
+deny rules the person already had). Tell them: "✓ Allow-list protected."
+
+(Tested: this path form is the one Claude Code matches on Windows. A form
+starting with `//C:/` does not work.)
+
 ## Step 6 – The plugin
 
 ```powershell
@@ -357,6 +385,17 @@ Set-Location $env:TEMP
 & $claude plugin uninstall second-screen@second-screen --scope user -y      # the plugin and its Python environment
 & $claude plugin marketplace remove second-screen
 Remove-Item -Recurse -Force "$env:LOCALAPPDATA\second-screen"               # settings and the allow-list
+# the protective rule from step 5b
+$settingsPath = "$env:USERPROFILE\.claude\settings.json"
+$rule = 'Edit(~/AppData/Local/second-screen/**)'
+if (Test-Path $settingsPath) {
+  $s = Get-Content $settingsPath -Raw | ConvertFrom-Json
+  if ($s.permissions -and $s.permissions.deny) {
+    $s.permissions | Add-Member -NotePropertyName deny -NotePropertyValue @($s.permissions.deny | Where-Object { $_ -ne $rule }) -Force
+    [IO.File]::WriteAllText($settingsPath, ($s | ConvertTo-Json -Depth 20))
+  }
+  "deny rules left: $((Get-Content $settingsPath -Raw | ConvertFrom-Json).permissions.deny -join ', ')"
+}
 ```
 
 **uv** (only if nothing else uses it):
