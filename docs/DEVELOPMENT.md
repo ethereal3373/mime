@@ -73,6 +73,9 @@ contain window titles. Every full run is committed. Single test:
 `.venv\Scripts\python.exe -m tests.test_server`.
 
 Idle CPU and memory of the server: `.venv\Scripts\python.exe tools\measure_server.py --seconds 60`.
+Everything at once (start-up, idle use of every process, each action, the
+watchdog, the preview), started the way the plugin starts it, with the
+Notepad test window open: `.venv\Scripts\python.exe tools\measure_usage.py`.
 
 ## The Done test (the project's goal)
 

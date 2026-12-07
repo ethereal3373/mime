@@ -136,15 +136,20 @@ haven't been tried yet.
   free, open source and signed. Installing it needs administrator rights
   once. Second Screen doesn't contain a driver of its own.
 
-**Resource use:** 0 % CPU while idle.
+**Resource use:** 0 % CPU while idle, about 50 MB of memory, no libraries
+besides Python.
 
 <details>
 <summary>Details: memory and the preview</summary>
 
-- **Idle:** 0 % CPU. About 100 MB of memory per Claude Code session, plus
-  16 MB for the watchdog.
-- **Preview window:** about 7 % of one CPU core while it is shown (0.4 % of
-  the whole CPU), and nothing while it is minimized or closed.
+- **Idle:** 0 % CPU. About 50 MB of memory per Claude Code session, all
+  processes together (uv, Python, the server). Plus 17 MB for the watchdog,
+  but only after a window was moved to the agent screen.
+- **Start:** the server answers in about 0.25 s.
+- **Preview window:** about 1 % of one CPU core while it is shown and the
+  agent is idle, about 6 % for 10 s after each action, and nothing while it
+  is minimized or closed.
+- Measure it yourself: `tools\measure_usage.py` (see docs/DEVELOPMENT.md).
 
 </details>
 
