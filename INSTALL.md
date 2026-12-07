@@ -250,7 +250,9 @@ Others: ask the person to open the app, then run
 Ctrl+Alt+F11): terminals (`cmd.exe`, `powershell.exe`,
 `WindowsTerminal.exe`…), `explorer.exe` (File Explorer, the taskbar and the
 desktop), Task Manager, Registry Editor, Control Panel, Settings, `claude.exe`,
-editors with a terminal (VS Code, Cursor), Python, and password managers. If
+editors with a terminal or a Run command (VS Code, Cursor, JetBrains IDEs,
+Notepad++), Python, launchers (Start menu search, PowerToys Run, Everything),
+remote-help tools (Quick Assist, AnyDesk, TeamViewer), and password managers. If
 the person asks for one, explain why: from there the agent could start any
 program, which would get around Claude Code's own permission prompts. Don't
 offer a workaround.

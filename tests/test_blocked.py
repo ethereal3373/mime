@@ -12,6 +12,8 @@ Uses the taskbar, which always exists and belongs to File Explorer
   - Ctrl+Alt+F11 on an Explorer window is refused (the hotkey is simulated by
     pretending the taskbar is in front; no keys are pressed)
   - a normal program (notepad.exe) can still be allowed by a rule
+  - a window with an inner part owned by a blocked program is refused (like
+    Settings inside ApplicationFrameHost's frame); simulated with the taskbar
 
 Uses a temporary config in scratch/, never yours.
 Run:  .venv\\Scripts\\python.exe -m tests.test_blocked
@@ -32,7 +34,11 @@ CONFIG = ROOT / "scratch" / "test-blocked-config.json"
 def main():
     results = []
     must_block = ["cmd.exe", "PowerShell.exe", "WindowsTerminal.exe", "explorer.exe", "Taskmgr.exe",
-                  "regedit.exe", "claude.exe", "Claude.exe", "Code.exe", "KeePassXC.exe", "?", ""]
+                  "regedit.exe", "claude.exe", "Claude.exe", "Code.exe", "KeePassXC.exe", "?", "",
+                  # added by the re-check (finding 12)
+                  "WezTerm-gui.exe", "pycharm64.exe", "notepad++.exe", "SearchHost.exe",
+                  "PowerToys.PowerLauncher.exe", "QuickAssist.exe", "AnyDesk.exe", "mshta.exe",
+                  "procexp64.exe"]
     missing = [p for p in must_block if not is_blocked_program(p)]
     results.append(("block list: terminals, Explorer, Claude, password managers, unknown",
                     not missing, ", ".join(missing)))
@@ -75,6 +81,28 @@ def main():
     notepads = [h for h in win32.top_level_windows() if win32.class_name(h) == "Notepad"]
     if notepads:
         results.append(("a notepad.exe rule still allows Notepad", safety.is_allowed(notepads[0]), ""))
+
+    # Re-check, finding 12: an allowed window with an INNER part that belongs to a
+    # blocked program is refused. Simulated: any allowed-able window, with the
+    # taskbar (explorer.exe) pretending to be one of its inner windows.
+    normal = next((h for h in win32.top_level_windows()
+                   if win32.user32.GetAncestor(h, safety_module.GA_ROOT) == h
+                   and not is_blocked_program(safety_module.program_of(h))
+                   and safety_module.blocked_inner_program(h) is None), None)
+    if normal:
+        inner = Safety(CONFIG)
+        inner.hotkey_allowed[normal] = safety_module.window_identity(normal)
+        results.append(("a normal window allowed by hotkey is allowed", inner.is_allowed(normal), ""))
+        real_children = win32.child_windows
+        win32.child_windows = lambda parent: real_children(parent) + [taskbar]
+        try:
+            results.append(("with a blocked program inside it, it is refused",
+                            not inner.is_allowed(normal)
+                            and safety_module.blocked_inner_program(normal) == "explorer.exe", ""))
+        finally:
+            win32.child_windows = real_children
+    else:
+        results.append(("a normal window to test inner parts with", False, "none open"))
 
     CONFIG.unlink(missing_ok=True)
     for name, ok, detail in results:

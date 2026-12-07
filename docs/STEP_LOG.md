@@ -1346,3 +1346,28 @@ details are in `docs/security-review.md`, under "Re-check findings".
 - The test also no longer crashes when its server answers BUSY. It reports
   a FAIL instead. That happens on this PC, because this session's own
   server leads, so its two server checks can't run here.
+
+## Security fix 12: a longer block list, and a look inside frame windows
+
+- **More programs that can never be allowed:**
+  - other terminals (Alacritty, WezTerm, Tabby, Hyper, ConEmu, Cmder)
+  - script hosts (`mshta`, `wscript`, `cscript`)
+  - the Start menu and search box, plus launchers (PowerToys Run, Command
+    Palette, Everything, Flow Launcher, Wox, Keypirinha, Listary)
+  - process tools with a "run" command (Process Explorer, System Informer)
+  - remote-help tools (Quick Assist, Remote Assistance, AnyDesk,
+    TeamViewer, RustDesk)
+  - editors with a terminal or a Run command (Zed, Visual Studio, Sublime
+    Text, Notepad++, Android Studio, the JetBrains IDEs)
+  - Proton Pass
+- **Notepad++ is now blocked, on purpose.** Its F5 opens a "Run" box that
+  starts any program, just like the Windows Run box.
+- **Frame windows:** a window is also refused when one of its *inner*
+  windows belongs to a blocked program. Settings, for example, can sit
+  inside a frame of `ApplicationFrameHost.exe`. The look happens only for
+  windows that are otherwise allowed. It took under 1 ms for all 20 open
+  windows.
+- **Tests:** `tests/test_blocked.py` checks some of the new names and
+  simulates a blocked program inside an allowed window. All 10 checks pass,
+  and `test_rights` still passes.
+- INSTALL.md and README list the new kinds of apps.

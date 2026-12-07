@@ -22,7 +22,9 @@ File Explorer, Task Manager, Claude Code itself, password managers... In
 those, typing a line or clicking a button can start any program or change
 the system, which would get around Claude Code's own permission prompts.
 Neither config.json nor Ctrl+Alt+F11 can allow them (the hotkey plays the
-"refused" sound). A window whose program can't be read is refused too.
+"refused" sound). A window whose program can't be read is refused too, and
+so is a window with an inner part that belongs to a blocked program (e.g.
+Settings inside the frame window of ApplicationFrameHost.exe).
 
 How the user stops everything:
   Hotkey Ctrl+Alt+F12 -> every action is refused from then on, until the
@@ -56,17 +58,30 @@ BLOCKED_PROGRAMS = {
     "cmd.exe", "powershell.exe", "pwsh.exe", "powershell_ise.exe", "windowsterminal.exe", "wt.exe",
     "openconsole.exe", "conhost.exe", "wsl.exe", "wslhost.exe", "bash.exe", "mintty.exe",
     "putty.exe", "python.exe", "pythonw.exe", "py.exe", "pyw.exe",
+    "alacritty.exe", "wezterm.exe", "wezterm-gui.exe", "tabby.exe", "hyper.exe", "conemu.exe",
+    "conemu64.exe", "cmder.exe", "git-bash.exe", "mshta.exe", "wscript.exe", "cscript.exe",
     # Windows' own control centers: they start programs or change the system
     "explorer.exe", "taskmgr.exe", "regedit.exe", "regedt32.exe", "mmc.exe", "control.exe",
     "rundll32.exe", "systemsettings.exe", "msconfig.exe", "mstsc.exe", "sudo.exe",
     "consent.exe", "credentialuibroker.exe",
+    # Start menu, search box and launchers: typing a name there starts that program
+    "searchhost.exe", "searchapp.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe",
+    "powertoys.powerlauncher.exe", "microsoft.cmdpal.ui.exe", "everything.exe",
+    "flow.launcher.exe", "wox.exe", "keypirinha.exe", "keypirinha-x64.exe", "listary.exe",
+    # process tools with a "run new program" command
+    "procexp.exe", "procexp64.exe", "systeminformer.exe", "processhacker.exe",
+    # remote help: allowing one could hand the PC to someone else
+    "quickassist.exe", "msra.exe", "anydesk.exe", "teamviewer.exe", "rustdesk.exe",
     # Claude itself: the agent could answer its own permission prompts
     "claude.exe",
-    # editors with a built-in terminal
-    "code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe",
+    # editors with a built-in terminal or a "Run" command
+    "code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe", "zed.exe", "devenv.exe",
+    "sublime_text.exe", "notepad++.exe", "studio64.exe", "idea64.exe", "pycharm64.exe",
+    "webstorm64.exe", "phpstorm64.exe", "rider64.exe", "clion64.exe", "goland64.exe",
+    "rubymine64.exe", "datagrip64.exe", "rustrover64.exe",
     # password managers
     "keepass.exe", "keepassxc.exe", "1password.exe", "bitwarden.exe", "dashlane.exe",
-    "nordpass.exe", "enpass.exe", "roboform.exe",
+    "nordpass.exe", "enpass.exe", "roboform.exe", "proton pass.exe",
 }
 
 
@@ -109,6 +124,25 @@ def running_as_admin():
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
     except (AttributeError, OSError):
         return False
+
+
+def blocked_inner_program(hwnd):
+    """The first blocked program that owns one of hwnd's INNER windows, or None.
+
+    Some windows are a frame around another program: Store apps such as
+    Settings sit inside a frame of ApplicationFrameHost.exe, so the top window's
+    program alone says nothing about what is really inside (re-check, finding 12)."""
+    top_pid = win32.thread_and_process(hwnd)[1]
+    seen = {top_pid}
+    for child in win32.child_windows(hwnd):
+        pid = win32.thread_and_process(child)[1]
+        if pid in seen:
+            continue
+        seen.add(pid)
+        program = win32.process_name(pid).lower()
+        if is_blocked_program(program):
+            return program
+    return None
 
 
 def window_identity(hwnd):
@@ -209,12 +243,17 @@ class Safety:
         pid, program = window_identity(hwnd)
         if is_blocked_program(program):
             return False   # never, whatever the user allowed
+        allowed = False
         with self.lock:
             if hwnd in self.hotkey_allowed:
                 if self.hotkey_allowed[hwnd] == (pid, program):
-                    return True
-                del self.hotkey_allowed[hwnd]   # the number now belongs to another window
-        return self._matches_rule(hwnd, program, pid)
+                    allowed = True
+                else:
+                    del self.hotkey_allowed[hwnd]   # the number now belongs to another window
+        if not allowed:
+            allowed = self._matches_rule(hwnd, program, pid)
+        # Only for windows that passed so far (this looks at every inner window):
+        return allowed and blocked_inner_program(hwnd) is None
 
     def check(self, hwnd):
         """Raise Stopped / NotAllowed unless the agent may act on hwnd now."""
@@ -250,7 +289,7 @@ class Safety:
         if not hwnd:
             return
         identity = window_identity(hwnd)
-        if self.elevated or is_blocked_program(identity[1]):
+        if self.elevated or is_blocked_program(identity[1]) or blocked_inner_program(hwnd):
             user32.MessageBeep(BEEP_STOP)    # refused: this program can never be allowed
             print("second-screen: that window can't be allowed "
                   + ("(running as administrator)" if self.elevated
