@@ -88,7 +88,7 @@ those.
 |---|---|
 | ✅ **Classic Windows apps** (Notepad, text fields, lists) | click, double-click, type, scroll, Ctrl shortcuts (e.g. Ctrl+S), screenshots |
 | 📷 **Chromium and Electron apps** (Chrome, Edge, Discord…) | screenshots and moving only. Clicking and typing there is **not possible in the background**. |
-| 🔒 **Never allowed, on purpose** | terminals, File Explorer, Task Manager, Registry Editor, Settings, Claude Code itself, VS Code and other editors with a terminal or Run command, launchers, remote-help tools, password managers. From those, the agent could start any program. |
+| 🔒 **Never allowed, on purpose** | terminals, File Explorer, Task Manager, Registry Editor, Settings, Claude Code itself, VS Code and other editors with a terminal or Run command, launchers, remote-help tools, password managers, and Open/Save dialogs in any app. From those, the agent could start any program. |
 | ❌ **Never** | Alt shortcuts, the Windows key, drag-and-drop between apps, minimized windows. Maximized windows can't be moved. |
 
 When something isn't possible in the background, Claude gets the answer

@@ -54,6 +54,9 @@ user allowed.
 - **"Not allowed"** can also mean the program is on Second Screen's block
   list (terminals, File Explorer, Claude Code itself, password managers…).
   Tell the user, and don't look for a way around it.
+- **Open/Save dialogs can't be used**, in any app: from their file browser
+  any program could be started. Save a file that already has a name with
+  `ctrl+s`. For "Save as" or "Open", ask the user to do that step.
 - Minimized or maximized windows can't be moved. Ask the user to restore them.
 - Prefer `type_text` over typing key by key. It is faster and exact.
 - Never describe or repeat private content from the user's windows beyond what

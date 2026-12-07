@@ -24,7 +24,9 @@ the system, which would get around Claude Code's own permission prompts.
 Neither config.json nor Ctrl+Alt+F11 can allow them (the hotkey plays the
 "refused" sound). A window whose program can't be read is refused too, and
 so is a window with an inner part that belongs to a blocked program (e.g.
-Settings inside the frame window of ApplicationFrameHost.exe).
+Settings inside the frame window of ApplicationFrameHost.exe). Open/Save
+dialogs are refused too, in every program: they contain the same file
+browser as File Explorer, and from there a program can be started.
 
 How the user stops everything:
   Hotkey Ctrl+Alt+F12 -> every action is refused from then on, until the
@@ -145,6 +147,23 @@ def blocked_inner_program(hwnd):
     return None
 
 
+# The parts File Explorer is built from. Open/Save/Browse dialogs contain them
+# too: typing "cmd" in their address bar, or "Open" on a file there, starts a
+# program, a well-known way out of locked-down PCs (re-check, finding 11).
+FILE_BROWSER_CLASSES = {"shelldll_defview", "address band root", "breadcrumb parent",
+                        "namespacetreecontrol", "shelltabwindowclass", "duiviewwndclassname"}
+
+FILE_BROWSER_REFUSAL = ("This is an Open/Save dialog (or a window with a file browser inside). "
+                        "From there any program could be started, so Second Screen never uses "
+                        "it. Ask the user to do this step themselves.")
+
+
+def has_file_browser(hwnd):
+    """True if hwnd contains a File-Explorer-like part (e.g. it is an Open/Save dialog)."""
+    return any(win32.class_name(child).lower() in FILE_BROWSER_CLASSES
+               for child in win32.child_windows(hwnd))
+
+
 def window_identity(hwnd):
     """(process id, program) of a window. Windows reuses window numbers after a
     window closes, so a number alone could later point to an unrelated window."""
@@ -253,7 +272,7 @@ class Safety:
         if not allowed:
             allowed = self._matches_rule(hwnd, program, pid)
         # Only for windows that passed so far (this looks at every inner window):
-        return allowed and blocked_inner_program(hwnd) is None
+        return allowed and blocked_inner_program(hwnd) is None and not has_file_browser(hwnd)
 
     def check(self, hwnd):
         """Raise Stopped / NotAllowed unless the agent may act on hwnd now."""
@@ -263,6 +282,8 @@ class Safety:
         if self.elevated:
             raise NotAllowed(ADMIN_REFUSAL)
         if not self.is_allowed(hwnd):
+            if hwnd and user32.IsWindow(hwnd) and has_file_browser(hwnd):
+                raise NotAllowed(FILE_BROWSER_REFUSAL)
             raise NotAllowed(f"Window {hwnd} is not allowed (or no longer exists). "
                              "Only the user can allow windows.")
 
@@ -289,7 +310,8 @@ class Safety:
         if not hwnd:
             return
         identity = window_identity(hwnd)
-        if self.elevated or is_blocked_program(identity[1]) or blocked_inner_program(hwnd):
+        if (self.elevated or is_blocked_program(identity[1]) or blocked_inner_program(hwnd)
+                or has_file_browser(hwnd)):
             user32.MessageBeep(BEEP_STOP)    # refused: this program can never be allowed
             print("second-screen: that window can't be allowed "
                   + ("(running as administrator)" if self.elevated

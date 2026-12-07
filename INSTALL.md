@@ -252,7 +252,9 @@ Ctrl+Alt+F11): terminals (`cmd.exe`, `powershell.exe`,
 desktop), Task Manager, Registry Editor, Control Panel, Settings, `claude.exe`,
 editors with a terminal or a Run command (VS Code, Cursor, JetBrains IDEs,
 Notepad++), Python, launchers (Start menu search, PowerToys Run, Everything),
-remote-help tools (Quick Assist, AnyDesk, TeamViewer), and password managers. If
+remote-help tools (Quick Assist, AnyDesk, TeamViewer), and password managers.
+Open/Save dialogs are refused in every app, so the agent can't do "Save as"
+or "Open" (Ctrl+S on a file that already has a name works). If
 the person asks for one, explain why: from there the agent could start any
 program, which would get around Claude Code's own permission prompts. Don't
 offer a workaround.

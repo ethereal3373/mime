@@ -1371,3 +1371,28 @@ details are in `docs/security-review.md`, under "Re-check findings".
   simulates a blocked program inside an allowed window. All 10 checks pass,
   and `test_rights` still passes.
 - INSTALL.md and README list the new kinds of apps.
+
+## Security fix 11: Open/Save dialogs are refused in every app
+
+- **Why:** Open, Save and Browse dialogs are built from the same parts as
+  File Explorer. Typing `cmd` in their address bar, or choosing "Open" on a
+  file there, starts a program. The installer allows every window of an app,
+  so before this fix, Notepad's Open dialog counted as allowed.
+- **Fix:** a window is refused when it contains a file-browser part:
+  `SHELLDLL_DefView`, the address bar (`Address Band Root`,
+  `Breadcrumb Parent`), the folder tree (`NamespaceTreeControl`) and similar.
+  - It works in every program, whatever the rules say.
+  - Ctrl+Alt+F11 on such a window plays the "refused" sound.
+  - The agent gets a clear message: ask the user to do this step.
+- **The cost:** the agent can't do "Save as" or "Open". Ctrl+S on a file
+  that already has a name still works. The skill, README and INSTALL.md say
+  so.
+- **Test:** the new `tests/test_file_dialogs.py`. Opening a real dialog
+  would put a window on your screen, so the test borrows the file-browser
+  part from the Windows desktop, which is built from the same part. That
+  proves the class name is the real one. All 5 checks pass, and
+  `test_blocked` and `test_rights` still pass.
+- **Not checked live:** a real Notepad Open dialog, and that Notepad's own
+  main window isn't hit by mistake (it has no such parts as far as is
+  known). The next full test run with the Notepad test window open covers
+  the second point.
