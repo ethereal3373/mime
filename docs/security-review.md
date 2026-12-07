@@ -272,6 +272,16 @@ paths.
 - uv still comes from winget first. The fallback (Astral's official script)
   is left as it is.
 
+**Update (2026-12-07): the uv fallback is pinned too.**
+- winget already checks its downloads against its catalog's checksum.
+- The fallback no longer pipes `install.ps1` from the website straight into
+  PowerShell. It downloads the installer script of uv **0.13.13** (the
+  version used here) from uv's GitHub release, checks its SHA-256 against
+  the one GitHub publishes, and runs it only on a match.
+- Checked: the link answers (23,293 bytes), and the checksum is the one
+  from the release's API data. The script itself wasn't run here, because
+  uv is already installed.
+
 ### 10. PRIVACY – your email address is public in the repo history
 
 Every commit carries the author's email, and the repo is public. Anyone can

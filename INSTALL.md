@@ -99,13 +99,25 @@ if (-not $uv) { $uv = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Package
 & $uv --version
 ```
 
-**If winget is missing**, use the official installer instead. It is also free
-and needs no admin rights:
+(winget checks the download against the checksum in its own catalog.)
+
+**If winget is missing**, use uv's official installer instead. It is also
+free and needs no admin rights. Use **this exact version**, and run it only
+if its checksum matches the one GitHub publishes for it:
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+$script = Join-Path $env:TEMP 'uv-installer-0.13.13.ps1'
+Invoke-WebRequest 'https://github.com/astral-sh/uv/releases/download/0.13.13/uv-installer.ps1' -OutFile $script
+if ((Get-FileHash $script -Algorithm SHA256).Hash.ToLower() -ne 'a89861bf9cda96ed5709985990089362eb20ecae9329d707611166d3409c55c1') {
+  Remove-Item $script; throw 'The uv installer does not match the expected file. Stopped.'
+}
+powershell -NoProfile -ExecutionPolicy ByPass -File $script
+Remove-Item $script
 $uv = "$env:USERPROFILE\.local\bin\uv.exe"; & $uv --version
 ```
+
+If it stops with "does not match", tell the person and stop. Don't fall back
+to another download.
 
 ## Step 3 – Setup check
 

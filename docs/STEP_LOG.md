@@ -1227,3 +1227,20 @@ The test settings file and the probe folders were removed again.
 **Limit:** this stops Claude Code's file tools, not commands. If you allow
 an agent to run any command, it could still write the file. Then the
 warning from fix 8 is what catches it.
+
+## Security fix 10: the uv fallback installer is pinned and checked
+
+The install guide gets uv from winget, which checks its downloads against
+its own catalog. If winget is missing, the guide used uv's official
+one-liner, which downloads the newest install script and runs it right away
+(`irm … | iex`). That trusts whatever the website serves at that moment.
+
+**Now** the fallback downloads the installer script of one fixed version,
+uv 0.13.13 (the one on your PC), from uv's GitHub release. It checks its
+SHA-256 fingerprint against the one GitHub publishes, and runs it only if
+they match. Otherwise it stops and says so, with no other download as a
+fallback.
+
+**Checked:** the link answers (23,293 bytes), and the fingerprint comes
+from the release's own data. The script wasn't run, because uv is already
+installed here. The fingerprint comparison is the same one tested in fix 7.
