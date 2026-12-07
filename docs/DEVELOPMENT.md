@@ -9,7 +9,7 @@ Screen, see the [README](../README.md).
 git clone https://github.com/ethereal3373/second-screen
 cd second-screen
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install -e .
+.venv\Scripts\python.exe -m pip install -e .[test]
 .venv\Scripts\python.exe tools\make_mcp_json.py
 ```
 
@@ -29,6 +29,12 @@ With uv instead of pip: `uv run python -m second_screen.cli check`. It uses
 `uv.lock`. uv installs only the libraries (`[tool.uv] package = false`), and
 the code runs from this folder, just as the plugin runs it from its own
 folder.
+
+Second Screen itself needs **no libraries at all**: it speaks MCP with its
+own small module, `second_screen/mcp_stdio.py`. The `test` extra adds the
+official MCP library, only for the tests: `tests/test_server.py` talks to the
+server with the official client, so the two stay compatible
+(`uv run --extra test python -m tests.test_server`).
 
 ## Layout
 
@@ -92,7 +98,8 @@ setup-check links in INSTALL.md and the README. So a commit on `main`
 reaches nobody until it is released. To release version X.Y.Z:
 
 1. Run all tests (`tools\run_all_tests.py`) and commit the report.
-2. Put `X.Y.Z` in `pyproject.toml` and `.claude-plugin/plugin.json`, then
+2. Put `X.Y.Z` in `pyproject.toml`, `.claude-plugin/plugin.json` and
+   `second_screen/__init__.py` (`__version__`), then
    run `uv lock`.
 3. Point `marketplace.json`'s `"ref"` and the `archive/refs/tags/vX.Y.Z.zip`
    links in INSTALL.md and README.md at `vX.Y.Z`.

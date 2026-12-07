@@ -1495,3 +1495,54 @@ plugin does (through uv) and measures:
   the start-up and most of the server's 56 MB.
 - uv stays in memory as long as the server runs, because it starts the
   server and waits for it.
+
+## Efficiency 1: our own small MCP instead of the MCP library
+
+**What changed.**
+- The server now speaks MCP with a small module of its own,
+  `second_screen/mcp_stdio.py`, about 200 lines of plain Python.
+- MCP over stdin/stdout is simple: one JSON message per line, and the
+  server only has to understand `initialize`, `ping`, `tools/list` and
+  `tools/call`.
+- The official library also brought a web server, an HTTP client,
+  encryption and telemetry: 624 modules that Second Screen never used.
+- **Second Screen now needs no libraries at all**, only Python. The
+  official MCP library is kept only for the tests (the `test` extra):
+  `test_server` talks to the server with the official MCP client, so any
+  incompatibility would show up there.
+
+**Measured** with `tools/measure_usage.py`, the same way as before:
+
+| | before | now |
+|---|---|---|
+| start until it answers | 3.2 s | **0.44 s** |
+| the server's memory | 70.5 MB / 55.8 MB private | **21.6 MB / 12.2 MB** |
+| uv while waiting | 36.1 MB / 94.3 MB | 18.6 MB / 41.0 MB |
+| all processes together | 135 MB | **69 MB** (−49 %) |
+| 30 screenshots | +3.4 MB | **−0.2 MB** (no growth) |
+| idle CPU | 0 | 0 |
+| preview open (20 s) | 1.17 s CPU | 0.89 s |
+
+uv also uses less, because it no longer has 32 packages to check at every
+start.
+
+**A security plus:** 32 fewer third-party packages run inside the
+server. Before, any of them could have been a way in.
+
+**Tests:** all six server tests pass, including the one with the official
+MCP client:
+- `test_server` 17/17
+- `test_two_servers` 8/8
+- `test_server_preview` 9/9
+- `test_check` 11/11
+- `test_new_rules` 9/9
+- `test_folder_code` 4/4
+
+The new module was also tried with broken input. It answers these
+properly, without stopping:
+- a missing or wrong argument
+- an unknown tool or method
+- a line that isn't JSON
+
+**For developers:** the setup is now `pip install -e .[test]`, and a
+release also changes `__version__` in `second_screen/__init__.py`.

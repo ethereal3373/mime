@@ -580,23 +580,23 @@ wheels = [
 name = "second-screen"
 version = "0.6.1"
 source = { virtual = "." }
-dependencies = [
-    { name = "mcp" },
-]
 
 [package.optional-dependencies]
 spike = [
     { name = "comtypes" },
     { name = "websockets" },
 ]
+test = [
+    { name = "mcp" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "comtypes", marker = "extra == 'spike'", specifier = "==1.5.0" },
-    { name = "mcp", specifier = ">=2.3,<3" },
+    { name = "mcp", marker = "extra == 'test'", specifier = ">=2.3,<3" },
     { name = "websockets", marker = "extra == 'spike'", specifier = "==17.4" },
 ]
-provides-extras = ["spike"]
+provides-extras = ["test", "spike"]
 
 [[package]]
 name = "sse-starlette"

@@ -13,11 +13,16 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.13"
-dependencies = [
-    "mcp>=2.3,<3",       # the MCP server library (how Claude Code talks to the tool)
-]
+# None: Second Screen needs only Python's standard library. It speaks MCP with
+# its own small module (second_screen/mcp_stdio.py), see docs/STEP_LOG.md.
+dependencies = []
 
 [project.optional-dependencies]
+# Only for the tests: they talk to the server with the OFFICIAL MCP client, so
+# our own small MCP stays compatible with it.
+test = [
+    "mcp>=2.3,<3",
+]
 # Only for the Stage 1 experiments in spike/ and tools/measure_idle.py.
 spike = [
     "comtypes==1.5.0",   # Windows UI Automation (COM)
@@ -34,7 +39,7 @@ Homepage = "https://github.com/ethereal3373/second-screen"
 packages = ["second_screen"]
 
 [tool.uv]
-# uv installs only the libraries (mcp ...), not Second Screen itself: the
+# uv installs only the libraries (none outside the tests), not Second Screen itself: the
 # plugin runs the code straight from its own folder (PYTHONPATH). So a plugin
 # update never has to replace a file that a running server holds open.
 package = false

@@ -8,4 +8,7 @@ Modules:
   safety  - allow-list of windows + stop / allow hotkeys
   actions - list, screenshot, click, type, scroll, press keys
   server  - the MCP server that exposes the actions to an agent
+  mcp_stdio - the small MCP (JSON over stdin/stdout) the server speaks
 """
+
+__version__ = "0.6.1"   # also in pyproject.toml and .claude-plugin/plugin.json
