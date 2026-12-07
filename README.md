@@ -4,7 +4,7 @@
 [![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)](#requirements)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757)](INSTALL.md)
 [![MCP server](https://img.shields.io/badge/MCP-server-555)](#how-it-works)
-[![Tests: 133 checks passing](https://img.shields.io/badge/tests-133%20checks%20passing-brightgreen)](docs/test-results/README.md)
+[![Tests: 133 checks passing](https://img.shields.io/badge/tests-133_checks_passing-brightgreen)](docs/test-results/README.md)
 
 **Let Claude Code use Windows apps in the background, on its own virtual
 monitor, while you keep working.**
