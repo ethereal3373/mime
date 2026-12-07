@@ -1783,3 +1783,13 @@ as v0.8.0. The version number is set in `pyproject.toml`,
 `.claude-plugin/plugin.json` and `mime/__init__.py`, the marketplace
 points at the tag `v0.8.0`, and the download links in README.md and
 INSTALL.md point at its zip.
+
+## v0.8.0 installed on this PC under the new name
+
+The old plugin `second-screen@second-screen` and its marketplace were
+removed, and `mime@mime` 0.8.0 was installed from `ethereal3373/mime` with
+the same uv path, the way the install guide does it. Claude Code's server
+check says "Connected". The old plugin's private Python environment went
+away with it, the settings folder is `%LOCALAPPDATA%\mime` (the old one
+was already moved), and both protection rules are still in Claude Code's
+settings. Claude Code needs a restart before a session can use the tools.
