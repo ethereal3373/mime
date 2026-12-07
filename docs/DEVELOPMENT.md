@@ -1,4 +1,4 @@
-# Developing Second Screen
+# Developing Mime
 
 For people who want to change the code or run the tests. To *use* Second
 Screen, see the [README](../README.md).
@@ -6,8 +6,8 @@ Screen, see the [README](../README.md).
 ## Setup from a clone
 
 ```powershell
-git clone https://github.com/ethereal3373/second-screen
-cd second-screen
+git clone https://github.com/ethereal3373/mime
+cd mime
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -e .[test]
 .venv\Scripts\python.exe tools\make_mcp_json.py
@@ -22,16 +22,16 @@ off.
 Check the setup:
 
 ```powershell
-.venv\Scripts\second-screen.exe check
+.venv\Scripts\mime.exe check
 ```
 
-With uv instead of pip: `uv run python -m second_screen.cli check`. It uses
+With uv instead of pip: `uv run python -m mime.cli check`. It uses
 `uv.lock`. uv installs only the libraries (`[tool.uv] package = false`), and
 the code runs from this folder, just as the plugin runs it from its own
 folder.
 
-Second Screen itself needs **no libraries at all**: it speaks MCP with its
-own small module, `second_screen/mcp_stdio.py`. The `test` extra adds the
+Mime itself needs **no libraries at all**: it speaks MCP with its
+own small module, `mime/mcp_stdio.py`. The `test` extra adds the
 official MCP library, only for the tests: `tests/test_server.py` talks to the
 server with the official client, so the two stay compatible
 (`uv run --extra test python -m tests.test_server`).
@@ -40,14 +40,14 @@ server with the official client, so the two stay compatible
 
 | Path | What it is |
 |---|---|
-| `second_screen/server.py` | the MCP server: 8 tools, one leading server at a time |
-| `second_screen/actions.py` | the background actions (window messages, PrintWindow) |
-| `second_screen/guard.py` | proves each action caused no fake input and no focus change |
-| `second_screen/safety.py` | the allow-list and the hotkeys |
-| `second_screen/monitors.py`, `watchdog.py` | moving windows to the agent screen and back, even after a crash |
-| `second_screen/preview.py` | the preview window with the STOP button |
-| `second_screen/check.py`, `cli.py` | `second-screen check` and the command line |
-| `second_screen/paths.py` | where the config and state files live |
+| `mime/server.py` | the MCP server: 8 tools, one leading server at a time |
+| `mime/actions.py` | the background actions (window messages, PrintWindow) |
+| `mime/guard.py` | proves each action caused no fake input and no focus change |
+| `mime/safety.py` | the allow-list and the hotkeys |
+| `mime/monitors.py`, `watchdog.py` | moving windows to the agent screen and back, even after a crash |
+| `mime/preview.py` | the preview window with the STOP button |
+| `mime/check.py`, `cli.py` | `mime check` and the command line |
+| `mime/paths.py` | where the config and state files live |
 | `.claude-plugin/`, `skills/` | the Claude Code plugin, the marketplace and the usage skill |
 | `tests/` | tests that drive real windows (see below) |
 | `tools/` | measuring, the Done test, the test-report tool |
@@ -59,7 +59,7 @@ They use real windows on your PC, so:
 - Open the Notepad test window first: `notepad scratch\test.txt` (create
   `scratch\test.txt` if it doesn't exist).
 - Don't touch Notepad or the mouse while they run (about 2 minutes).
-- No other Second Screen server may be running, or its hotkeys get in the way.
+- No other Mime server may be running, or its hotkeys get in the way.
 
 Run them all and write a report:
 
@@ -80,7 +80,7 @@ Notepad test window open: `.venv\Scripts\python.exe tools\measure_usage.py`.
 ## The Done test (the project's goal)
 
 Claude Code fills in and saves `scratch\test.txt` in Notepad on the agent
-screen, using only the Second Screen tools, while you type in a checker
+screen, using only the Mime tools, while you type in a checker
 window. The checker proves nothing of yours was lost or disturbed. It counts
 key presses but never records them.
 
@@ -102,7 +102,7 @@ reaches nobody until it is released. To release version X.Y.Z:
 
 1. Run all tests (`tools\run_all_tests.py`) and commit the report.
 2. Put `X.Y.Z` in `pyproject.toml`, `.claude-plugin/plugin.json` and
-   `second_screen/__init__.py` (`__version__`), then
+   `mime/__init__.py` (`__version__`), then
    run `uv lock`.
 3. Point `marketplace.json`'s `"ref"` and the `archive/refs/tags/vX.Y.Z.zip`
    links in INSTALL.md and README.md at `vX.Y.Z`.

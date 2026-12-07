@@ -15,8 +15,8 @@ import sys
 import time
 from ctypes import wintypes
 
-from second_screen.guard import Guard
-from second_screen.win32 import user32, ULONG_PTR
+from mime.guard import Guard
+from mime.win32 import user32, ULONG_PTR
 
 
 def send_harmless_f24_release():

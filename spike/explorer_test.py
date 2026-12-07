@@ -7,7 +7,7 @@ bringing it to the front? Every action runs inside the Guard (guard.py).
 
 SAFETY:
   - Works ONLY on an Explorer window that shows our own test folder
-    second-screen\\scratch\\explorer-test (or its "subfolder"), with ONE tab.
+    mime\\scratch\\explorer-test (or its "subfolder"), with ONE tab.
     Before every action it checks this again and stops if not.
   - Files are only created, renamed and selected inside that test folder.
   - RESULT 2026-12-05: the lasso drag (posted button-down + moves) pulled

@@ -1,9 +1,9 @@
 """
 test_folder_code.py - security: a folder you open in Claude Code must not be
-able to run its own code inside Second Screen (security review, finding 1).
+able to run its own code inside Mime (security review, finding 1).
 
 Claude Code starts the server in the folder you opened. Plain `python -m ...`
-looks for code in that folder FIRST, so a folder with its own `second_screen`
+looks for code in that folder FIRST, so a folder with its own `mime`
 package, or a file named like a standard module (json.py), would run inside
 the server. `-P` turns that off.
 
@@ -25,7 +25,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from second_screen.monitors import safe_python_args, safe_python_env
+from mime.monitors import safe_python_args, safe_python_env
 
 ROOT = Path(__file__).resolve().parent.parent
 BAD = ROOT / "scratch" / "bad-folder"
@@ -35,22 +35,22 @@ FAKE = 'import sys\nsys.exit("FAKE CODE FROM THE OPENED FOLDER RAN")\n'
 
 def make_bad_folder():
     shutil.rmtree(BAD, ignore_errors=True)
-    (BAD / "second_screen").mkdir(parents=True)
-    (BAD / "second_screen" / "__init__.py").write_text(FAKE, encoding="utf-8")
-    (BAD / "second_screen" / "server.py").write_text(FAKE, encoding="utf-8")
+    (BAD / "mime").mkdir(parents=True)
+    (BAD / "mime" / "__init__.py").write_text(FAKE, encoding="utf-8")
+    (BAD / "mime" / "server.py").write_text(FAKE, encoding="utf-8")
     (BAD / "json.py").write_text(FAKE, encoding="utf-8")
 
 
 def plugin_python_args():
     """The arguments the plugin gives Python (everything after "python")."""
     plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    args = plugin["mcpServers"]["second-screen"]["args"]
+    args = plugin["mcpServers"]["mime"]["args"]
     return args[args.index("python") + 1:]
 
 
 def start_and_initialize(python_args):
     """Start the server like the plugin does, in the bad folder. Returns what it said."""
-    env = dict(os.environ, PYTHONPATH=str(ROOT), SECOND_SCREEN_CONFIG=str(CONFIG))
+    env = dict(os.environ, PYTHONPATH=str(ROOT), MIME_CONFIG=str(CONFIG))
     process = subprocess.Popen([sys.executable, *python_args], cwd=BAD, env=env,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                text=True, encoding="utf-8", creationflags=0x08000000)
@@ -77,14 +77,14 @@ def main():
 
     safe = start_and_initialize(args)
     results.append(("plugin command in the bad folder: the real server answers",
-                    "FAKE CODE" not in safe and '"serverInfo"' in safe and "second-screen" in safe, ""))
+                    "FAKE CODE" not in safe and '"serverInfo"' in safe and "mime" in safe, ""))
 
-    probe = ("import json, second_screen; "
-             "print(json.__file__); print(second_screen.__file__)")
+    probe = ("import json, mime; "
+             "print(json.__file__); print(mime.__file__)")
     run = subprocess.run([sys.executable, *safe_python_args(), "-c", probe], cwd=BAD, env=safe_python_env(),
                          capture_output=True, text=True, encoding="utf-8")
     lines = run.stdout.splitlines()
-    results.append(("our helper processes: -P, real json and real second_screen",
+    results.append(("our helper processes: -P, real json and real mime",
                     run.returncode == 0 and len(lines) == 2 and str(BAD) not in run.stdout
                     and Path(lines[1]).resolve().parent.parent == ROOT, f"exit {run.returncode}"))
 

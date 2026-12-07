@@ -25,12 +25,12 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
-from second_screen import win32
-from second_screen.actions import capture_pixels
-from second_screen.guard import Guard
-from second_screen.monitors import agent_monitor, restore_all
-from second_screen.preview import PreviewControl, WM_LBUTTONDOWN, BAR_HEIGHT, BUTTON_WIDTH
-from second_screen.safety import Safety, HotkeyThread, HOTKEY_PREVIEW
+from mime import win32
+from mime.actions import capture_pixels
+from mime.guard import Guard
+from mime.monitors import agent_monitor, restore_all
+from mime.preview import PreviewControl, WM_LBUTTONDOWN, BAR_HEIGHT, BUTTON_WIDTH
+from mime.safety import Safety, HotkeyThread, HOTKEY_PREVIEW
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 from measure_idle import real_python_pid  # noqa: E402
@@ -43,7 +43,7 @@ win32.user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.P
 def preview_windows(pid):
     """Top-level preview windows that belong to process pid."""
     return [h for h in win32.top_level_windows()
-            if win32.class_name(h) == "SecondScreenPreview" and win32.thread_and_process(h)[1] == pid]
+            if win32.class_name(h) == "MimePreview" and win32.thread_and_process(h)[1] == pid]
 
 
 def client_size(hwnd):
@@ -81,9 +81,9 @@ class Server:
 
     def __init__(self):
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "second_screen.server"], cwd=ROOT,
+            [sys.executable, "-m", "mime.server"], cwd=ROOT,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            env={**os.environ, "SECOND_SCREEN_CONFIG": str(CONFIG)}, text=True, encoding="utf-8")
+            env={**os.environ, "MIME_CONFIG": str(CONFIG)}, text=True, encoding="utf-8")
         self.next_id = 0
         self.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                     "clientInfo": {"name": "test", "version": "0"}})

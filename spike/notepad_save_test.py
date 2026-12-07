@@ -3,7 +3,7 @@ notepad_save_test.py - can we SAVE a file in Notepad in the background?
 
 Setup (done by you, once):
   In the test Notepad window choose File > Open and open
-  second-screen\\scratch\\test.txt (an empty file). The window must then have
+  mime\\scratch\\test.txt (an empty file). The window must then have
   exactly ONE tab, called test.txt, with no text.
 
 What the script does (3 rounds):

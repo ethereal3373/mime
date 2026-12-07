@@ -1,17 +1,17 @@
 """
-check.py - the setup check: is everything in place for Second Screen?
+check.py - the setup check: is everything in place for Mime?
 
-    second-screen check            plain-language report
-    second-screen check --json     the same, for programs (e.g. the install guide)
+    mime check            plain-language report
+    mime check --json     the same, for programs (e.g. the install guide)
 
 It looks at, in this order:
   1. Windows       Windows 10 or 11, 64-bit
   2. Python        3.13 or newer
-  3. Config        %LOCALAPPDATA%\\second-screen\\config.json readable, and how
+  3. Config        %LOCALAPPDATA%\\mime\\config.json readable, and how
                    many windows are allowed
   4. Agent screen  the virtual monitor (Virtual Display Driver) is there
   5. Hotkeys       Ctrl+Alt+F12 / F11 / F10 are free (or held by a running
-                   Second Screen, which is fine)
+                   Mime, which is fine)
   6. Server        the MCP server starts and offers its 8 tools
 
 It only reads and asks; it changes nothing (apart from creating an empty
@@ -35,7 +35,7 @@ from .safety import (MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_F10, VK_F11, VK_F12,
                      is_path, normal_path, running_as_admin, Safety)
 from .win32 import kernel32, user32
 
-RUNNING_MUTEX = "Local\\SecondScreenServer"   # exists while a server runs (any session of this user)
+RUNNING_MUTEX = "Local\\MimeServer"   # exists while a server runs (any session of this user)
 SYNCHRONIZE = 0x00100000
 TOOLS = {"list_windows", "screenshot_window", "click", "type_text", "scroll", "press_keys",
          "move_to_agent_screen", "move_back"}
@@ -80,7 +80,7 @@ def server_running():
 
 def check_windows():
     if sys.platform != "win32":
-        return "FAIL", f"This is {platform.system()}, not Windows.", "Second Screen works only on Windows 10 or 11."
+        return "FAIL", f"This is {platform.system()}, not Windows.", "Mime works only on Windows 10 or 11."
     build = sys.getwindowsversion().build
     name = "Windows 11" if build >= 22000 else "Windows 10"
     bits = platform.machine()
@@ -89,7 +89,7 @@ def check_windows():
     if running_as_admin():
         return ("FAIL", f"{name} (build {build}), {bits}, running as administrator",
                 "Start Claude Code (and this check) normally, not with 'Run as administrator'. "
-                "Second Screen refuses to work as administrator.")
+                "Mime refuses to work as administrator.")
     if build < 19041:
         return "NOTE", f"{name} (build {build}), {bits}", "Older than Windows 10 2004: not tested."
     return "OK", f"{name} (build {build}), {bits}", ""
@@ -124,7 +124,7 @@ def check_config():
                 "Allow a window with Ctrl+Alt+F11 while it is in front, or add a rule to this file.")
     new = Safety(path).new_rules_since_last_start(remember=False)
     if new:
-        return ("NOTE", f"{path}: {len(rules)} rule(s), preview {preview}; new since Second Screen "
+        return ("NOTE", f"{path}: {len(rules)} rule(s), preview {preview}; new since Mime "
                         f"last started: {'; '.join(new)}",
                 "If you didn't add these rules yourself, remove them. (Right after installing, "
                 "this lists the apps you named.)")
@@ -153,10 +153,10 @@ def check_hotkeys():
     if not taken:
         return "OK", "Ctrl+Alt+F12, F11 and F10 are free.", ""
     if server_running():
-        return "OK", "Held by Second Screen itself (a Claude Code session has it running).", ""
+        return "OK", "Held by Mime itself (a Claude Code session has it running).", ""
     status = "FAIL" if any("stop" in name for name in taken) else "NOTE"
     return (status, "Used by another program: " + ", ".join(taken),
-            "Close the program that uses them. Without its stop key, Second Screen refuses to act.")
+            "Close the program that uses them. Without its stop key, Mime refuses to act.")
 
 
 def check_server(timeout=30):
@@ -166,7 +166,7 @@ def check_server(timeout=30):
     the windows the first one moved."""
     if server_running():
         return "OK", "Already running in a Claude Code session (not started a second time).", ""
-    process = subprocess.Popen([sys.executable, *safe_python_args(), "-m", "second_screen.server"],
+    process = subprocess.Popen([sys.executable, *safe_python_args(), "-m", "mime.server"],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                text=True, encoding="utf-8", env=safe_python_env(),
                                creationflags=0x08000000)  # no console window
@@ -191,7 +191,7 @@ def check_server(timeout=30):
 
     try:
         ask(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                              "clientInfo": {"name": "second-screen check", "version": "0"}})
+                              "clientInfo": {"name": "mime check", "version": "0"}})
         process.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
         offered = {tool["name"] for tool in ask(2, "tools/list", {})["result"]["tools"]}
     except EOFError:
@@ -200,7 +200,7 @@ def check_server(timeout=30):
     except (queue.Empty, OSError, ValueError, KeyError) as error:
         process.kill()
         return "FAIL", f"The server did not answer ({type(error).__name__}).", \
-            "Reinstall Second Screen; if it persists, report it on GitHub."
+            "Reinstall Mime; if it persists, report it on GitHub."
     finally:
         try:
             process.stdin.close()
@@ -209,7 +209,7 @@ def check_server(timeout=30):
             process.kill()
     missing = TOOLS - offered
     if missing:
-        return "FAIL", "The server is missing tools: " + ", ".join(sorted(missing)), "Reinstall Second Screen."
+        return "FAIL", "The server is missing tools: " + ", ".join(sorted(missing)), "Reinstall Mime."
     return "OK", f"Starts and offers its {len(TOOLS)} tools.", ""
 
 
@@ -234,7 +234,7 @@ def main(arguments=()):
     if "--json" in arguments:
         print(json.dumps({"ready": ready, "checks": results}, indent=2))
     else:
-        print("Second Screen - setup check\n")
+        print("Mime - setup check\n")
         for r in results:
             print(f"{r['status']:<4} {r['check']:<13} {r['found']}")
             if r["todo"]:

@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def watchdog_pid():
     """The watchdog process (it runs apart from the server, see monitors.py)."""
     command = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "
-               "'second_screen.watchdog' -and $_.CommandLine -notmatch '--spawn' } | "
+               "'mime.watchdog' -and $_.CommandLine -notmatch '--spawn' } | "
                "Select-Object -First 1 -ExpandProperty ProcessId")
     out = subprocess.run(["powershell", "-NoProfile", "-Command", command],
                          capture_output=True, text=True).stdout.strip()
@@ -40,9 +40,9 @@ def main():
     args = parser.parse_args()
 
     server = subprocess.Popen(
-        [sys.executable, "-m", "second_screen.server"], cwd=ROOT,
+        [sys.executable, "-m", "mime.server"], cwd=ROOT,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        env={**os.environ, "SECOND_SCREEN_CONFIG": args.config}, text=True, encoding="utf-8")
+        env={**os.environ, "MIME_CONFIG": args.config}, text=True, encoding="utf-8")
     next_id = iter(range(1, 1000))
 
     def request(method, params=None):

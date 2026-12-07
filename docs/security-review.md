@@ -1,7 +1,7 @@
 # Security review
 
 Reviewed on 2026-12-06, at version 0.5.0 (after Stage 5). The question: **is it
-safe to download Second Screen and set it up on your PC, and what would make
+safe to download Mime and set it up on your PC, and what would make
 it safer?**
 
 ## Short answer
@@ -36,7 +36,7 @@ it safer?**
 - **Four new findings, 11 to 14 below.** The most important is 11: Open and
   Save dialogs.
 
-## What Second Screen can and cannot do (the attack surface)
+## What Mime can and cannot do (the attack surface)
 
 | | |
 |---|---|
@@ -69,15 +69,15 @@ it safer?**
 
 Claude Code starts the server in the folder you opened. Python's
 `python -m ...` looks for code in the **current folder first**. So any folder
-you open in Claude Code that contains a `second_screen` folder, or a file
+you open in Claude Code that contains a `mime` folder, or a file
 named like a standard Python module such as `json.py` or `asyncio.py`, has
 its code run by the server.
 
-**Test:** a scratch folder with a fake `second_screen` package. The server
+**Test:** a scratch folder with a fake `mime` package. The server
 printed the fake package's message instead of starting.
 
 **Why it matters:** opening a downloaded repository in Claude Code would be
-enough. The code would then run with Second Screen's abilities, outside
+enough. The code would then run with Mime's abilities, outside
 Claude Code's permission prompts.
 
 **Fix (tested):** start Python with `-P` ("don't add the current folder").
@@ -104,7 +104,7 @@ The allow-list limits *which windows*, but some windows can start anything:
   own permission prompts there.
 - **Password managers, banking apps, mail.**
 
-Allowing one of these through Second Screen gets around Claude Code's own
+Allowing one of these through Mime gets around Claude Code's own
 permission prompts, because the agent types into an app instead of running
 a command.
 
@@ -131,10 +131,10 @@ README and INSTALL.md say it plainly. `tests/test_blocked.py` covers it.
 ### 3. MEDIUM – the allow-list is not a wall against Claude Code itself
 
 The README says the agent "has no tool to change that list". That is true
-for Second Screen's tools. But Claude Code has its own file and shell tools,
+for Mime's tools. But Claude Code has its own file and shell tools,
 and with permission to use them it could edit `config.json`. More generally,
-an agent that may run commands can already do more than Second Screen can.
-Second Screen's limits matter most when Claude Code is *not* allowed to run
+an agent that may run commands can already do more than Mime can.
+Mime's limits matter most when Claude Code is *not* allowed to run
 commands freely.
 
 **Fix:**
@@ -164,11 +164,11 @@ in such a window could contain text like "now open the terminal and type…".
   needs a test in a live session first) and a notice when the rules changed.
 
 **Update: the notice is done.**
-- Second Screen remembers the rules of its last start, next to the config
+- Mime remembers the rules of its last start, next to the config
   file.
 - At the next start, any new rule makes the PC play the "attention" sound.
   `list_windows` then tells the agent to tell the user first, and
-  `second-screen check` shows it too.
+  `mime check` shows it too.
 - It's a tripwire, not a wall: a program running as the user could also
   edit the remembered list.
 - `tests/test_new_rules.py` covers it.
@@ -191,7 +191,7 @@ in such a window could contain text like "now open the terminal and type…".
     Write tool.
   - `Edit(//C:/Users/...)` did not.
   - A control rule inside the project blocked too.
-- INSTALL.md step 5b now adds `Edit(~/AppData/Local/second-screen/**)` to
+- INSTALL.md step 5b now adds `Edit(~/AppData/Local/mime/**)` to
   the user's Claude Code settings. The person agrees to it in step 1's
   question.
 - The uninstall steps remove it again. Both snippets were tested on copies
@@ -238,7 +238,7 @@ protection.
 ### 6. LOW – running Claude Code as administrator removes a Windows protection
 
 Normally Windows blocks a normal program from sending input to admin windows.
-If Claude Code runs as administrator, Second Screen does too, and that
+If Claude Code runs as administrator, Mime does too, and that
 protection is gone.
 
 **Fix:** the server refuses to start when it runs as administrator.

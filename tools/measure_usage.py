@@ -1,5 +1,5 @@
 """
-measure_usage.py - how much the computer pays for Second Screen.
+measure_usage.py - how much the computer pays for Mime.
 
 Starts the server the way the Claude Code plugin does (through uv, in its
 own environment), then measures:
@@ -17,7 +17,7 @@ own environment), then measures:
   preview    - CPU while the preview window is open (a second server start
                with "preview": "at_start")
 
-Needs: the Notepad test window open, and no other Second Screen server
+Needs: the Notepad test window open, and no other Mime server
 running (the hotkeys must be free). Uses configs in scratch\\, never yours.
 
     .venv\\Scripts\\python.exe tools\\measure_usage.py
@@ -84,14 +84,14 @@ def exe_name(pid):
 
 
 class Server:
-    """A Second Screen server started like the plugin starts it."""
+    """A Mime server started like the plugin starts it."""
 
     def __init__(self, config, environment):
         uv = shutil.which("uv") or str(Path(os.environ["LOCALAPPDATA"]) / "Microsoft/WinGet/Links/uv.exe")
-        env = dict(os.environ, SECOND_SCREEN_CONFIG=str(config), PYTHONPATH=str(ROOT),
+        env = dict(os.environ, MIME_CONFIG=str(config), PYTHONPATH=str(ROOT),
                    UV_PROJECT_ENVIRONMENT=str(environment))
         command = [uv, "run", "--project", str(ROOT), "--frozen", "--exact", "--quiet",
-                   "python", "-P", "-m", "second_screen.server"]
+                   "python", "-P", "-m", "mime.server"]
         self.started = time.perf_counter()
         self.process = subprocess.Popen(command, cwd=SCRATCH, env=env, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,

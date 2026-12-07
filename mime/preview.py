@@ -19,7 +19,7 @@ On top of the picture:
   - a strip with Running/STOPPED and a red STOP button (same as Ctrl+Alt+F12).
 
 Try it on its own:
-    .venv\\Scripts\\python.exe -m second_screen.preview
+    .venv\\Scripts\\python.exe -m mime.preview
 """
 
 import ctypes
@@ -169,7 +169,7 @@ class Preview:
         if not _class_registered:
             window_class = WNDCLASSW(lpfnWndProc=_window_procedure, hInstance=instance,
                                      hCursor=user32.LoadCursorW(None, ctypes.c_void_p(IDC_ARROW)),
-                                     lpszClassName="SecondScreenPreview")
+                                     lpszClassName="MimePreview")
             user32.RegisterClassW(ctypes.byref(window_class))
             _class_registered = True
         # bottom-right corner of the main screen's free area
@@ -177,7 +177,7 @@ class Preview:
         user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work), 0)   # SPI_GETWORKAREA
         width, height = self.size
         self.hwnd = user32.CreateWindowExW(
-            WS_EX_NOACTIVATE | WS_EX_APPWINDOW, "SecondScreenPreview", self._title(),
+            WS_EX_NOACTIVATE | WS_EX_APPWINDOW, "MimePreview", self._title(),
             WS_OVERLAPPEDWINDOW, work.right - width - 16, work.bottom - height - 16, width, height,
             None, None, instance, None)
         _previews[self.hwnd] = self
@@ -215,8 +215,8 @@ class Preview:
 
     def _title(self):
         if self.monitor:
-            return f"Second Screen - agent screen ({self.monitor['device'].lstrip(chr(92) + '.')})"
-        return "Second Screen - no agent screen"
+            return f"Mime - agent screen ({self.monitor['device'].lstrip(chr(92) + '.')})"
+        return "Mime - no agent screen"
 
     # --- messages from Windows -------------------------------------------------------------
     def _on_message(self, hwnd, message, wparam, lparam):

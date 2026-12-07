@@ -24,8 +24,8 @@ import os
 import sys
 from pathlib import Path
 
-from second_screen import check, safety as safety_module, win32
-from second_screen.safety import Safety, NotAllowed, is_blocked_program
+from mime import check, safety as safety_module, win32
+from mime.safety import Safety, NotAllowed, is_blocked_program
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "scratch" / "test-blocked-config.json"
@@ -64,7 +64,7 @@ def main():
     except NotAllowed:
         results.append(("an action on it is refused", True, ""))
 
-    os.environ["SECOND_SCREEN_CONFIG"] = str(CONFIG)
+    os.environ["MIME_CONFIG"] = str(CONFIG)
     status, found, todo = check.check_config()
     results.append(("the setup check says the rule is ignored",
                     status == "NOTE" and "explorer.exe" in found and "never be allowed" in todo, status))

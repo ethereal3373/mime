@@ -1,11 +1,11 @@
 {
-  "name": "second-screen",
-  "displayName": "Second Screen",
+  "name": "mime",
+  "displayName": "Mime",
   "version": "0.7.1",
   "description": "Lets Claude use Windows apps in the background, on its own virtual monitor, while you keep using your mouse and keyboard. Never moves your cursor or takes the focus; only touches windows you allow; Ctrl+Alt+F12 stops it.",
   "author": { "name": "ethereal3373", "url": "https://github.com/ethereal3373" },
-  "homepage": "https://github.com/ethereal3373/second-screen",
-  "repository": "https://github.com/ethereal3373/second-screen",
+  "homepage": "https://github.com/ethereal3373/mime",
+  "repository": "https://github.com/ethereal3373/mime",
   "license": "MIT",
   "keywords": ["windows", "gui", "background", "virtual-monitor", "mcp", "automation"],
   "userConfig": {
@@ -17,10 +17,10 @@
     }
   },
   "mcpServers": {
-    "second-screen": {
+    "mime": {
       "command": "${user_config.uv_path}",
       "args": ["run", "--project", "${CLAUDE_PLUGIN_ROOT}", "--frozen", "--exact", "--quiet",
-               "python", "-P", "-m", "second_screen.server"],
+               "python", "-P", "-m", "mime.server"],
       "env": {
         "UV_PROJECT_ENVIRONMENT": "${CLAUDE_PLUGIN_DATA}/venv",
         "PYTHONPATH": "${CLAUDE_PLUGIN_ROOT}"

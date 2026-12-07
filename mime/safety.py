@@ -10,7 +10,7 @@ How the user allows a window:
      (press again on the same window -> not allowed any more).
      A short "ding" confirms.
   2. Or a rule in config.json (only the user edits this file; it lives in
-     the folder %LOCALAPPDATA%/second-screen, see paths.py), e.g.
+     the folder %LOCALAPPDATA%/mime, see paths.py), e.g.
         {"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]}
      A window is allowed if its program AND (optionally) title match a rule.
      "program" can also be a FULL PATH, e.g. "C:\\Windows\\System32\\notepad.exe":
@@ -115,7 +115,7 @@ class Stopped(Exception):
     """The user pressed the stop hotkey."""
 
 
-ADMIN_REFUSAL = ("Second Screen refuses to work while Claude Code runs as administrator: that "
+ADMIN_REFUSAL = ("Mime refuses to work while Claude Code runs as administrator: that "
                  "would let it reach administrator windows, which Windows normally protects. "
                  "Start Claude Code normally (not with 'Run as administrator').")
 
@@ -154,7 +154,7 @@ FILE_BROWSER_CLASSES = {"shelldll_defview", "address band root", "breadcrumb par
                         "namespacetreecontrol", "shelltabwindowclass", "duiviewwndclassname"}
 
 FILE_BROWSER_REFUSAL = ("This is an Open/Save dialog (or a window with a file browser inside). "
-                        "From there any program could be started, so Second Screen never uses "
+                        "From there any program could be started, so Mime never uses "
                         "it. Ask the user to do this step themselves.")
 
 
@@ -177,7 +177,7 @@ class Safety:
         self.rules = self._load_rules()
         self.elevated = running_as_admin()   # then: refuse everything (see ADMIN_REFUSAL)
         if self.elevated:
-            print("second-screen: runs as administrator -> refusing all actions", file=sys.stderr)
+            print("mime: runs as administrator -> refusing all actions", file=sys.stderr)
         self.hotkey_allowed = {}             # Ctrl+Alt+F11: window handle -> (process id, program)
         self.stopped = threading.Event()
         self.lock = threading.Lock()
@@ -201,7 +201,7 @@ class Safety:
             name = os.path.basename(path) if path else program.lower()
             if is_blocked_program(name):
                 self.blocked_rules.append(name)
-                print(f"second-screen: the rule for {name} is ignored - that program can never "
+                print(f"mime: the rule for {name} is ignored - that program can never "
                       "be allowed (it could start other programs)", file=sys.stderr)
                 continue
             rules.append({"program": name, "path": path,
@@ -234,7 +234,7 @@ class Safety:
             try:
                 path.write_text(json.dumps({"rules": now}, indent=2) + "\n", encoding="utf-8")
             except OSError as error:
-                print(f"second-screen: can't remember the rules: {error}", file=sys.stderr)
+                print(f"mime: can't remember the rules: {error}", file=sys.stderr)
         return [rule for rule in now if rule not in seen]
 
     def _matches_rule(self, hwnd, program, pid):
@@ -297,12 +297,12 @@ class Safety:
     def stop(self, reason="by the user (Ctrl+Alt+F12)"):
         self.stopped.set()
         user32.MessageBeep(BEEP_STOP)
-        print(f"second-screen: STOPPED {reason}", file=sys.stderr)
+        print(f"mime: STOPPED {reason}", file=sys.stderr)
         for action in self.on_stop:
             try:
                 action()
             except Exception as error:      # stopping must never fail half-way
-                print(f"second-screen: while stopping: {error}", file=sys.stderr)
+                print(f"mime: while stopping: {error}", file=sys.stderr)
 
     def toggle_front_window(self):
         """Allow the window that is in front now, or remove it again."""
@@ -313,7 +313,7 @@ class Safety:
         if (self.elevated or is_blocked_program(identity[1]) or blocked_inner_program(hwnd)
                 or has_file_browser(hwnd)):
             user32.MessageBeep(BEEP_STOP)    # refused: this program can never be allowed
-            print("second-screen: that window can't be allowed "
+            print("mime: that window can't be allowed "
                   + ("(running as administrator)" if self.elevated
                      else "(its program could start other programs)"), file=sys.stderr)
             return
@@ -357,7 +357,7 @@ class HotkeyThread(threading.Thread):
         if any("stop" in p for p in problems):
             # Without a working stop key the tool must not act at all.
             self.safety.stopped.set()
-            print("second-screen: stop hotkey unavailable -> refusing all actions", file=sys.stderr)
+            print("mime: stop hotkey unavailable -> refusing all actions", file=sys.stderr)
         self.ready.set()
 
         msg = wintypes.MSG()

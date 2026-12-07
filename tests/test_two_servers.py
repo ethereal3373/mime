@@ -19,10 +19,10 @@ import json
 import sys
 import time
 
-from second_screen import win32
-from second_screen.guard import Guard
-from second_screen.monitors import restore_all
-from second_screen.safety import Safety
+from mime import win32
+from mime.guard import Guard
+from mime.monitors import restore_all
+from mime.safety import Safety
 from tests.test_server_preview import CONFIG, Server
 
 

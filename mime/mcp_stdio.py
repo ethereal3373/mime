@@ -14,7 +14,7 @@ understand five requests:
 
 Why not the official MCP library? It also brings a web server, an HTTP
 client, encryption and telemetry: over 600 Python modules, about 1 second of
-start-up and most of the server's memory, for features Second Screen never
+start-up and most of the server's memory, for features Mime never
 uses (it has no network at all). This file replaces it. The tests still talk
 to the server with the official MCP client, so the two stay compatible.
 """
@@ -176,7 +176,7 @@ class StdioServer:
         except ToolError as error:
             result = {"content": [{"type": "text", "text": str(error)}], "isError": True}
         except Exception as error:                       # a bug: say so, keep serving
-            print(f"second-screen: {name} failed: {type(error).__name__}: {error}", file=sys.stderr)
+            print(f"mime: {name} failed: {type(error).__name__}: {error}", file=sys.stderr)
             result = {"content": [{"type": "text", "text": f"Error executing tool {name}: {error}"}],
                       "isError": True}
         self._send({"jsonrpc": "2.0", "id": message_id, "result": result})

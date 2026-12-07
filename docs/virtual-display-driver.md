@@ -1,6 +1,6 @@
 # Virtual Display Driver – install and uninstall
 
-Second Screen does **not** contain a display driver. For the virtual monitor it
+Mime does **not** contain a display driver. For the virtual monitor it
 uses the existing, signed, MIT-licensed **Virtual Display Driver**
 (github.com/VirtualDrivers/Virtual-Display-Driver).
 
@@ -89,7 +89,7 @@ Settings live in `C:\VirtualDisplayDriver\vdd_settings.xml`
 (`<monitors><count>1</count></monitors>`, `<resolutions>...`); after editing,
 restart the driver (Control app) or Windows.
 
-## 4. How Second Screen uses it
+## 4. How Mime uses it
 
 Nothing driver-specific: the virtual screen is just another monitor to
 Windows. Stage 3 moves allowed windows onto that monitor and back (without

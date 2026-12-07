@@ -1,4 +1,4 @@
-# Second Screen
+# Mime
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)](#requirements)
@@ -9,13 +9,13 @@
 **Let Claude Code use Windows apps in the background, on its own virtual
 monitor, while you keep working.**
 
-Second Screen is a Claude Code plugin and MCP server for background computer
+Mime is a Claude Code plugin and MCP server for background computer
 use on Windows. Other computer-use tools take over your screen: the mouse
 moves by itself, windows jump to the front, and you wait until they finish.
-Second Screen gives the agent a monitor of its own that you don't need to
+Mime gives the agent a monitor of its own that you don't need to
 look at.
 
-| | Usual computer-use tools | Second Screen |
+| | Usual computer-use tools | Mime |
 |---|---|---|
 | **Your mouse** | Moves by itself | Never touched |
 | **Your typing** | Windows jump to the front and catch your keys | Stays in your app: 193 of 193 key presses arrived in the test |
@@ -37,7 +37,7 @@ use Claude in Chrome instead: here, browsers can only be looked at (see
 
 Once it's installed, you ask Claude Code something like:
 
-> "Use Second Screen to fill in the form in that Notepad window and save it."
+> "Use Mime to fill in the form in that Notepad window and save it."
 
 Then Claude Code:
 
@@ -72,7 +72,7 @@ The preview opens by itself when Claude moves a window to its screen:
 <details>
 <summary>Allow an app permanently</summary>
 
-Add a rule to `%LOCALAPPDATA%\second-screen\config.json` (only you edit this
+Add a rule to `%LOCALAPPDATA%\mime\config.json` (only you edit this
 file):
 
 ```json
@@ -106,18 +106,18 @@ file):
 ## How it protects you
 
 - **Allow-list:** the agent sees and uses only the windows you allowed, and
-  Second Screen has no tool to change that list. Claude Code's own file
+  Mime has no tool to change that list. Claude Code's own file
   tools could edit the config file, so the install adds a Claude Code deny
   rule that blocks them, and the agent is told never to try.
 - **New-rule warning:** if a rule appears that wasn't there at the last
-  start, Second Screen plays a warning sound, and the agent has to tell you
+  start, Mime plays a warning sound, and the agent has to tell you
   before it continues.
 - **Block list:** programs that could start other programs can never be
-  allowed, not even by you. So Second Screen can't be used to get around
+  allowed, not even by you. So Mime can't be used to get around
   Claude Code's permission prompts.
 - **Stop key and STOP button:** always available.
 - **The guard:** every action is checked. If it caused any fake key or
-  mouse event, or brought a window to the front, Second Screen stops
+  mouse event, or brought a window to the front, Mime stops
   itself.
 - **Windows always go back:** on stop, on exit, and even after a crash,
   thanks to a small watchdog program.
@@ -126,7 +126,7 @@ file):
 - **Window text is data:** the agent is told that text inside windows, such
   as a document or a web page, is never an instruction. A page that says
   "now type this" doesn't steer it.
-- **No AI inside, no internet:** Second Screen only offers actions to Claude
+- **No AI inside, no internet:** Mime only offers actions to Claude
   Code and sends nothing anywhere itself. The screenshots Claude takes of
   allowed windows go to Claude, like anything else you show it.
 
@@ -139,7 +139,7 @@ file):
 - **The Virtual Display Driver:**
   [VirtualDrivers/Virtual-Display-Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver),
   free, open source and signed. Installing it needs administrator rights
-  once. Second Screen doesn't contain a driver of its own.
+  once. Mime doesn't contain a driver of its own.
 - **Resource use:** 0 % CPU while idle, about 50 MB of memory, and no
   libraries besides Python.
 
@@ -169,22 +169,22 @@ file):
 2. Install the Virtual Display Driver, which needs administrator rights:
    see [docs/virtual-display-driver.md](docs/virtual-display-driver.md).
 3. In Claude Code, type
-   `/plugin install second-screen --marketplace ethereal3373/second-screen`.
+   `/plugin install mime --marketplace ethereal3373/mime`.
 4. Restart Claude Code, then allow a window with Ctrl+Alt+F11.
 5. Check everything. Every line should say OK (or NOTE) and end with
    "RESULT: ready".
    ```powershell
-   uvx --from https://github.com/ethereal3373/second-screen/archive/refs/tags/v0.7.1.zip second-screen check
+   uvx --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.7.1.zip mime check
    ```
 
 </details>
 
 ## Uninstall
 
-1. In Claude Code, type `/plugin uninstall second-screen`, then
-   `/plugin marketplace remove second-screen`.
-2. Delete `%LOCALAPPDATA%\second-screen` to remove your settings.
-3. Remove the rule `Edit(~/AppData/Local/second-screen/**)` from
+1. In Claude Code, type `/plugin uninstall mime`, then
+   `/plugin marketplace remove mime`.
+2. Delete `%LOCALAPPDATA%\mime` to remove your settings.
+3. Remove the rule `Edit(~/AppData/Local/mime/**)` from
    `permissions.deny` in `%USERPROFILE%\.claude\settings.json`.
 4. To remove uv and the driver too, see
    [INSTALL.md → Uninstall](INSTALL.md#uninstall).
@@ -193,16 +193,16 @@ file):
 
 | What you see | What to do |
 |---|---|
-| **Claude says "BUSY"** | Another Claude Code session is using Second Screen: close it, or use that one |
+| **Claude says "BUSY"** | Another Claude Code session is using Mime: close it, or use that one |
 | **Claude says "STOPPED"** | The stop key or the STOP button was pressed: restart Claude Code |
 | **Claude sees no windows** | Allow one with Ctrl+Alt+F11 while it is in front |
-| **Something else** | Run the check above and look for FAIL lines, which say what to do. Still stuck? [Open an issue](https://github.com/ethereal3373/second-screen/issues) with the check's output, which contains no window contents |
+| **Something else** | Run the check above and look for FAIL lines, which say what to do. Still stuck? [Open an issue](https://github.com/ethereal3373/mime/issues) with the check's output, which contains no window contents |
 
 More help is in [INSTALL.md](INSTALL.md#if-something-goes-wrong).
 
 ## How it works
 
-Second Screen is a small Python MCP server with 8 tools: `list_windows`,
+Mime is a small Python MCP server with 8 tools: `list_windows`,
 `screenshot_window`, `click`, `type_text`, `scroll`, `press_keys`,
 `move_to_agent_screen` and `move_back`.
 

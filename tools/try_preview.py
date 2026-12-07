@@ -16,9 +16,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from second_screen.guard import Guard  # noqa: E402
-from second_screen.preview import Preview  # noqa: E402
-from second_screen.safety import Safety  # noqa: E402
+from mime.guard import Guard  # noqa: E402
+from mime.preview import Preview  # noqa: E402
+from mime.safety import Safety  # noqa: E402
 
 
 def main():

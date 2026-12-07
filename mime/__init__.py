@@ -1,5 +1,5 @@
 """
-second_screen - lets an AI agent operate allowed Windows apps in the
+mime - lets an AI agent operate allowed Windows apps in the
 BACKGROUND, without ever touching the user's mouse, keyboard or front window.
 
 Modules:

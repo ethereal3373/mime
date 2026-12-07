@@ -1712,3 +1712,33 @@ had a plain one.
 The content and all links are unchanged. GitHub's own Markdown renderer
 was used to check the result: 4 tables, and all 33 bullets begin with a
 label.
+
+## The project is now called Mime
+
+"Second Screen" said what the tool is, but it was long and plain. The new
+name, **Mime**, is short: a mime acts out actions without a sound, and this
+tool acts in apps without touching your mouse or keyboard.
+
+**What changed:**
+- **Code:** the Python package folder `second_screen` is now `mime`, and the
+  setup check is run with `mime check`.
+- **Plugin:** the plugin and its marketplace are both called `mime`, so it
+  installs as `mime@mime`. The skill folder is `skills/mime`.
+- **Settings folder:** `%LOCALAPPDATA%\second-screen` is now
+  `%LOCALAPPDATA%\mime`. The first time Mime starts, it moves the old
+  folder there by itself, so nobody loses their allow-list. On this PC that
+  already happened, and the allow-list is intact.
+- **Protection rule:** the rule that stops Claude from editing the settings
+  is now `Edit(~/AppData/Local/mime/**)`. It was added to this PC's Claude
+  Code settings before the folder moved; the old rule stays too.
+- **Install guide:** step 6 removes the old `second-screen` plugin if it is
+  there, so the two never run side by side.
+- **History:** this log, the test reports and the stage documents keep the
+  old name, because they describe what happened at the time.
+
+**New test:** `test_rename_migration` (4 checks) points Windows' app-data
+folder at a temporary folder and proves that the old folder is moved with
+its contents, that an existing new folder is never overwritten, and that a
+fresh install creates nothing.
+
+The GitHub page is renamed in a later step; GitHub forwards the old address.

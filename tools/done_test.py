@@ -4,7 +4,7 @@ done_test.py - the project's "Done" test, checked automatically.
     .venv\\Scripts\\python.exe tools\\done_test.py --run rehearsal
     .venv\\Scripts\\python.exe tools\\done_test.py --run final
 
-While Claude Code (another session, using ONLY the second-screen tools) fills
+While Claude Code (another session, using ONLY the mime tools) fills
 in and saves scratch/test.txt in Notepad on the agent screen, YOU type the
 passage shown in this window, keyboard only. Press Ctrl+Enter to finish.
 
@@ -33,8 +33,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from second_screen import win32  # noqa: E402
-from second_screen.guard import _Watcher  # noqa: E402
+from mime import win32  # noqa: E402
+from mime.guard import _Watcher  # noqa: E402
 
 AGENT_FILE = ROOT / "scratch" / "test.txt"
 RESULT_FILE = ROOT / "scratch" / "done-test-result.json"
@@ -48,7 +48,7 @@ PASSAGE = ("Today I am typing this text while an agent works on its own screen. 
 
 
 def expected_text(run):
-    return ("Second Screen - Done test\n"
+    return ("Mime - Done test\n"
             "Filled in by: Claude Code, working in the background\n"
             f"Run: {run}\n"
             "This text was typed and saved on the agent screen\n"
@@ -88,7 +88,7 @@ class DoneTest:
         self.cursor_moves = 0
 
         self.root = tk.Tk()
-        self.root.title(f"Second Screen - Done test ({run})")
+        self.root.title(f"Mime - Done test ({run})")
         self.root.geometry("900x560+60+60")
         tk.Label(self.root, text="Type this passage in the box below - keyboard only, keep your hand "
                                  "off the mouse. Keep typing until Claude Code has finished, "

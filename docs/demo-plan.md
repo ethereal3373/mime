@@ -15,7 +15,7 @@ recorded, so there is no taskbar, desktop or other windows.
 
 | Left | Middle | Right |
 |---|---|---|
-| **Claude Code** (a new session, sidebar collapsed) with the prompt *"Use Second Screen to fill in the form in form.txt and save it."* | **"Your work"**: a demo window where you type, with big live counters | **The preview**: the agent's screen, where Notepad with `form.txt` is filled in, with the yellow click ring |
+| **Claude Code** (a new session, sidebar collapsed) with the prompt *"Use Mime to fill in the form in form.txt and save it."* | **"Your work"**: a demo window where you type, with big live counters | **The preview**: the agent's screen, where Notepad with `form.txt` is filled in, with the yellow click ring |
 
 The counters in the middle window are the proof, live on screen:
 - key presses you made, and how many arrived in this window

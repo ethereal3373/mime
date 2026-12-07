@@ -318,6 +318,28 @@ wheels = [
 ]
 
 [[package]]
+name = "mime"
+version = "0.7.1"
+source = { virtual = "." }
+
+[package.optional-dependencies]
+spike = [
+    { name = "comtypes" },
+    { name = "websockets" },
+]
+test = [
+    { name = "mcp" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "comtypes", marker = "extra == 'spike'", specifier = "==1.5.0" },
+    { name = "mcp", marker = "extra == 'test'", specifier = ">=2.3,<3" },
+    { name = "websockets", marker = "extra == 'spike'", specifier = "==17.4" },
+]
+provides-extras = ["test", "spike"]
+
+[[package]]
 name = "opentelemetry-api"
 version = "1.46.1"
 source = { registry = "https://pypi.org/simple" }
@@ -575,28 +597,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/3d/9b/1698ebf6b840ddfe8b472198abbed6ace35c6e398faeecd6c47dae742a4e/rpds_py-2026.9.1-cp315-cp315t-win32.whl", hash = "sha256:5c6ee90dee3e85e055ddfd502d611643d9b0fd94c818220bda84ec3dacd9b27b", size = 203795, upload-time = "2026-10-04T16:31:38.53Z" },
     { url = "https://files.pythonhosted.org/packages/8a/e2/91f70d804c61f8eac39a417e82aa1024f655ab9e8bdd7393b196242bc41b/rpds_py-2026.9.1-cp315-cp315t-win_amd64.whl", hash = "sha256:fe5ad0664ec772b02c45859041aa17655709cced7a31005817fbbbd988c25567", size = 223037, upload-time = "2026-10-04T16:31:40.468Z" },
 ]
-
-[[package]]
-name = "second-screen"
-version = "0.7.1"
-source = { virtual = "." }
-
-[package.optional-dependencies]
-spike = [
-    { name = "comtypes" },
-    { name = "websockets" },
-]
-test = [
-    { name = "mcp" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "comtypes", marker = "extra == 'spike'", specifier = "==1.5.0" },
-    { name = "mcp", marker = "extra == 'test'", specifier = ">=2.3,<3" },
-    { name = "websockets", marker = "extra == 'spike'", specifier = "==17.4" },
-]
-provides-extras = ["test", "spike"]
 
 [[package]]
 name = "sse-starlette"

@@ -1,12 +1,12 @@
 """
-paths.py - where Second Screen keeps its files on this PC.
+paths.py - where Mime keeps its files on this PC.
 
 Everything lives in one folder of the user's own:
-    %LOCALAPPDATA%\\second-screen\\
+    %LOCALAPPDATA%\\mime\\
         config.json          the allow-list and options (only the user edits it)
         moved-windows.json   which windows are on the agent screen right now
 
-SECOND_SCREEN_CONFIG (an environment variable) can point to another config
+MIME_CONFIG (an environment variable) can point to another config
 file; the tests use that.
 """
 
@@ -15,7 +15,10 @@ import os
 import shutil
 from pathlib import Path
 
-APP_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "second-screen"
+_BASE = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+APP_DIR = _BASE / "mime"
+# The folder's name before the project was renamed from "Second Screen" (v0.8.0).
+LEGACY_APP_DIR = _BASE / "second-screen"
 CONFIG_FILE = APP_DIR / "config.json"
 STATE_FILE = APP_DIR / "moved-windows.json"
 # Where config.json was before Stage 5 (the project folder, next to README.md).
@@ -34,12 +37,29 @@ CONFIG_HELP = (
 DEFAULT_CONFIG = {"_help": CONFIG_HELP, "preview": "when_used", "allow": []}
 
 
+def adopt_legacy_folder():
+    """Move the old "second-screen" folder to "mime", once, so an upgraded
+    user keeps their allow-list. Does nothing if "mime" already exists."""
+    if APP_DIR.exists() or not LEGACY_APP_DIR.is_dir():
+        return
+    try:
+        LEGACY_APP_DIR.rename(APP_DIR)
+    except OSError:                       # e.g. an old server still holds a file open
+        try:
+            shutil.copytree(LEGACY_APP_DIR, APP_DIR)
+        except OSError:
+            pass                          # config_path() then starts a new, empty allow-list
+
+
+adopt_legacy_folder()                     # before anyone reads config.json or the state file
+
+
 def config_path():
-    """The config file to use: SECOND_SCREEN_CONFIG if set, else the user folder's.
+    """The config file to use: MIME_CONFIG if set, else the user folder's.
 
     The first time, an old config.json from the project folder is MOVED here;
     if there is none, a new one with an EMPTY allow-list is written."""
-    override = os.environ.get("SECOND_SCREEN_CONFIG")
+    override = os.environ.get("MIME_CONFIG")
     if override:
         return Path(override)
     if not CONFIG_FILE.exists():

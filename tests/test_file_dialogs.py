@@ -4,7 +4,7 @@ program (security re-check, finding 11).
 
 Open/Save/Browse dialogs are built from the same parts as File Explorer. From
 their address bar or file list a program can be started (typing "cmd" there
-is a well-known way out of locked-down PCs). So Second Screen refuses every
+is a well-known way out of locked-down PCs). So Mime refuses every
 window that contains such a part, even in an allowed program like Notepad.
 
 Opening a real dialog would put a window on the user's screen, so the test
@@ -22,8 +22,8 @@ Run:  .venv\\Scripts\\python.exe -m tests.test_file_dialogs
 import sys
 from pathlib import Path
 
-from second_screen import safety as safety_module, win32
-from second_screen.safety import Safety, NotAllowed, has_file_browser, is_blocked_program
+from mime import safety as safety_module, win32
+from mime.safety import Safety, NotAllowed, has_file_browser, is_blocked_program
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "scratch" / "test-file-dialogs-config.json"   # never created: no rules

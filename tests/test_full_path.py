@@ -18,8 +18,8 @@ import os
 import sys
 from pathlib import Path
 
-from second_screen import check, win32
-from second_screen.safety import Safety
+from mime import check, win32
+from mime.safety import Safety
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "scratch" / "test-full-path-config.json"
@@ -55,7 +55,7 @@ def main():
     blocked = safety_with([{"program": r"C:\Windows\System32\cmd.exe"}])
     results.append(("full-path rule for cmd.exe: ignored",
                     blocked.rules == [] and blocked.blocked_rules == ["cmd.exe"], ""))
-    os.environ["SECOND_SCREEN_CONFIG"] = str(CONFIG)
+    os.environ["MIME_CONFIG"] = str(CONFIG)
     status, found, _ = check.check_config()
     results.append(("the setup check says it is ignored", status == "NOTE" and "cmd.exe" in found, status))
 

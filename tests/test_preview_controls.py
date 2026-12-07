@@ -23,12 +23,12 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
-from second_screen import win32
-from second_screen.actions import Actions, Activity, capture_pixels
-from second_screen.guard import Guard
-from second_screen.monitors import Mover, restore_all
-from second_screen.preview import Preview, WM_LBUTTONDOWN
-from second_screen.safety import Safety
+from mime import win32
+from mime.actions import Actions, Activity, capture_pixels
+from mime.guard import Guard
+from mime.monitors import Mover, restore_all
+from mime.preview import Preview, WM_LBUTTONDOWN
+from mime.safety import Safety
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 from measure_idle import measure  # noqa: E402

@@ -10,7 +10,7 @@ monitors.py - the agent's own screen (Stage 3).
   restore_all(state_file)  - put EVERY moved window back (stop / exit / crash)
 
 Where windows came from is written to a small state file
-(%LOCALAPPDATA%\\second-screen\\moved-windows.json) the moment they move, so
+(%LOCALAPPDATA%\\mime\\moved-windows.json) the moment they move, so
 that even after a crash they can be put back:
   - a tiny watchdog process (watchdog.py), started with the first move, waits
     for the server to end, for any reason, and then calls restore_all();
@@ -225,7 +225,7 @@ class Mover:
         state = self._state()
         entry = next((e for e in state["windows"] if e["hwnd"] == hwnd), None)
         if entry is None:
-            return "This window was not moved by Second Screen."
+            return "This window was not moved by Mime."
         ok = _put_back(entry)
         state["windows"] = [e for e in state["windows"] if e["hwnd"] != hwnd]
         _write_state(self.state_file, state)
@@ -233,12 +233,12 @@ class Mover:
 
 
 # --- starting our own Python processes safely ----------------------------------------------
-PACKAGE_ROOT = Path(__file__).resolve().parent.parent   # the folder that holds second_screen/
+PACKAGE_ROOT = Path(__file__).resolve().parent.parent   # the folder that holds mime/
 
 
 def safe_python_args():
     """-P: Python must NOT look for code in the current folder. Otherwise a folder
-    the user opens in Claude Code could slip in its own 'second_screen' or 'json.py'."""
+    the user opens in Claude Code could slip in its own 'mime' or 'json.py'."""
     return ["-P"]
 
 
@@ -260,7 +260,7 @@ def _spawn_quietly(arguments):
     CREATE_NO_WINDOW, CREATE_BREAKAWAY_FROM_JOB = 0x08000000, 0x01000000
     quiet = dict(cwd=PACKAGE_ROOT, env=safe_python_env(), stdin=subprocess.DEVNULL,
                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
-    command = [python, *safe_python_args(), "-m", "second_screen.watchdog", *arguments]
+    command = [python, *safe_python_args(), "-m", "mime.watchdog", *arguments]
     try:
         # Break away from the job object, so that whoever kills the server's
         # job (e.g. Claude Code closing it) does not kill the watchdog too.

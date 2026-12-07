@@ -20,10 +20,10 @@ import sys
 import time
 from pathlib import Path
 
-from second_screen import win32
-from second_screen.guard import Guard
-from second_screen.monitors import Mover, agent_monitor, list_monitors, monitor_of, restore_all, _write_state
-from second_screen.safety import Safety
+from mime import win32
+from mime.guard import Guard
+from mime.monitors import Mover, agent_monitor, list_monitors, monitor_of, restore_all, _write_state
+from mime.safety import Safety
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "scratch" / "test-config.json"
@@ -31,7 +31,7 @@ STATE = ROOT / "scratch" / "moved-test.json"
 
 CHILD = r"""
 import sys, time
-from second_screen.monitors import Mover, agent_monitor, list_monitors
+from mime.monitors import Mover, agent_monitor, list_monitors
 hwnd, device, state = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 # Like the server: the watchdog starts only with the first move (no head start).
 Mover(state, watchdog_on_first_move=True).move_to(hwnd, next(m for m in list_monitors() if m["device"] == device))

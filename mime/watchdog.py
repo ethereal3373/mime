@@ -2,7 +2,7 @@
 watchdog.py - puts moved windows back when the server ends, even by a crash.
 
 The server starts it as a separate tiny process:
-    python -m second_screen.watchdog <server pid> <state file>
+    python -m mime.watchdog <server pid> <state file>
 
 It asks Windows to wake it when the server process ends (WaitForSingleObject:
 sleeping, 0 % CPU), then moves every window listed in the state file back

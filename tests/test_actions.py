@@ -18,9 +18,9 @@ import sys
 import time
 from pathlib import Path
 
-from second_screen import win32
-from second_screen.actions import Actions, NotPossible, Violation
-from second_screen.safety import Safety, NotAllowed, Stopped
+from mime import win32
+from mime.actions import Actions, NotPossible, Violation
+from mime.safety import Safety, NotAllowed, Stopped
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "scratch" / "test-config.json"

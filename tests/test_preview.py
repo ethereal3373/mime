@@ -22,12 +22,12 @@ import sys
 import time
 from pathlib import Path
 
-from second_screen import win32
-from second_screen.actions import Activity, capture_pixels
-from second_screen.guard import Guard
-from second_screen.monitors import Mover, agent_monitor
-from second_screen.preview import Preview
-from second_screen.safety import Safety
+from mime import win32
+from mime.actions import Activity, capture_pixels
+from mime.guard import Guard
+from mime.monitors import Mover, agent_monitor
+from mime.preview import Preview
+from mime.safety import Safety
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 from measure_idle import measure  # noqa: E402

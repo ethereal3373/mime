@@ -1,20 +1,20 @@
-# How Second Screen is packaged. uv (or pip) reads this file to install it:
-#   uv run second-screen          -> starts the MCP server
+# How Mime is packaged. uv (or pip) reads this file to install it:
+#   uv run mime          -> starts the MCP server
 #   pip install -e .              -> developer install into an existing .venv
 [build-system]
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "second-screen"
+name = "mime"
 version = "0.7.1"
 description = "Background-only GUI control for AI agents on a virtual Windows monitor"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.13"
-# None: Second Screen needs only Python's standard library. It speaks MCP with
-# its own small module (second_screen/mcp_stdio.py), see docs/STEP_LOG.md.
+# None: Mime needs only Python's standard library. It speaks MCP with
+# its own small module (mime/mcp_stdio.py), see docs/STEP_LOG.md.
 dependencies = []
 
 [project.optional-dependencies]
@@ -30,16 +30,16 @@ spike = [
 ]
 
 [project.scripts]
-second-screen = "second_screen.cli:main"
+mime = "mime.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/ethereal3373/second-screen"
+Homepage = "https://github.com/ethereal3373/mime"
 
 [tool.setuptools]
-packages = ["second_screen"]
+packages = ["mime"]
 
 [tool.uv]
-# uv installs only the libraries (none outside the tests), not Second Screen itself: the
+# uv installs only the libraries (none outside the tests), not Mime itself: the
 # plugin runs the code straight from its own folder (PYTHONPATH). So a plugin
 # update never has to replace a file that a running server holds open.
 package = false

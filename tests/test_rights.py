@@ -2,7 +2,7 @@
 test_rights.py - security: no work as administrator, and a Ctrl+Alt+F11
 permission belongs to one window only (security review, findings 6 and 7).
 
-  - this test runs normally (not as administrator), and Second Screen knows it
+  - this test runs normally (not as administrator), and Mime knows it
   - pretending to run as administrator: every action is refused with a clear
     message, nothing is allowed, and Ctrl+Alt+F11 does nothing
   - Ctrl+Alt+F11 remembers the window's process and program; if the window
@@ -18,8 +18,8 @@ import json
 import sys
 from pathlib import Path
 
-from second_screen import win32
-from second_screen.safety import (Safety, NotAllowed, is_blocked_program, running_as_admin,
+from mime import win32
+from mime.safety import (Safety, NotAllowed, is_blocked_program, running_as_admin,
                                   window_identity)
 
 ROOT = Path(__file__).resolve().parent.parent

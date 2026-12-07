@@ -17,9 +17,9 @@ import time
 from pathlib import Path
 
 from mcp import ClientSession
-from second_screen import win32
-from second_screen.monitors import agent_monitor, list_monitors, monitor_of
-from second_screen.safety import Safety
+from mime import win32
+from mime.monitors import agent_monitor, list_monitors, monitor_of
+from mime.safety import Safety
 from mcp.client.stdio import stdio_client, StdioServerParameters
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,8 +55,8 @@ def prepare():
 
 async def run(hwnd, original):
     params = StdioServerParameters(
-        command=sys.executable, args=["-m", "second_screen.server"], cwd=str(ROOT),
-        env={**os.environ, "SECOND_SCREEN_CONFIG": str(CONFIG)})
+        command=sys.executable, args=["-m", "mime.server"], cwd=str(ROOT),
+        env={**os.environ, "MIME_CONFIG": str(CONFIG)})
     results = []
 
     async with stdio_client(params) as (read, write):
@@ -128,9 +128,9 @@ async def run(hwnd, original):
 
 def hard_kill_test(hwnd, original):
     """Start the server, move the window, then kill the server's whole process tree."""
-    server = subprocess.Popen([sys.executable, "-m", "second_screen.server"], cwd=ROOT,
+    server = subprocess.Popen([sys.executable, "-m", "mime.server"], cwd=ROOT,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                              env={**os.environ, "SECOND_SCREEN_CONFIG": str(CONFIG)},
+                              env={**os.environ, "MIME_CONFIG": str(CONFIG)},
                               text=True, encoding="utf-8")
 
     def request(number, method, params):

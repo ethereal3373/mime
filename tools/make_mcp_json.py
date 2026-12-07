@@ -1,6 +1,6 @@
 """
 make_mcp_json.py - writes .mcp.json, the file that tells Claude Code how to
-start the Second Screen server when you open Claude Code in this folder.
+start the Mime server when you open Claude Code in this folder.
 
 It contains absolute paths of THIS computer (your user name), so it is not
 put on GitHub (.gitignore); everyone generates their own:
@@ -23,11 +23,11 @@ def main():
         raise SystemExit("No .venv found. Create it first (see README).")
     config = {
         "mcpServers": {
-            "second-screen": {
+            "mime": {
                 "type": "stdio",
                 "command": str(python),
                 # -P: never load code from the folder Claude Code was opened in
-                "args": ["-P", "-m", "second_screen.server"],
+                "args": ["-P", "-m", "mime.server"],
                 "env": {"PYTHONPATH": str(ROOT)},
             }
         }

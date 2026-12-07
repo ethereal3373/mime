@@ -1,5 +1,5 @@
 """
-test_check.py - Stage 5, step 3: the setup check (`second-screen check`).
+test_check.py - Stage 5, step 3: the setup check (`mime check`).
 
 Makes each problem happen on purpose and checks that it is reported:
   - a good setup -> all 6 checks, "ready"
@@ -7,10 +7,10 @@ Makes each problem happen on purpose and checks that it is reported:
   - a broken config.json -> FAIL, not ready, exit code 1
   - no virtual monitor -> FAIL
   - the stop key taken by another program -> FAIL
-  - a Second Screen server already running -> hotkeys OK, and no second
+  - a Mime server already running -> hotkeys OK, and no second
     server is started (it would put back the first one's windows)
 
-Uses temporary configs in scratch/ (SECOND_SCREEN_CONFIG), never yours.
+Uses temporary configs in scratch/ (MIME_CONFIG), never yours.
 Run:  .venv\\Scripts\\python.exe -m tests.test_check
 """
 
@@ -21,19 +21,19 @@ import sys
 import time
 from pathlib import Path
 
-from second_screen import check
-from second_screen.safety import MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_F12, Safety
-from second_screen.win32 import kernel32, user32
+from mime import check
+from mime.safety import MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_F12, Safety
+from mime.win32 import kernel32, user32
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "scratch" / "test-check-config.json"
-COMMAND = [sys.executable, "-m", "second_screen.cli", "check"]
+COMMAND = [sys.executable, "-m", "mime.cli", "check"]
 
 
 def use_config(text):
     CONFIG.parent.mkdir(exist_ok=True)
     CONFIG.write_text(text, encoding="utf-8")
-    os.environ["SECOND_SCREEN_CONFIG"] = str(CONFIG)
+    os.environ["MIME_CONFIG"] = str(CONFIG)
 
 
 def by_name(results):
@@ -50,7 +50,7 @@ def main():
     results = []
 
     use_config(json.dumps({"allow": [{"program": "notepad.exe"}], "preview": "when_used"}))
-    Safety(CONFIG).new_rules_since_last_start()     # as if Second Screen had started with it before
+    Safety(CONFIG).new_rules_since_last_start()     # as if Mime had started with it before
     report = by_name(check.run_checks())
     results.append(("good setup: all 6 checks, all OK",
                     list(report) == ["Windows", "Python", "Config", "Agent screen", "Hotkeys", "Server"]

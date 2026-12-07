@@ -1,15 +1,15 @@
 """
-cli.py - the `second-screen` command.
+cli.py - the `mime` command.
 
-    second-screen            starts the MCP server (this is what Claude Code runs)
-    second-screen check      checks the setup and says what to fix (see check.py)
+    mime            starts the MCP server (this is what Claude Code runs)
+    mime check      checks the setup and says what to fix (see check.py)
 """
 
 import sys
 
 USAGE = """usage:
-  second-screen            start the MCP server (Claude Code does this for you)
-  second-screen check      check the setup: Windows, Python, config, agent screen,
+  mime            start the MCP server (Claude Code does this for you)
+  mime check      check the setup: Windows, Python, config, agent screen,
                            hotkeys and the server (add --json for a program-readable answer)"""
 
 

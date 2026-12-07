@@ -68,7 +68,7 @@ MK_LBUTTON = 0x0001
 EM_SETSEL = 0x00B1        # select characters from..to
 EM_REPLACESEL = 0x00C2    # replace the selection with a text
 
-MARK = "SECOND-SCREEN TEST"   # our test text always contains this
+MARK = "MIME TEST"   # our test text always contains this
 
 
 def make_lparam(x, y):

@@ -1,5 +1,5 @@
 """
-guard.py - the "proof" checker for Second Screen.
+guard.py - the "proof" checker for Mime.
 
 Hard rule of the project: the tool must NEVER move your cursor, press
 keys for you, or steal the foreground window. This file is how we PROVE it.

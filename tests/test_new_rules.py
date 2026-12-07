@@ -3,7 +3,7 @@ test_new_rules.py - security: allow rules that appear between two starts get
 noticed (security review, finding 3).
 
 Something other than the user (for example an agent's own file tool) could
-add a rule to config.json. Second Screen remembers the rules of its last
+add a rule to config.json. Mime remembers the rules of its last
 start, next to the config file. At the next start, new ones make it play the
 "attention" sound and tell the agent to tell the user first.
 
@@ -24,8 +24,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from second_screen import check
-from second_screen.safety import Safety
+from mime import check
+from mime.safety import Safety
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "scratch" / "test-new-rules-config.json"
@@ -49,8 +49,8 @@ def list_windows_note():
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_windows", "arguments": {}}},
     ]
-    env = dict(os.environ, SECOND_SCREEN_CONFIG=str(CONFIG), PYTHONPATH=str(ROOT))
-    process = subprocess.Popen([sys.executable, "-P", "-m", "second_screen.server"], cwd=ROOT, env=env,
+    env = dict(os.environ, MIME_CONFIG=str(CONFIG), PYTHONPATH=str(ROOT))
+    process = subprocess.Popen([sys.executable, "-P", "-m", "mime.server"], cwd=ROOT, env=env,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                text=True, encoding="utf-8", creationflags=0x08000000)
     for message in messages:
@@ -93,7 +93,7 @@ def main():
     Safety(CONFIG).new_rules_since_last_start()
 
     write_rules(["notepad.exe", "mspaint.exe"])
-    os.environ["SECOND_SCREEN_CONFIG"] = str(CONFIG)
+    os.environ["MIME_CONFIG"] = str(CONFIG)
     status, found, _ = check.check_config()
     results.append(("the setup check shows the new rule", status == "NOTE" and "mspaint.exe" in found, status))
     results.append(("the setup check doesn't change what is remembered",
