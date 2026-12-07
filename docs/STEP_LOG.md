@@ -1742,3 +1742,25 @@ its contents, that an existing new folder is never overwritten, and that a
 fresh install creates nothing.
 
 The GitHub page is renamed in a later step; GitHub forwards the old address.
+
+## README: a first glance that invites
+
+The README used to open with a plain title and a row of badges. Now the
+first thing a visitor sees is a picture that says what Mime does.
+
+**What changed:**
+- **Banner:** `docs/assets/banner.svg`, drawn by hand as a small SVG file
+  (no photo of anyone's desktop). On the left, the name with mime stripes
+  and the one-sentence pitch. On the right, two screens: yours, untouched,
+  with your own cursor, and Claude's own screen, drawn dashed because it is
+  virtual, where a white mime glove clicks a button. It moves a little: the
+  text cursor blinks, a line gets typed and the click ripples.
+- **Badges and links:** the badges are centred under the banner, followed
+  by a row of links to the parts people look for first: Install, What it
+  does, Safety, What works and Help.
+- **Install:** it is now a section of its own, so the "Install" link has
+  somewhere to go.
+- **The name:** "The project" explains it and says that Mime was called
+  Second Screen until v0.8.0.
+
+The banner was checked in the browser at a normal page width.

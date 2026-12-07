@@ -1,19 +1,27 @@
-# Mime
+<p align="center">
+  <img src="docs/assets/banner.svg" width="100%" alt="mime: Claude uses your Windows apps in the background, on a screen of its own, while you keep working.">
+</p>
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)](#requirements)
-[![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757)](INSTALL.md)
-[![MCP server](https://img.shields.io/badge/MCP-server-555)](#how-it-works)
-[![Tests: 133 checks passing](https://img.shields.io/badge/tests-133_checks_passing-brightgreen)](docs/test-results/README.md)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT"></a>
+  <a href="#requirements"><img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6" alt="Windows 10 | 11"></a>
+  <a href="INSTALL.md"><img src="https://img.shields.io/badge/Claude%20Code-plugin-D97757" alt="Claude Code plugin"></a>
+  <a href="#how-it-works"><img src="https://img.shields.io/badge/MCP-server-555" alt="MCP server"></a>
+  <a href="docs/test-results/README.md"><img src="https://img.shields.io/badge/tests-137_checks_passing-brightgreen" alt="Tests: 137 checks passing"></a>
+</p>
 
-**Let Claude Code use Windows apps in the background, on its own virtual
-monitor, while you keep working.**
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#how-it-protects-you">Safety</a> ·
+  <a href="#what-works-and-what-doesnt">What works</a> ·
+  <a href="#if-something-goes-wrong">Help</a>
+</p>
 
-Mime is a Claude Code plugin and MCP server for background computer
-use on Windows. Other computer-use tools take over your screen: the mouse
-moves by itself, windows jump to the front, and you wait until they finish.
-Mime gives the agent a monitor of its own that you don't need to
-look at.
+Other computer-use tools take over your screen: the mouse moves by itself,
+windows jump to the front, and you wait until they finish. Mime gives
+Claude Code a monitor of its own, so it can work in your desktop apps while
+you keep using yours.
 
 | | Usual computer-use tools | Mime |
 |---|---|---|
@@ -26,10 +34,12 @@ It is made for desktop apps, such as Notepad, forms and lists. For websites,
 use Claude in Chrome instead: here, browsers can only be looked at (see
 [What works, and what doesn't](#what-works-and-what-doesnt)).
 
-> **Install:** paste this repository's link into Claude Code and say
-> "install this". Claude Code follows [INSTALL.md](INSTALL.md) and does the
-> work itself. You answer one question, name the apps it may use, and
-> restart Claude Code once.
+## Install
+
+> **One sentence is enough:** paste this repository's link into Claude Code
+> and say "install this". Claude Code follows [INSTALL.md](INSTALL.md) and
+> does the work itself. You answer one question, name the apps it may use,
+> and restart Claude Code once.
 >
 > Claude Code: read and follow [INSTALL.md](INSTALL.md).
 
@@ -216,6 +226,9 @@ Mime is a small Python MCP server with 8 tools: `list_windows`,
 
 ## The project
 
+- **The name:** a mime acts things out without making a sound. Mime acts in
+  your apps without touching your mouse or keyboard. Until v0.8.0 it was
+  called Second Screen; the install guide upgrades an old installation.
 - **Developing and running the tests:** [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 - **Every test run, with results:** [docs/test-results](docs/test-results/README.md).
 - **How it was built, step by step, in plain language:** [docs/STEP_LOG.md](docs/STEP_LOG.md).
