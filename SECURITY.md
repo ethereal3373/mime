@@ -41,4 +41,6 @@ The full review, with what was found and fixed:
 
 ## Supported versions
 
-Only the newest version on the `main` branch gets security fixes.
+Only the newest **release** gets security fixes (see the Releases page).
+Installs and updates always use a tagged release, never unreleased commits
+on `main`.

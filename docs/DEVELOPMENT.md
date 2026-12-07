@@ -84,6 +84,23 @@ Ctrl+Enter. It passed on 2026-12-06: 193 of 193 key presses arrived, with no
 fake input and the cursor and front window untouched. Details are in the
 [step log](STEP_LOG.md).
 
+## Releasing
+
+Users install a **tagged release**, not the newest commit on `main`: the
+marketplace (`.claude-plugin/marketplace.json`) points to a tag, and so do the
+setup-check links in INSTALL.md and the README. So a commit on `main`
+reaches nobody until it is released. To release version X.Y.Z:
+
+1. Run all tests (`tools\run_all_tests.py`) and commit the report.
+2. Put `X.Y.Z` in `pyproject.toml` and `.claude-plugin/plugin.json`, then
+   run `uv lock`.
+3. Point `marketplace.json`'s `"ref"` and the `archive/refs/tags/vX.Y.Z.zip`
+   links in INSTALL.md and README.md at `vX.Y.Z`.
+4. Commit, then `git tag vX.Y.Z`, `git push`, `git push origin vX.Y.Z`, and
+   `gh release create vX.Y.Z` with notes.
+
+Claude Code updates an installed plugin only when its version changes.
+
 ## Project rules
 
 - No real mouse or keyboard input, ever. If something can't be done in the

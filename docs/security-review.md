@@ -213,6 +213,11 @@ protection.
     admins included. Normal pushes still work.
   - New commits use GitHub's private noreply address (finding 10).
   - Still the owner's own job: two-factor login.
+  - **Release v0.6.0** is published. The marketplace now installs that tag
+    (`"ref": "v0.6.0"`), not whatever is on `main`. The setup-check links in
+    the guide and the README use the tag's zip, and the plugin has a version
+    number, so Claude Code updates only when a new release is made.
+    DEVELOPMENT.md describes how to release.
 - **Waiting for the owner** (GitHub settings and public releases):
   - turn on private vulnerability reporting, which SECURITY.md points to
   - two-factor login
@@ -323,8 +328,10 @@ possible, but it changes every commit id.
 | 5 | SECURITY.md (5) | ✅ done, commit 7c2cd73 |
 | 6 | Full-path rules (8) | ✅ done, commit 49ad17c |
 | 7 | Driver pinned to one version + SHA-256 (9) | ✅ done, commit eeb54c3 |
-| 5b | Tagged release, pinned marketplace and guide (5) | open: needs the owner's OK (public release) |
-| – | On GitHub, by the owner: private reporting on, two-factor login, protect `main`, noreply email (5, 10) | open: settings |
+| 8 | uv fallback installer pinned + SHA-256 (9) | ✅ done, commit 1e1c1fb |
+| 9 | Private reporting on, `main` protected, noreply commit address (5, 10) | ✅ done, commit 1d0f6e0 |
+| 10 | Release v0.6.0; marketplace and guide pinned to the tag (5) | ✅ done, release v0.6.0 |
+| – | Owner's account: two-factor login, "keep my email private" + "block pushes that expose my email" | open: only the owner can |
 
 Each code fix has its own test (`test_folder_code`, `test_blocked`,
 `test_rights`, `test_full_path`, `test_new_rules`), and each runs with every

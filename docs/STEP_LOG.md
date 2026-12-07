@@ -1267,3 +1267,27 @@ Still yours to do (account settings I can't and shouldn't change):
 
 Old commits still show the Gmail address. Removing it would mean rewriting
 the whole history, and the new protection blocks exactly that, on purpose.
+
+## Security fix 12: release v0.6.0, and installs pinned to it
+
+Until now, every install and every update took **whatever was newest on
+`main`**: a half-finished commit, or a bad one, would have gone straight to
+every user.
+
+**Now:**
+- **Release v0.6.0** is published on GitHub, with notes listing the
+  security fixes.
+- **The marketplace installs that tag** (`"ref": "v0.6.0"` in
+  `marketplace.json`) instead of the repo's current state.
+- **The setup-check links** in the guide and the README use the tag's zip.
+- **The plugin has a version number** (0.6.0). Claude Code updates an
+  installed plugin only when that number changes, so only when a new
+  release is made.
+- **DEVELOPMENT.md has a "Releasing" section:** test, bump the version,
+  move the tag links, tag, publish.
+- **SECURITY.md** now says that the newest release is the supported one.
+
+`claude plugin validate` passes. The warnings about the missing version are
+gone, and only the optional icon remains. The program code is the same that
+passed the full test run at 20:08 yesterday. Since then, only the guide and
+the docs changed.
