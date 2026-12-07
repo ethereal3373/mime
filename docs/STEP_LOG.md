@@ -1291,3 +1291,24 @@ every user.
 gone, and only the optional icon remains. The program code is the same that
 passed the full test run at 20:08 yesterday. Since then, only the guide and
 the docs changed.
+
+## The pinned release, installed for real (and one fix on the way)
+
+The first update through the pinned marketplace **failed**. When a
+marketplace names a GitHub repo (`"source": "github"`), Claude Code
+downloads the plugin over **SSH**, and that needs GitHub SSH keys, which
+most people don't have. So for a few minutes, new installs from the repo
+would have failed.
+
+**Fix (a8e76b2):** the marketplace now gives the plugin as a plain HTTPS
+address pinned to the same tag
+(`"source": "url", "url": "https://github.com/ethereal3373/second-screen.git", "ref": "v0.6.0"`).
+Only `main`'s marketplace file matters for this, so the v0.6.0 tag itself
+didn't need to change.
+
+**Then, on your PC:**
+- **The update worked:** the plugin now shows **Version: 0.6.0**.
+- **The installed copy's server starts and answers.** I gave it a throwaway
+  config, so your real config wasn't touched.
+- **The setup check straight from the release zip** (the new guide link)
+  says *RESULT: ready*.
