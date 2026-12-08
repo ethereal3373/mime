@@ -1810,3 +1810,34 @@ on Office.
 - **Safety before features:** the macro editor, the macro dialog and the
   "open this link?" warning will always be refused, because macros and
   links can start other programs.
+
+## Word and Excel, measured
+
+Step 1 of the Office plan. A test script opened a test document in Word
+and a test workbook in Excel (both made fresh in the `scratch` folder),
+moved them to the agent screen and tried every action, with the Guard
+watching each one. Office's automation interface was used only to read
+back what happened.
+
+**What works in both:** moving, screenshots, clicks, scrolling and ribbon
+buttons such as Bold. **What doesn't:** Ctrl shortcuts.
+
+**Typing:**
+- **Excel:** it works. A character sent to the grid starts editing the
+  cell; Excel then treats a hidden "cell editor" as having the keyboard,
+  and Enter has to be sent there.
+- **Word:** it doesn't work, whatever way the characters are sent. A Word
+  window in the background treats nothing as having the keyboard. Typing
+  in Word needs another way: Office's automation interface, for that one
+  action.
+
+**Surprises:**
+- **An Office pop-up:** Excel opened a small web pop-up by itself (probably
+  about the Microsoft account). While it was open, Excel was locked. The
+  user closed it.
+- **One Guard alarm:** once, Excel came to the front when typing started.
+  The Guard caught it and stopped everything, as it should. It didn't
+  happen again in 7 more tries; the pop-up is the likely cause.
+
+Everything is in `docs/office-spike.md`. The next step is choosing how
+Word will type.
