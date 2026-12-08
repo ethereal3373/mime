@@ -31,6 +31,23 @@ This comes from reading Mime's code, not from a test yet.
 Step 1 shows whether A is good enough. If it is, A wins because it changes
 the least. If it isn't, B with a few narrow actions.
 
+## Decision (step 2, 2026-12-08)
+
+After the spike ([office-spike.md](office-spike.md)), the user chose
+**Office's automation interface** for typing in Word.
+
+- **Word, typing only:** one narrow action, "type this text where Word's
+  cursor is". Mime reaches Word through the page control of the allowed
+  window itself (Windows can hand over the document object of one exact
+  window), so it can only ever reach that document. No other part of the
+  interface is used.
+- **No new library:** Mime talks to the interface with about a hundred
+  lines of its own code, so it keeps zero outside dependencies.
+- **Excel:** typing uses window messages (way A): characters to the grid,
+  Enter to the cell editor. The spike showed this works.
+- **Everything else** (clicks, scrolling, ribbon buttons, screenshots,
+  moving) works the way it does today.
+
 ## Safety comes first
 
 Office can do things that Notepad can't. These are handled **before**
