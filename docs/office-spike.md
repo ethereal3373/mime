@@ -88,3 +88,34 @@ ribbon `NetUIHWND`; Excel `XLMAIN` › `XLDESK` › `EXCEL7` (grid), `EXCEL6`
   Undo) instead of pressing Ctrl keys in Office.
 - **Pop-ups:** Mime should report "Office is showing a pop-up, the person
   must close it" when an allowed Office window is disabled.
+
+## Office's risky windows (step 3, first part)
+
+`spike/office_dialogs.py` opened each risky window on the test windows
+with Office's own command (the same as clicking its ribbon button), wrote
+down what Windows calls it, and closed it again. None of them came to the
+front.
+
+| Window | Word | Excel |
+|---|---|---|
+| **Macro editor** | class `wndclass_desked_gsk`, a window of its own (no owner) | the same class |
+| **"Macros" list** (runs any macro the person has) | class `bosa_sdm_msword`, title "Macro", owned by Word's window | not measured |
+| **Options** (its Trust Center can switch macros on) | class `NUIDialog`, title "Opzioni di Word", owned by Word's window | not measured |
+| **"This link may be harmful" warning** | not measured | not measured |
+
+Excel couldn't be finished: right after its macro editor was opened and
+closed, Excel quit by itself. At the same time Word's title changed to
+"Prodotto senza licenza" (unlicensed product), and Word showed a sign-in
+window, "Accedi per configurare Office", which is also a `NUIDialog`.
+Office on this PC wants its owner to sign in, and that explains the
+pop-ups seen earlier. Mime must never touch a sign-in window.
+
+**What the classes tell us:**
+- **`wndclass_desked_gsk`** is only used by the macro editor, in every
+  Office app. Refusing it costs nothing.
+- **`NUIDialog`** is used by Options (with the Trust Center) and by the
+  sign-in window. Both must be refused.
+- **`bosa_sdm_…`** is Office's classic dialog. The "Macros" list uses it,
+  but so do many harmless ones, such as Word's Font, Paragraph, and Find
+  and Replace dialogs. The only way to tell them apart is the title, which
+  changes with Office's language.
