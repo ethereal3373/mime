@@ -1793,3 +1793,20 @@ check says "Connected". The old plugin's private Python environment went
 away with it, the settings folder is `%LOCALAPPDATA%\mime` (the old one
 was already moved), and both protection rules are still in Claude Code's
 settings. Claude Code needs a restart before a session can use the tools.
+
+## Plan for Word and Excel
+
+The next goal is Microsoft Office, Word and Excel first. Reading Mime's
+code showed the main gap: typing only works in standard text fields, and
+Word's page and Excel's grid are not standard text fields, so Mime refuses
+to type there. Clicks, Ctrl shortcuts and screenshots have never been tried
+on Office.
+
+`docs/office-plan.md` has the plan:
+- **First, measure:** test windows in Word and Excel, every action tried.
+- **Then choose:** typing as keyboard messages (the way Mime already
+  works), or through Office's own automation interface (exact, but a new
+  kind of tool).
+- **Safety before features:** the macro editor, the macro dialog and the
+  "open this link?" warning will always be refused, because macros and
+  links can start other programs.
