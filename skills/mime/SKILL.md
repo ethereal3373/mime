@@ -57,6 +57,10 @@ user allowed.
 - **Open/Save dialogs can't be used**, in any app: from their file browser
   any program could be started. Save a file that already has a name with
   `ctrl+s`. For "Save as" or "Open", ask the user to do that step.
+- **In Microsoft Office**, the macro editor, the classic dialogs (Macros,
+  Font, Paragraph, Find and Replace…), Options and Office's sign-in or
+  account pop-ups are always refused. Use the ribbon buttons instead. If a
+  pop-up blocks the app, ask the user to deal with it.
 - Minimized or maximized windows can't be moved. Ask the user to restore them.
 - Prefer `type_text` over typing key by key. It is faster and exact.
 - Never describe or repeat private content from the user's windows beyond what

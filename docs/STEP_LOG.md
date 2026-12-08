@@ -1841,3 +1841,31 @@ buttons such as Bold. **What doesn't:** Ctrl shortcuts.
 
 Everything is in `docs/office-spike.md`. The next step is choosing how
 Word will type.
+
+## Office's risky windows are always refused
+
+Step 3 of the Office plan. The user chose the strict option: refuse every
+classic Office dialog, not only the "Macros" one.
+
+**Refused now, in every program, whatever the rules say** (by what Windows
+calls the window, measured in the spike):
+- **The macro editor** (`wndclass_desked_gsk`): macros can start other
+  programs.
+- **Office's classic dialogs** (`bosa_sdm_…`): the "Macros" list can run
+  any macro the person has. Font, Paragraph and Find and Replace use the
+  same kind of window, so they go too; the agent uses the ribbon instead.
+- **Options** (`NUIDialog`): its Trust Center can switch macros on. Office's
+  sign-in window is the same kind, and sign-ins belong to the person.
+- **Office's small web pop-ups** (`BasicEmbeddedBrowser`), such as the
+  account prompt that locked Excel during the spike.
+
+The refusal says why, and Ctrl+Alt+F11 can't allow these windows either.
+Word's and Excel's main windows are not affected.
+
+**New test:** `test_office_windows` (16 checks) makes a normal window look
+like each of these windows to Mime, so nothing opens on the screen. README,
+INSTALL.md and the skill now mention the refusal.
+
+**Still to measure:** Excel's own dialogs and the "this link may be
+harmful" warning. Excel quit by itself during the spike, and Office on this
+PC now asks its owner to sign in.

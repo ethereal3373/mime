@@ -103,7 +103,7 @@ file):
 |---|---|
 | ✅ **Classic Windows apps** (Notepad, text fields, lists) | Click, double-click, type, scroll, Ctrl shortcuts such as Ctrl+S, and screenshots |
 | 📷 **Chromium and Electron apps** (Chrome, Edge, Discord…) | Screenshots and moving only: clicking and typing aren't possible in the background |
-| 🔒 **Programs that could start other programs** | Nothing, on purpose: terminals, File Explorer, Task Manager, Registry Editor, Settings, Claude Code itself, editors with a terminal or Run command, launchers, remote-help tools, password managers, and Open/Save dialogs in any app |
+| 🔒 **Programs that could start other programs** | Nothing, on purpose: terminals, File Explorer, Task Manager, Registry Editor, Settings, Claude Code itself, editors with a terminal or Run command, launchers, remote-help tools, password managers, Open/Save dialogs in any app, and Office's macro editor, classic dialogs (Macros, Font, Find and Replace…), Options and sign-in windows |
 | ❌ **Never possible** | Alt shortcuts, the Windows key, drag-and-drop between apps, minimized windows, and moving maximized windows |
 
 - **No fallback:** when something isn't possible in the background, Claude

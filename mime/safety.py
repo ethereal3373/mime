@@ -164,6 +164,31 @@ def has_file_browser(hwnd):
                for child in win32.child_windows(hwnd))
 
 
+# Office's own windows that Mime never uses (docs/office-spike.md), in any
+# program, whatever the rules say:
+#   wndclass_desked_gsk  the macro editor (macros can start other programs)
+#   bosa_sdm_...         Office's classic dialogs: the "Macros" list, which can
+#                        run any macro, uses the same class as Font, Paragraph
+#                        and Find and Replace, so all of them are refused
+#   NUIDialog            Options (its Trust Center switches macros on) and
+#                        Office's sign-in window
+#   BasicEmbeddedBrowser Office's small web pop-ups (account and sign-in)
+OFFICE_RISKY_CLASSES = {"wndclass_desked_gsk", "nuidialog", "basicembeddedbrowser"}
+OFFICE_RISKY_PREFIXES = ("bosa_sdm_",)
+
+OFFICE_REFUSAL = ("This is one of Office's own windows that Mime never uses: the macro "
+                  "editor, a classic Office dialog (Macros, Font, Find and Replace...), "
+                  "Options with the Trust Center, or a sign-in or account pop-up. Macros can "
+                  "start other programs and sign-ins belong to the user. Work in the document "
+                  "and the ribbon instead, or ask the user to do this step themselves.")
+
+
+def is_office_risky(hwnd):
+    """True if hwnd is one of Office's windows listed above."""
+    name = win32.class_name(hwnd).lower()
+    return name in OFFICE_RISKY_CLASSES or name.startswith(OFFICE_RISKY_PREFIXES)
+
+
 def window_identity(hwnd):
     """(process id, program) of a window. Windows reuses window numbers after a
     window closes, so a number alone could later point to an unrelated window."""
@@ -260,7 +285,7 @@ class Safety:
         if user32.GetAncestor(hwnd, GA_ROOT) != hwnd:
             return False   # only top-level windows can be allowed
         pid, program = window_identity(hwnd)
-        if is_blocked_program(program):
+        if is_blocked_program(program) or is_office_risky(hwnd):
             return False   # never, whatever the user allowed
         allowed = False
         with self.lock:
@@ -284,6 +309,8 @@ class Safety:
         if not self.is_allowed(hwnd):
             if hwnd and user32.IsWindow(hwnd) and has_file_browser(hwnd):
                 raise NotAllowed(FILE_BROWSER_REFUSAL)
+            if hwnd and user32.IsWindow(hwnd) and is_office_risky(hwnd):
+                raise NotAllowed(OFFICE_REFUSAL)
             raise NotAllowed(f"Window {hwnd} is not allowed (or no longer exists). "
                              "Only the user can allow windows.")
 
@@ -311,10 +338,11 @@ class Safety:
             return
         identity = window_identity(hwnd)
         if (self.elevated or is_blocked_program(identity[1]) or blocked_inner_program(hwnd)
-                or has_file_browser(hwnd)):
+                or has_file_browser(hwnd) or is_office_risky(hwnd)):
             user32.MessageBeep(BEEP_STOP)    # refused: this program can never be allowed
             print("mime: that window can't be allowed "
                   + ("(running as administrator)" if self.elevated
+                     else "(it is an Office macro, dialog or sign-in window)" if is_office_risky(hwnd)
                      else "(its program could start other programs)"), file=sys.stderr)
             return
         with self.lock:

@@ -260,7 +260,10 @@ Open/Save dialogs are refused in every app, so the agent can't do "Save as"
 or "Open" (Ctrl+S on a file that already has a name works). If
 the person asks for one, explain why: from there the agent could start any
 program, which would get around Claude Code's own permission prompts. Don't
-offer a workaround.
+offer a workaround. In Microsoft Office, the macro editor, the classic
+dialogs (Macros, Font, Paragraph, Find and Replace…), Options with the Trust
+Center, and Office's sign-in and account pop-ups are refused too, because
+macros can start programs and sign-ins belong to the person.
 
 Tell them which programs you will allow ("I'll allow: notepad.exe,
 mspaint.exe"), then save them. This is the **only** time you write this file:
