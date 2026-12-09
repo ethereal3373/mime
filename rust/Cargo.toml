@@ -12,8 +12,20 @@ repository = "https://github.com/ethereal3373/mime"
 publish = false                # never uploaded to Rust's public library site
 
 [dependencies]
-# Empty on purpose. Every library added later is named and explained in
-# docs/STEP_LOG.md, like the Python version's (it had none).
+# Every library is named and explained in docs/STEP_LOG.md. Keep this list short.
+
+# Reading and writing JSON: the messages with Claude and config.json.
+# preserve_order: keys stay in the order they were written ("window_id" first).
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+
+# Microsoft's own Rust library for Windows' functions. Only the parts Mime
+# uses are switched on ("features"), so the program stays small.
+windows = { version = "0.101.0", features = [
+    "Win32_Foundation",              # basic types: window handles, true/false
+    "Win32_UI_WindowsAndMessaging",  # listing windows, titles, sizes
+    "Win32_System_Threading",        # which program a window belongs to
+    "Win32_UI_Shell",                # "is Mime running as administrator?"
+] }
 
 # How the finished program is built ("cargo build --release").
 [profile.release]

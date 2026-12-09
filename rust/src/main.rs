@@ -1,22 +1,42 @@
 //! main.rs - where mime.exe starts.
 //!
-//! Step 1 of docs/rust-plan.md: for now it only prints its version, to prove
-//! that the Rust tools on this PC build a working program. The real server
-//! (talking to Claude, listing windows...) comes in step 2.
+//!   mime.exe serve       the MCP server (Claude Code starts it this way)
+//!   mime.exe --version   prints the version
+//!
+//! The parts, each matching a file of the Python version in mime/:
+//!   mcp.rs     talking to Claude (MCP)          server.rs  the tools
+//!   safety.rs  which windows are allowed        paths.rs   where files live
+//!   win32.rs   the Windows functions Mime uses
+
+mod mcp;
+mod paths;
+mod safety;
+mod server;
+mod win32;
 
 /// The version written in Cargo.toml, copied in when the program is built.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+const USAGE: &str = "usage: mime serve | mime --version";
+
 fn main() {
-    // `std::env::args()` are the words after the program's name,
-    // e.g. `mime.exe --version`. The first one is the program itself: skip it.
+    // The words after the program's name, e.g. `mime.exe serve`.
     let words: Vec<String> = std::env::args().skip(1).collect();
 
-    match words.first().map(String::as_str) {
-        Some("--version") | None => println!("mime {VERSION} (Rust)"),
-        Some(other) => {
-            eprintln!("mime: unknown command '{other}'. Try: mime --version");
-            std::process::exit(1); // 1 = failed, as in the Python version
+    let code = match words.first().map(String::as_str) {
+        Some("serve") => server::main(),
+        Some("--version") => {
+            println!("mime {VERSION} (Rust)");
+            0
         }
-    }
+        None => {
+            eprintln!("{USAGE}");
+            1
+        }
+        Some(other) => {
+            eprintln!("mime: unknown command '{other}'\n{USAGE}");
+            1 // 1 = failed, as in the Python version
+        }
+    };
+    std::process::exit(code);
 }

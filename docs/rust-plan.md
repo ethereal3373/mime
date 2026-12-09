@@ -60,11 +60,15 @@ which one it tests.
 
 ## Steps (one at a time; each committed and pushed to `rust` on its own)
 
-**Status (2026-12-09):** step 1 is done (GNU setup, no admin). Next: step 2.
+**Status (2026-12-09):** steps 1 and 2 are done. Next: step 3 (safety).
 
 **Building it** (in the `rust` folder): `cargo build --release` makes
 `rust/target/release/mime.exe`. Cargo is in `%USERPROFILE%/.cargo/bin`.
 To remove the Rust tools again: `rustup self uninstall`.
+The GNU setup also needs WinLibs (MinGW, installed per user with winget) for
+its `dlltool` and assembler; Rust's settings file (`%USERPROFILE%/.cargo/config.toml`)
+points to it. To remove it: `winget uninstall BrechtSanders.WinLibs.POSIX.UCRT`.
+The referee test: `.venv/Scripts/python.exe -m tests.test_rust_server`.
 
 1. **Tools to build Rust (needs your OK).** Rust installs per user with
    `rustup`, without admin rights. The usual Windows setup also needs

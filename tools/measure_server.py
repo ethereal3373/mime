@@ -7,6 +7,7 @@ first allowed window), then measures it for N seconds while it waits.
 
     .venv\\Scripts\\python.exe tools\\measure_server.py --seconds 60
     .venv\\Scripts\\python.exe tools\\measure_server.py --seconds 60 --after-work
+    .venv\\Scripts\\python.exe tools\\measure_server.py --seconds 60 --rust    (rust\\target\\release\\mime.exe)
 """
 
 import argparse
@@ -37,10 +38,13 @@ def main():
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--after-work", action="store_true")
     parser.add_argument("--config", default=str(ROOT / "scratch" / "test-config.json"))
+    parser.add_argument("--rust", action="store_true", help="measure the Rust version instead")
     args = parser.parse_args()
 
+    command = ([str(ROOT / "rust" / "target" / "release" / "mime.exe"), "serve"] if args.rust
+               else [sys.executable, "-m", "mime.server"])
     server = subprocess.Popen(
-        [sys.executable, "-m", "mime.server"], cwd=ROOT,
+        command, cwd=ROOT,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         env={**os.environ, "MIME_CONFIG": args.config}, text=True, encoding="utf-8")
     next_id = iter(range(1, 1000))
@@ -64,7 +68,7 @@ def main():
                 request("tools/call", {"name": "screenshot_window",
                                        "arguments": {"window_id": windows[0]["window_id"]}})
             print(f"did some work first ({len(windows)} allowed window(s), 1 screenshot)")
-        result = measure(real_python_pid(server.pid), args.seconds)
+        result = measure(server.pid if args.rust else real_python_pid(server.pid), args.seconds)
         print(f"server {'after work' if args.after_work else 'just started'}: {result}")
         watchdog = watchdog_pid()
         if watchdog:

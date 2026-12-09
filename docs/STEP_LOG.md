@@ -1988,3 +1988,52 @@ libraries yet; each one added later gets named and explained here.
 `rust/target/` (Cargo's build output) is ignored by git; `Cargo.lock`
 (the exact versions of the libraries) is committed, as is usual for a
 program.
+
+## Rust step 2: talking to Claude, and listing windows
+
+`mime.exe serve` is now an MCP server. It answers Claude the same way the
+Python version does, reads `config.json` and lists only the allowed
+windows: the allow-list rules (also full paths, with variables like
+%ProgramFiles%), the always-blocked programs, Office's risky windows,
+Open/Save dialogs, and the refusal to work as administrator. It already
+offers all 8 tools with the same descriptions; the 7 not ported yet answer
+that they aren't in the Rust version yet. The stop key, the hotkeys and
+"only one server" (BUSY) come in step 3.
+
+**Libraries** (the first outside code in Mime):
+- `windows`, Microsoft's own Rust library for Windows' functions. Only the
+  four parts Mime uses are switched on.
+- `serde_json`, the usual Rust library for JSON (messages and config.json),
+  set to keep keys in the order they were written.
+
+**One more tool to install:** the current `windows` library needs an
+assembler that the minimal GNU setup lacks. The user chose WinLibs (MinGW),
+a 264 MB zip installed per user with winget, no admin rights
+(`winget uninstall BrechtSanders.WinLibs.POSIX.UCRT` removes it). Rust's
+own settings file points to its `dlltool`.
+
+**The referee, `test_rust_server` (39 checks, all pass):** it starts the
+Python server and `mime.exe` exactly the way Claude Code does and asks both
+the same questions. Their answers must be identical: the handshake, the
+instructions, the 8 tools, `list_windows` under 11 different configs (the
+Notepad test window by name, by its real path and by a path with a
+variable; wrong paths, blocked programs, a rule for every program with a
+window open, odd rules), 16 raw messages (bad JSON, unknown methods and
+tools, missing and wrong arguments, a batch), and 4 broken configs that
+must stop both from starting. On Windows 11, Notepad lives in the Store
+apps folder, not System32; the test now reads its real path.
+
+**Measured** (60 s idle, after one list_windows, same tool for both):
+
+| | Python | Rust |
+|---|---|---|
+| CPU while idle | 0% | 0% |
+| Memory (working set) | 25.4 MB | 9.3 MB |
+| Memory of its own (private) | 15.7 MB | 1.5 MB |
+| Ready to answer | 280 ms | 17 ms |
+| Processes | 2 (plus `uv` when started by the plugin) | 1 |
+
+`tools/measure_server.py` got a `--rust` switch for this.
+
+For the test, this session's own Mime server (v0.9.0) had to be stopped
+again: Claude Code had started it anew.
