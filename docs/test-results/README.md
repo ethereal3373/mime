@@ -14,3 +14,4 @@ Every full test run, newest last. Made with `tools/run_all_tests.py`.
 - [2026-12-07 21:27](2026-12-07_2127.md) - 16/16 tests passed
 - [2026-12-07 22:14](2026-12-07_2214.md) - 16/16 tests passed
 - [2026-12-07 23:19](2026-12-07_2319.md) - 17/17 tests passed - after renaming the project to Mime
+- [2026-12-09 19:12](2026-12-09_1912.md) - 19/19 tests passed - Office plan done: typing, links, maximized windows
