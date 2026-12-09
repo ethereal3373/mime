@@ -1949,3 +1949,17 @@ three places, and the install links and the marketplace point to v0.9.0.
 What v0.9.0 brings: typing in Word and Excel, Office's risky windows
 always refused, links in Excel never clicked, and maximized windows moved
 without being un-maximized.
+
+## The Rust plan (branch `rust`)
+
+The user decided to rewrite Mime in Rust, for a smaller, safer program
+that installs as one `.exe`, and to do it on its own branch, `rust`, so the
+released Python version on `main` stays untouched until the Rust one has
+passed the same checks.
+
+New: [rust-plan.md](rust-plan.md), 12 steps. The Python tests stay the
+referee (most of them talk to the server through MCP, like Claude, so they
+can test `mime.exe` unchanged), and the guard stays in Python as an
+outside witness. All project rules stay word for word, and so do the
+tools, hotkeys, settings file and setup check. Step 1, the tools to build
+Rust, waits for the user's OK on what to install.
