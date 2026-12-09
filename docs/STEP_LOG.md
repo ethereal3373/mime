@@ -1937,3 +1937,15 @@ the point after that, not before.
 **Fake input again:** one run was stopped by 37 fake mouse events. This PC
 runs Logitech's mouse software, which can produce them. With hands off the
 mouse, the run was clean.
+
+## Release v0.9.0: Word and Excel
+
+Step 6, the last of the Office plan. A full test run passed: all 19 test
+files, 179 checks (report in docs/test-results, 2026-12-09 19:12). For the
+run, this session's own Mime server was stopped, as the developer notes
+say. The README's badge now says 179 checks. Version 0.9.0 is set in the
+three places, and the install links and the marketplace point to v0.9.0.
+
+What v0.9.0 brings: typing in Word and Excel, Office's risky windows
+always refused, links in Excel never clicked, and maximized windows moved
+without being un-maximized.

@@ -69,7 +69,7 @@ anything new is switched on:
 
 ## Steps (one at a time, each committed and pushed on its own)
 
-**Status (2026-12-09):** steps 1–5 are done. Left: 6 (release).
+**Status (2026-12-09):** all six steps are done; released in v0.9.0.
 
 1. **Measure (spike).** Open a test document in Word and a test workbook in
    Excel, from the `scratch` folder (never your own files). Try each action
