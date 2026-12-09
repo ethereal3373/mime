@@ -172,6 +172,7 @@ class Actions:
         control, cx, cy = win32.deepest_child_at(hwnd, sx, sy)
         if win32.class_name(control) in CHROMIUM_CLASSES:
             raise NotPossible("That point is a Chromium/Electron area; not possible in the background.")
+        self._refuse_office_link(hwnd, control, sx, sy)
         if button == "left":
             down, up, flag = win32.WM_LBUTTONDOWN, win32.WM_LBUTTONUP, win32.MK_LBUTTON
         elif button == "right":
@@ -264,6 +265,21 @@ class Actions:
         return f"Scrolled {direction} by {amount} in a '{win32.class_name(control)}' control. {guard}"
 
     # --- press_keys ---------------------------------------------------------------------------
+    @staticmethod
+    def _refuse_office_link(hwnd, control, sx, sy):
+        """Clicking a link in Excel opens it and Office's warning comes to the
+        front (docs/office-spike.md), so links are never clicked. Word opens a
+        link only on Ctrl+click, unless the person changed that setting."""
+        name = win32.class_name(control)
+        try:
+            if name == office.WORD_PAGE:
+                if office.word_plain_click_opens_links(control):
+                    raise NotPossible(office.WORD_LINK_SETTING_REFUSAL)
+            elif name == office.EXCEL_GRID and office.link_at(hwnd, control, sx, sy):
+                raise NotPossible(office.LINK_REFUSAL)
+        except office.OfficeError as error:
+            raise NotPossible(str(error)) from error
+
     def _type_in_office(self, hwnd, kind, text, x, y, replace_all):
         """Word: Word types the text itself. Excel: characters into the
         selected cell, Enter/Tab to its cell editor (see office.py)."""
@@ -279,6 +295,7 @@ class Actions:
                 raise NotPossible(f"({x}, {y}) is not on {place} (it is a "
                                   f"'{win32.class_name(target)}'). Give a point on {place}, or "
                                   "leave x and y out to type where the cursor is.")
+            self._refuse_office_link(hwnd, target, sx, sy)   # typing there clicks first
         else:
             target = office.visible_child(hwnd, wanted)
             if not target:

@@ -60,8 +60,7 @@ cursor, Chrome or Claude in front), and it correctly told those apart.
   back (it belongs to Excel, so it counts as Excel coming forward), but this
   is not proven. The build step repeats the typing test many times.
 - **Both test windows opened as normal windows,** so moving worked. People
-  often keep Word and Excel maximized, and Mime can't move maximized
-  windows yet.
+  often keep Word and Excel maximized; step 5 made those movable (below).
 - **Files in OneDrive folders** are known to Office by their web address,
   not their path on disk. Anything that matches documents must use the
   file name (or the window), not the path.
@@ -119,3 +118,27 @@ pop-ups seen earlier. Mime must never touch a sign-in window.
   but so do many harmless ones, such as Word's Font, Paragraph, and Find
   and Replace dialogs. The only way to tell them apart is the title, which
   changes with Office's language.
+
+## Step 5: links and maximized windows (2026-12-09)
+
+- **A link in Excel:** a background click on a cell with a link (to
+  Notepad, for the test) made Excel show its security warning (class
+  `NUIDialog`, "Informazioni sulla sicurezza per Microsoft Excel"), and the
+  warning brought Excel to the front: the guard caught it and stopped
+  everything. Notepad never opened; the warning was refused already, so
+  Claude could not have said yes. Now Mime asks Excel (`RangeFromPoint`,
+  then the cell's `Hyperlinks` and `HYPERLINK(` formulas) before every click
+  or typing at a point, and refuses a cell with a link.
+- **A link in Word:** Word opens links only on Ctrl+click by default
+  (`Options.CtrlClickHyperlinkToOpen`), and Mime never holds Ctrl. A plain
+  click on a link only moved the cursor, with the guard passing. If that
+  setting is off, Mime refuses every click on Word's page. Finding a link
+  under one exact point is not reliable in Word: Word lists the links near
+  a spot (the whole paragraph), and a link's hidden address counts as text.
+- **Maximized windows:** moved with `SetWindowPos` alone, never
+  un-maximized, they stay maximized, keep working (screenshots, typing)
+  and never come to the front. The size is the new screen's work area plus
+  the few pixels a maximized window hangs over the edges. Maximizing and
+  restoring with `SetWindowPlacement` didn't bring the window forward
+  either, but Mime never does that to your windows (the test does, to its
+  own test window).

@@ -105,7 +105,7 @@ file):
 | ✅ **Word and Excel** | Click, scroll, ribbon buttons, screenshots and typing (in Word, Word types the text itself, see below). Ctrl shortcuts don't work: Claude clicks the Save or Undo button instead |
 | 📷 **Chromium and Electron apps** (Chrome, Edge, Discord…) | Screenshots and moving only: clicking and typing aren't possible in the background |
 | 🔒 **Programs that could start other programs** | Nothing, on purpose: terminals, File Explorer, Task Manager, Registry Editor, Settings, Claude Code itself, editors with a terminal or Run command, launchers, remote-help tools, password managers, Open/Save dialogs in any app, and Office's macro editor, classic dialogs (Macros, Font, Find and Replace…), Options and sign-in windows |
-| ❌ **Never possible** | Alt shortcuts, the Windows key, drag-and-drop between apps, minimized windows, and moving maximized windows |
+| ❌ **Never possible** | Alt shortcuts, the Windows key, drag-and-drop between apps, minimized windows, and clicking links in Excel |
 
 - **No fallback:** when something isn't possible in the background, Claude
   gets the answer "not possible in the background" and tells you. Mime
@@ -116,8 +116,16 @@ file):
 - **Typing in Word:** a Word window in the background ignores every key
   sent to it. So Mime asks Word itself to type the text where its cursor
   is, through Office's automation interface. Mime reaches it only through
-  the window you allowed, so it can only touch that document, and it uses
-  nothing else of the interface (no macros, no files).
+  the window you allowed, so it can only touch that document. Besides
+  typing, it only asks two things: whether the spot Claude is about to click
+  holds a link, and whether Word still needs Ctrl+click to open links. No
+  macros, no files.
+- **Links in Office:** clicking a link in Excel opens it, and Office's
+  security warning jumps to the front. So Mime never clicks a cell with a
+  link. In Word a plain click only moves the cursor (opening a link needs
+  Ctrl+click), so clicks there are fine, unless you changed that setting.
+- **Maximized windows** move to Claude's screen and back while staying
+  maximized. Minimized windows can't be moved.
 
 ## How it protects you
 

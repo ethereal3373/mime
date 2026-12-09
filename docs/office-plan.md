@@ -17,7 +17,7 @@ This comes from reading Mime's code, not from a test yet.
 | **Clicks** | Unknown | Mime posts mouse messages to the control under the point. Word's page is a control called `_WwG`, Excel's grid is `EXCEL7`, the ribbon is `NetUIHWND`. Nobody has checked whether they react while they are in the background. |
 | **Typing** | **Refused** | `type_text` only writes into standard text fields (their class names contain "edit"). Word's page and Excel's grid are not standard text fields, so Mime says "not possible". This is the main gap. |
 | **Ctrl shortcuts** (Ctrl+S, Ctrl+Z) | Unknown | They work in Notepad with the "shared key state" trick. Office might check the keys differently. |
-| **Moving to the agent screen** | Often refused | Word and Excel usually run maximized, and Mime can't move maximized windows. |
+| **Moving to the agent screen** | Works (step 5) | Word and Excel usually run maximized; Mime now moves maximized windows without un-maximizing them. |
 
 ## Two ways to add typing (to be decided after step 1)
 
@@ -69,8 +69,7 @@ anything new is switched on:
 
 ## Steps (one at a time, each committed and pushed on its own)
 
-**Status (2026-12-09):** steps 1–4 are done. Left: 5 (maximized windows, the
-link warning in Excel) and 6 (release).
+**Status (2026-12-09):** steps 1–5 are done. Left: 6 (release).
 
 1. **Measure (spike).** Open a test document in Word and a test workbook in
    Excel, from the `scratch` folder (never your own files). Try each action

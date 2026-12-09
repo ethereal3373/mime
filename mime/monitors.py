@@ -191,21 +191,30 @@ class Mover:
         return any(entry["hwnd"] == hwnd for entry in _read_state(self.state_file)["windows"])
 
     def move_to(self, hwnd, monitor):
-        if user32.IsIconic(hwnd) or user32.IsZoomed(hwnd):
-            raise MoveError("The window is minimized or maximized. Changing that would bring it "
-                            "to the front, so moving it is not possible in the background.")
+        if user32.IsIconic(hwnd):
+            raise MoveError("The window is minimized. Restoring it would bring it to the front, "
+                            "so moving it is not possible in the background.")
         rect = win32.window_rect(hwnd)
         current = monitor_of(rect)
         if current and current["device"] == monitor["device"]:
             return "The window is already on that screen."
         left, top, right, bottom = monitor["work"]
-        width = min(rect[2] - rect[0], right - left)
-        height = min(rect[3] - rect[1], bottom - top)
-        # keep the same distance from the top-left corner of the screen, if it fits
-        offset_x = rect[0] - current["work"][0] if current else 0
-        offset_y = rect[1] - current["work"][1] if current else 0
-        x = left + max(0, min(offset_x, (right - left) - width))
-        y = top + max(0, min(offset_y, (bottom - top) - height))
+        if user32.IsZoomed(hwnd) and current:
+            # A maximized window is moved WITHOUT un-maximizing it (that would
+            # bring it to the front): it gets the same place over the edges of
+            # the new screen's work area, and that area's size.
+            x = left + rect[0] - current["work"][0]
+            y = top + rect[1] - current["work"][1]
+            width = (right - left) + (rect[2] - rect[0]) - (current["work"][2] - current["work"][0])
+            height = (bottom - top) + (rect[3] - rect[1]) - (current["work"][3] - current["work"][1])
+        else:
+            width = min(rect[2] - rect[0], right - left)
+            height = min(rect[3] - rect[1], bottom - top)
+            # keep the same distance from the top-left corner of the screen, if it fits
+            offset_x = rect[0] - current["work"][0] if current else 0
+            offset_y = rect[1] - current["work"][1] if current else 0
+            x = left + max(0, min(offset_x, (right - left) - width))
+            y = top + max(0, min(offset_y, (bottom - top) - height))
 
         # Crash safety, part 1: the watchdog runs before any window leaves its place.
         if self.watchdog_on_first_move and not self.watchdog_started:

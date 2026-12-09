@@ -68,11 +68,14 @@ user allowed.
     in Excel (arrows and Enter do). Click the ribbon or title-bar buttons
     instead: Save, Undo, Bold...
   - If Mime says Office is showing a pop-up, ask the user to look at it.
+  - Mime refuses to click an Excel cell that holds a link (it would open).
+    Select that cell with the arrow keys instead.
 - **In Microsoft Office**, the macro editor, the classic dialogs (Macros,
   Font, Paragraph, Find and Replace…), Options and Office's sign-in or
   account pop-ups are always refused. Use the ribbon buttons instead. If a
   pop-up blocks the app, ask the user to deal with it.
-- Minimized or maximized windows can't be moved. Ask the user to restore them.
+- Maximized windows can be moved and stay maximized. Minimized windows
+  can't be moved: ask the user to restore them.
 - Prefer `type_text` over typing key by key. It is faster and exact.
 - Never describe or repeat private content from the user's windows beyond what
   the task needs.

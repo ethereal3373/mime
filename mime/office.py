@@ -215,7 +215,9 @@ class Dispatch:
         strings = []
         for index, value in enumerate(reversed(args)):    # Office wants them last-first
             slot = arguments[index]
-            if isinstance(value, bool):
+            if isinstance(value, Dispatch):
+                slot.vt, slot.value.ptr = VT_DISPATCH, value.pointer   # still ours, not given away
+            elif isinstance(value, bool):
                 slot.vt, slot.value.boolVal = VT_BOOL, -1 if value else 0
             elif isinstance(value, int):
                 slot.vt, slot.value.lVal = VT_I4, value
@@ -294,6 +296,60 @@ def window_object(control):
         raise OfficeError("Office did not hand over this window's document "
                           f"(error {hr & 0xFFFFFFFF:#x}).")
     return Dispatch(pointer.value)
+
+
+LINK_REFUSAL = ("That spot holds a link. Clicking it would open the link, and Office would show "
+                "a security warning and come to the front, so Mime never clicks links in Excel. "
+                "Select the cell with the arrow keys instead.")
+
+
+WORD_LINK_SETTING_REFUSAL = (
+    "In this Word, a plain click opens links (the setting \"Use Ctrl+Click to follow "
+    "hyperlink\" is off), and Office would come to the front. So Mime doesn't click on the "
+    "page here. Ask the user to switch that setting back on (File > Options > Advanced).")
+
+
+def word_plain_click_opens_links(page):
+    """Word opens a link only with Ctrl+click (unless the person changed that),
+    and Mime never holds Ctrl while clicking. Finding the link under one exact
+    point is not reliable in Word (a link holds its hidden address as text), so
+    Mime checks the setting instead."""
+    with Apartment(), window_object(page) as window, window.get("Application") as app, \
+            app.get("Options") as options:
+        return not options.get("CtrlClickHyperlinkToOpen")
+
+
+def _has_link(found, kind):
+    """Excel: found is what RangeFromPoint returned (a cell, or a shape)."""
+    try:
+        with found.get("Hyperlinks") as links:
+            if links.get("Count") > 0:
+                return True
+        if kind == "excel":
+            formula = found.get("Formula")
+            return isinstance(formula, str) and "HYPERLINK(" in formula.upper()
+        return False
+    except OfficeError:                          # a shape or picture: it has one Hyperlink, or none
+        try:
+            link = found.get("Hyperlink")
+        except OfficeError:
+            return False
+        if link is None:
+            return False
+        with link:
+            return bool(link.get("Address") or link.get("SubAddress"))
+
+
+def link_at(top, control, screen_x, screen_y):
+    """Excel: True if the point is on a cell (or shape) with a link."""
+    kind = kind_of(top)
+    check_not_blocked(top)
+    with Apartment(), window_object(control) as window:
+        found = window.call("RangeFromPoint", screen_x, screen_y)
+        if found is None:
+            return False
+        with found:
+            return _has_link(found, kind)
 
 
 def word_type(top, page, text):

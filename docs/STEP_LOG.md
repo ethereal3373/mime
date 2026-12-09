@@ -1905,3 +1905,35 @@ fake input it is, so it stops everything, which is what it should do.
 
 Also fixed: a few places still said "Second Screen", split over two lines,
 which the rename had missed.
+
+## Links and maximized windows in Office
+
+Step 5 of the Office plan, the gaps the spike left.
+
+**Links.** A test showed that Mime clicking a cell with a link in Excel
+opens the link: Excel shows its security warning, and that warning pulls
+Excel to the front. The guard caught it and stopped everything, and the
+warning is one of the windows Mime always refuses, so nothing was opened.
+Now, before clicking (or typing at a point) in Excel, Mime asks Excel
+whether that cell holds a link, and if it does, says no and tells Claude
+to select the cell with the arrow keys instead. Word is different: it
+opens a link only with Ctrl+click, and Mime never holds Ctrl, so a click on
+a link just moves the cursor. Mime checks that this Word setting is still
+on; if someone switched it off, Mime doesn't click on Word's page at all.
+
+**Maximized windows.** Mime used to refuse moving a maximized window,
+because un-maximizing it could bring it to the front. Now it moves it
+without un-maximizing: the window stays maximized, on Claude's screen,
+keeps working, and goes back to exactly where it was. Most people keep
+Word and Excel maximized, so this matters for Office. Minimized windows
+are still refused.
+
+**Tests:** `test_office_typing` grew from 16 to 26 checks (links in both
+apps, with no Office window appearing; a maximized Word window there and
+back). All 26 pass. One check needed a fix in the test itself: selecting
+cell A1 scrolls Excel to the top, so the test now finds the cell under
+the point after that, not before.
+
+**Fake input again:** one run was stopped by 37 fake mouse events. This PC
+runs Logitech's mouse software, which can produce them. With hands off the
+mouse, the run was clean.
