@@ -2037,3 +2037,39 @@ apps folder, not System32; the test now reads its real path.
 
 For the test, this session's own Mime server (v0.9.0) had to be stopped
 again: Claude Code had started it anew.
+
+## Rust step 3: safety, hotkeys and "one server at a time"
+
+The Rust version now has everything that keeps the user in charge:
+- **The stop key (Ctrl+Alt+F12):** from then on everything is refused and
+  the window list is empty, until Mime is restarted. If another program
+  already holds that key, Mime refuses everything from the start: no stop
+  key, no actions.
+- **Ctrl+Alt+F11:** allows the window in front, or removes it again; the
+  same sounds as before, and the same refusals (blocked programs, Office's
+  risky windows, Open/Save dialogs, running as administrator).
+- **Ctrl+Alt+F10** is reserved for the preview (Rust step 9).
+- **One server at a time:** the same Windows lock as the Python version
+  ("Local\MimeServer"), so a Python and a Rust server never both act. The
+  second one answers BUSY, and takes over when the first one ends.
+- **The notice about new allow rules:** the leading server remembers the
+  rules of its last start (in the same file as the Python version) and
+  tells Claude to tell the user about any new one.
+- **The same refusals** for windows that aren't allowed, word for word.
+
+Like the Python version, the hotkeys use RegisterHotKey: Windows tells Mime
+about those three keys only, so Mime never sees any other key press.
+
+**Tests:** `test_rust_server` grew from 39 to 57 checks, all pass. New:
+BUSY and the take-over in all four pairings (Python/Rust leading, Python/Rust
+waiting), the stop key (sent as the same message Windows sends, no key is
+pressed), a stop key taken by another program, the new-rules notice (and
+that Python and Rust share its memory), and the Rust version's own tests
+(`cargo test`), which now also try Ctrl+Alt+F11 on the Notepad test window
+and on the taskbar (refused).
+
+**Measured** (60 s idle after work): Rust 0% CPU, 9.4 MB (1.5 MB of its own);
+Python 0% CPU, 24.9 MB (14.0 MB). `mime.exe` is 564 KB.
+
+Not yet: putting moved windows back on stop and after a crash comes with
+the agent's screen (Rust step 7), the preview with step 9.

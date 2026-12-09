@@ -125,7 +125,8 @@ impl Output {
 
 impl Server {
     /// Answer messages until stdin closes; then wait for the calls still running.
-    pub fn run(self, handler: Box<Handler>) {
+    /// `on_start` runs first, on the worker thread, before any call.
+    pub fn run(self, on_start: Box<dyn FnOnce() + Send>, handler: Box<Handler>) {
         let output = Output(Arc::new(Mutex::new(std::io::stdout())));
         let (calls, waiting) = mpsc::channel::<(Value, Value)>();
         let tools = self.tools.clone();
@@ -133,6 +134,7 @@ impl Server {
         let worker = std::thread::Builder::new()
             .name("win32".into())
             .spawn(move || {
+                on_start();
                 for (id, params) in waiting {
                     let result = call(&tools, &*handler, &params);
                     worker_output.send(json!({"jsonrpc": "2.0", "id": id, "result": result}));

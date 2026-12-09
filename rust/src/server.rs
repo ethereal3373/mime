@@ -1,18 +1,27 @@
 //! server.rs - the MCP server Claude Code talks to (like mime/server.py).
 //!
-//! It only EXPOSES actions; there is no AI inside. Rust step 2: the server
-//! starts, answers Claude, reads config.json and lists the allowed windows.
-//! The other 7 tools are already offered with the same descriptions and
-//! arguments as the Python version, but answer that they aren't ported yet.
+//! It only EXPOSES actions; there is no AI inside. So far (Rust step 3): the
+//! server answers Claude, lists the allowed windows, listens for the user's
+//! hotkeys, and leads or answers BUSY. The other 7 tools are offered with the
+//! same descriptions and arguments as the Python version; they check the
+//! window like the real ones will, then answer that they aren't ported yet.
+//!
+//! Only ONE server acts at a time (the "lead"). Each Claude Code session
+//! starts its own server; the others answer BUSY (no hotkeys, nothing else),
+//! and the next one takes the lead once the leading server ends.
 //!
 //! Nothing may be printed on stdout (that is the conversation with Claude):
 //! messages go to stderr. Window contents are never logged.
 
-use serde_json::{Map, Value, json};
+use std::sync::{Arc, Mutex};
 
+use serde_json::{Map, Value, json};
+use windows::Win32::Foundation::HWND;
+
+use crate::hotkeys::{Hotkeys, Marker};
 use crate::mcp::{Answer, Server, ToolError};
 use crate::paths;
-use crate::safety::{self, Safety};
+use crate::safety::{self, Refusal, Safety};
 use crate::win32;
 
 pub const INSTRUCTIONS: &str = "\
@@ -52,7 +61,7 @@ fn moved_windows() -> Vec<i64> {
     state["windows"].as_array().map(|list| list.iter().filter_map(|entry| entry["hwnd"].as_i64()).collect()).unwrap_or_default()
 }
 
-fn list_windows(safety: &Safety) -> Value {
+fn list_windows(safety: &Safety, notice: &[String]) -> Value {
     let moved = moved_windows();
     let windows: Vec<Value> = safety
         .allowed_windows()
@@ -71,18 +80,82 @@ fn list_windows(safety: &Safety) -> Value {
             })
         })
         .collect();
-    let note = if safety.elevated {
+    let mut note = String::from(if safety.is_stopped() {
+        "STOPPED by the user - no actions possible."
+    } else if safety.elevated {
         safety::ADMIN_REFUSAL
     } else if !windows.is_empty() {
         "Only these windows can be used."
     } else {
         "No windows are allowed yet. Ask the user to allow one (Ctrl+Alt+F11 on that window, or a rule in config.json)."
-    };
+    });
+    if !notice.is_empty() {
+        note.push_str(&format!(
+            " TELL THE USER FIRST: these allow rules in Mime's config.json are new since its last start: {}. If they didn't add them themselves, they should remove them before you continue.",
+            notice.join("; ")
+        ));
+    }
     json!({"windows": windows, "note": note})
+}
+
+/// What only the leading server has. Touched only on the worker thread.
+#[derive(Default)]
+struct Lead {
+    hotkeys: Option<Hotkeys>,
+    new_rules_notice: Vec<String>,
+}
+
+/// Lead if no other server does. True = this server leads. Runs on the worker
+/// thread only (the lock belongs to the thread that takes it).
+fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>) -> bool {
+    if lead.hotkeys.is_some() {
+        return true;
+    }
+    if !marker.try_take_lead() {
+        return false;
+    }
+    // Putting back windows left by a crashed earlier run comes in Rust step 7.
+    let new_rules = safety.new_rules_since_last_start();
+    if !new_rules.is_empty() {
+        safety.beep_attention(); // the "attention" sound; takes no focus
+        eprintln!("mime: allow rules new since the last start: {}", new_rules.join("; "));
+        lead.new_rules_notice = new_rules;
+    }
+    lead.hotkeys = Some(Hotkeys::start(Arc::clone(safety)));
+    eprintln!(
+        "mime: ready (Rust version, step 3 of docs/rust-plan.md). Hotkeys: {}. Config: {} ({} rule(s)).",
+        safety.hotkey_status.lock().unwrap_or_else(|p| p.into_inner()),
+        safety.config_path.display(),
+        safety.rule_count()
+    );
+    true
+}
+
+const BUSY: &str = "BUSY: Mime is in use by another Claude Code session. Finish there (or close that session), then try again.";
+
+/// One tool call, on the worker thread.
+fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marker: &Marker, safety: &Arc<Safety>) -> Result<Answer, ToolError> {
+    let mut lead = lead.lock().unwrap_or_else(|p| p.into_inner());
+    if !lead_if_free(&mut lead, marker, safety) {
+        return Err(ToolError(BUSY.into()));
+    }
+    if name == "list_windows" {
+        return Ok(Answer::Data(list_windows(safety, &lead.new_rules_notice)));
+    }
+    let window_id = arguments.get("window_id").and_then(Value::as_i64).unwrap_or(0);
+    let hwnd = HWND(window_id as isize as *mut std::ffi::c_void);
+    match safety.check(hwnd) {
+        Err(Refusal::Stopped(text)) => Err(ToolError(format!("STOPPED: {text}"))),
+        Err(Refusal::NotAllowed(text)) => Err(ToolError(format!("Not allowed: {text}"))),
+        Ok(()) => Err(ToolError(format!(
+            "{name} isn't in the Rust version of Mime yet (see docs/rust-plan.md). Use the released Python version for now."
+        ))),
+    }
 }
 
 /// Start the server; returns the program's exit code.
 pub fn main() -> i32 {
+    let marker = Arc::new(Marker::create()); // also lets `mime check` see that a server runs
     let config = match paths::config_path() {
         Ok(path) => path,
         Err(error) => {
@@ -91,28 +164,37 @@ pub fn main() -> i32 {
         }
     };
     let safety = match Safety::load(&config) {
-        Ok(safety) => safety,
+        Ok(safety) => Arc::new(safety),
         Err(error) => {
             eprintln!("mime: can't start, {}: {error}", config.display());
             return 1;
         }
     };
-    eprintln!(
-        "mime: ready (Rust version, step 2 of docs/rust-plan.md: only list_windows works so far). Config: {} ({} rule(s)).",
-        safety.config_path.display(),
-        safety.rule_count()
-    );
     let server = Server {
         name: "mime".into(),
         version: env!("CARGO_PKG_VERSION").into(),
         instructions: INSTRUCTIONS.into(),
         tools: serde_json::from_str(TOOLS).expect("the tool list above is valid JSON"),
     };
-    server.run(Box::new(move |name: &str, _arguments: &Map<String, Value>| match name {
-        "list_windows" => Ok(Answer::Data(list_windows(&safety))),
-        other => Err(ToolError(format!(
-            "{other} isn't in the Rust version of Mime yet (see docs/rust-plan.md). Use the released Python version for now."
-        ))),
-    }));
+    let lead = Arc::new(Mutex::new(Lead::default()));
+    let on_start = {
+        let (lead, marker, safety) = (Arc::clone(&lead), Arc::clone(&marker), Arc::clone(&safety));
+        Box::new(move || {
+            let mut lead = lead.lock().unwrap_or_else(|p| p.into_inner());
+            if !lead_if_free(&mut lead, &marker, &safety) {
+                eprintln!("mime: another session's server leads - waiting (actions answer BUSY)");
+            }
+        })
+    };
+    let handler = {
+        let (lead, marker, safety) = (Arc::clone(&lead), Arc::clone(&marker), Arc::clone(&safety));
+        Box::new(move |name: &str, arguments: &Map<String, Value>| call_tool(name, arguments, &lead, &marker, &safety))
+    };
+    server.run(on_start, handler);
+    // Claude Code closed the conversation. Only the lead has hotkeys to end
+    // (and, from Rust step 7, windows to put back).
+    if let Some(hotkeys) = &lead.lock().unwrap_or_else(|p| p.into_inner()).hotkeys {
+        hotkeys.stop_listening();
+    }
     0
 }

@@ -13,10 +13,19 @@ Raw messages (one JSON line at a time), same answers from both:
   - ping, notifications, a batch, bad JSON, an unknown method, an unknown
     tool, missing or wrong arguments.
 A broken config.json: neither server starts.
+Safety (Rust step 3), same behaviour from both:
+  - one server leads, a second answers BUSY, also a Python and a Rust one
+    together (they share the lock); when the lead ends, the other takes over;
+  - the stop key (a WM_HOTKEY message to the server's hotkey thread, which is
+    what Windows sends; no key is pressed): everything refused afterwards;
+  - if another program holds Ctrl+Alt+F12, the server refuses everything;
+  - the notice about allow rules that are new since the last start;
+  - other windows: "Not allowed" with the same words.
+And the Rust version's own tests (`cargo test`), e.g. Ctrl+Alt+F11.
 
-Rust step 2: the tools other than list_windows aren't ported yet; the test
-checks they say so. Needs: `cargo build --release` in rust/ (else skipped),
-and the Notepad test window (scratch/test.txt) for the Notepad configs.
+The tools other than list_windows aren't ported yet: with an allowed window
+they say so. Needs: `cargo build --release` in rust/ (else skipped), and the
+Notepad test window (scratch/test.txt).
 
 Run:  .venv\\Scripts\\python.exe -m tests.test_rust_server
 """
@@ -26,6 +35,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from mcp import ClientSession
@@ -38,7 +48,7 @@ RUST_EXE = ROOT / "rust" / "target" / "release" / "mime.exe"
 SCRATCH = ROOT / "scratch"
 CONFIG = SCRATCH / "test-rust-config.json"
 SERVERS = {"Python": [sys.executable, "-P", "-m", "mime.server"], "Rust": [str(RUST_EXE), "serve"]}
-NEW_RULES = " TELL THE USER FIRST"   # Python-only so far: the "new rules" notice (Rust step 3)
+SEEN_RULES = SCRATCH / "test-rust-config.seen-rules.json"   # the servers' memory of the rules
 
 
 def write_config(data):
@@ -46,8 +56,14 @@ def write_config(data):
     CONFIG.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
 
 
+def forget_seen_rules():
+    """So each server sees the rules as new, and both give the same notice."""
+    SEEN_RULES.unlink(missing_ok=True)
+
+
 async def ask_through_mcp(command):
     """Handshake, tools, instructions and list_windows from one server."""
+    forget_seen_rules()
     params = StdioServerParameters(command=command[0], args=command[1:], cwd=str(ROOT),
                                    env={**os.environ, "MIME_CONFIG": str(CONFIG)})
     async with stdio_client(params) as (read, write):
@@ -57,7 +73,6 @@ async def ask_through_mcp(command):
                      for tool in (await session.list_tools()).tools]
             listed = await session.call_tool("list_windows", {})
             data = dict(listed.structured_content)
-            data["note"] = data["note"].split(NEW_RULES)[0]
             others = {}
             for tool in ("screenshot_window", "move_back"):
                 answer = await session.call_tool(tool, {"window_id": 1})
@@ -125,6 +140,169 @@ def configs():
     yield "odd rules", {"allow": [{"program": ""}, {"title_contains": "x"}, {"program": 5}, {"program": None}]}
 
 
+class Running:
+    """One server, kept running, spoken to with raw JSON lines (like Claude Code)."""
+
+    def __init__(self, who):
+        self.who = who
+        self.process = subprocess.Popen(SERVERS[who], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                                        env={**os.environ, "MIME_CONFIG": str(CONFIG)})
+        self.next_id = 0
+        self.request("initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
+                                    "clientInfo": {"name": "test", "version": "0"}})
+
+    def request(self, method, params):
+        self.next_id += 1
+        self.process.stdin.write(json.dumps({"jsonrpc": "2.0", "id": self.next_id, "method": method,
+                                             "params": params}) + "\n")
+        self.process.stdin.flush()
+        return json.loads(self.process.stdout.readline())
+
+    def call(self, tool, **arguments):
+        """(is_error, text, structured content) of one tool call."""
+        result = self.request("tools/call", {"name": tool, "arguments": arguments})["result"]
+        return (bool(result.get("isError")), result["content"][0].get("text", "(a picture)"),
+                result.get("structuredContent"))
+
+    def press_stop_key(self):
+        """What Windows does when Ctrl+Alt+F12 is pressed: a WM_HOTKEY message (id 1)
+        to the thread that registered it. Sent to every thread of the server."""
+        for thread in threads_of(process_tree(self.process.pid)):
+            win32.user32.PostThreadMessageW(thread, win32.WM_HOTKEY, 1, 0)
+        time.sleep(0.5)
+
+    def end(self):
+        self.process.stdin.close()
+        self.process.wait(10)
+
+
+def process_tree(pid):
+    """pid and its children (the Python server runs behind a small launcher)."""
+    found = [pid]
+    snapshot = subprocess.run(["powershell", "-NoProfile", "-Command",
+                               f"(Get-CimInstance Win32_Process -Filter 'ParentProcessId={pid}').ProcessId"],
+                              capture_output=True, text=True).stdout.split()
+    return found + [int(child) for child in snapshot if child.isdigit()]
+
+
+def threads_of(pids):
+    """All thread ids of these processes (Toolhelp snapshot)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class THREADENTRY32(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ThreadID", wintypes.DWORD),
+                    ("th32OwnerProcessID", wintypes.DWORD), ("tpBasePri", wintypes.LONG),
+                    ("tpDeltaPri", wintypes.LONG), ("dwFlags", wintypes.DWORD)]
+    kernel32 = ctypes.windll.kernel32
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    snapshot = kernel32.CreateToolhelp32Snapshot(0x4, 0)          # TH32CS_SNAPTHREAD
+    entry = THREADENTRY32()
+    entry.dwSize = ctypes.sizeof(entry)
+    threads = []
+    ok = kernel32.Thread32First(snapshot, ctypes.byref(entry))
+    while ok:
+        if entry.th32OwnerProcessID in pids:
+            threads.append(entry.th32ThreadID)
+        ok = kernel32.Thread32Next(snapshot, ctypes.byref(entry))
+    kernel32.CloseHandle(snapshot)
+    return threads
+
+
+def safety_checks(check):
+    """The lead, BUSY, the stop key and the notice: the same behaviour from both."""
+    notepad_rule = {"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]}
+    write_config(notepad_rule)
+    notepad = next((h for h in win32.top_level_windows() if win32.class_name(h) == "Notepad"
+                    and "test.txt" in win32.window_text(h)), None)
+
+    # The lead and BUSY, in every pairing (a Python and a Rust server share the lock).
+    for first, second in (("Python", "Python"), ("Python", "Rust"), ("Rust", "Rust"), ("Rust", "Python")):
+        lead, waiting = Running(first), Running(second)
+        try:
+            lead_answer, busy_answer = lead.call("list_windows"), waiting.call("list_windows")
+            lead.end()
+            time.sleep(0.5)
+            taken_over = waiting.call("list_windows")
+        finally:
+            waiting.end()
+        check(f"{first} leads, {second} waits and answers BUSY",
+              not lead_answer[0] and busy_answer[0] and busy_answer[1].startswith("BUSY: "), busy_answer[1][:80])
+        check(f"  ...and {second} takes over when {first} ends", not taken_over[0], taken_over[1][:80])
+        if (first, second) == ("Rust", "Python"):
+            python_busy = busy_answer[1]
+        if (first, second) == ("Python", "Rust"):
+            rust_busy = busy_answer[1]
+    check("BUSY: the same words from both", python_busy == rust_busy, f"{python_busy} / {rust_busy}")
+
+    # Other windows, and tools not ported yet (with the allowed Notepad window).
+    answers = {}
+    for who in SERVERS:
+        server = Running(who)
+        try:
+            taskbar = win32.user32.FindWindowW("Shell_TrayWnd", None)
+            answers[who] = [server.call("click", window_id=65548, x=1, y=1)[:2],
+                            server.call("move_back", window_id=int(taskbar or 0))[:2],
+                            server.call("screenshot_window", window_id=int(notepad or 0))[:2]]
+        finally:
+            server.end()
+    check("not allowed: unknown window, the taskbar (same words)", answers["Python"][:2] == answers["Rust"][:2],
+          f"{answers['Python'][:2]} / {answers['Rust'][:2]}")
+    error, text = answers["Rust"][2]
+    check("Rust: a tool not ported yet says so (allowed window)", notepad and error
+          and "isn't in the Rust version" in text, text[:100])
+
+    # The stop key.
+    stopped = {}
+    for who in SERVERS:
+        server = Running(who)
+        try:
+            before = server.call("list_windows")
+            server.press_stop_key()
+            after = server.call("list_windows")
+            action = server.call("move_back", window_id=int(notepad or 0))
+        finally:
+            server.end()
+        check(f"{who}: the stop key empties the list", len(before[2]["windows"]) == 1
+              and after[2]["windows"] == [] and after[2]["note"].startswith("STOPPED by the user"), after[1][:100])
+        stopped[who] = (after[2]["note"], action[:2])
+    check("after the stop key: the same answers from both", stopped["Python"] == stopped["Rust"],
+          f"{stopped['Python']} / {stopped['Rust']}")
+    check("  ...and actions answer STOPPED", stopped["Rust"][1][0] and stopped["Rust"][1][1].startswith("STOPPED: "),
+          stopped["Rust"][1][1][:80])
+
+    # Another program holds Ctrl+Alt+F12: no stop key, so nothing may happen.
+    held = win32.user32.RegisterHotKey(None, 99, 0x0002 | 0x0001 | 0x4000, 0x7B)
+    unavailable = {}
+    try:
+        for who in SERVERS:
+            server = Running(who)
+            try:
+                unavailable[who] = server.call("list_windows")[2]
+            finally:
+                server.end()
+    finally:
+        if held:
+            win32.user32.UnregisterHotKey(None, 99)
+    check("stop key taken by another program: both refuse everything", held
+          and unavailable["Python"] == unavailable["Rust"] and unavailable["Rust"]["windows"] == []
+          and unavailable["Rust"]["note"].startswith("STOPPED"), str(unavailable)[:200])
+
+    # The notice about new rules: once, then remembered, and Python and Rust share the memory.
+    forget_seen_rules()
+    notes = []
+    for who in ("Rust", "Rust", "Python"):
+        server = Running(who)
+        try:
+            notes.append(server.call("list_windows")[2]["note"])
+        finally:
+            server.end()
+    check("new rules: Rust tells once, then remembers (also for Python)",
+          "TELL THE USER FIRST" in notes[0] and "notepad.exe" in notes[0]
+          and "TELL THE USER FIRST" not in notes[1] and "TELL THE USER FIRST" not in notes[2], str(notes)[:200])
+
+
 def main():
     if not RUST_EXE.exists():
         print("OK   skipped: rust/target/release/mime.exe is not built (cargo build --release in rust/)")
@@ -142,9 +320,8 @@ def main():
     check("same instructions for Claude", python["instructions"] == rust["instructions"])
     check("same 8 tools, descriptions and arguments", python["tools"] == rust["tools"],
           f"{[t['name'] for t in python['tools']]} / {[t['name'] for t in rust['tools']]}")
-    check("Rust: tools not ported yet say so (error, not a crash)",
-          all(error and "isn't in the Rust version" in text for error, text in rust["others"].values()),
-          str(rust["others"]))
+    check("same refusal for a window that isn't allowed", python["others"] == rust["others"],
+          f"{python['others']} / {rust['others']}")
 
     for name, config in configs():
         write_config(config)
@@ -178,6 +355,15 @@ def main():
             codes[who] = (process.returncode, process.stdout.strip())
         check(f"broken config {broken!r}: neither starts", codes["Python"][0] != 0 and codes["Rust"][0] != 0
               and not codes["Python"][1] and not codes["Rust"][1], str(codes))
+
+    safety_checks(check)
+    cargo = Path(os.environ.get("USERPROFILE", "")) / ".cargo" / "bin" / "cargo.exe"
+    if cargo.exists():
+        process = subprocess.run([str(cargo), "test", "--release", "--quiet"], cwd=ROOT / "rust",
+                                 capture_output=True, text=True, timeout=600)
+        passed = [line for line in process.stdout.splitlines() if line.startswith("test result: ok")]
+        check("the Rust version's own tests pass (cargo test)", process.returncode == 0 and passed,
+              (process.stdout + process.stderr)[-300:])
 
     for name, ok, detail in results:
         print(f"{'OK  ' if ok else 'FAIL'} {name}" + ("" if ok else f"  - {detail}"))

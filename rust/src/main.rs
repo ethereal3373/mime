@@ -6,9 +6,10 @@
 //! The parts, each matching a file of the Python version in mime/:
 //!   mcp.rs     talking to Claude (MCP)          server.rs  the tools
 //!   safety.rs  which windows are allowed        paths.rs   where files live
-//!   win32.rs   the Windows functions Mime uses
+//!   win32.rs   the Windows functions Mime uses  hotkeys.rs the user's keys, "one server leads"
 
 mod mcp;
+mod hotkeys;
 mod paths;
 mod safety;
 mod server;

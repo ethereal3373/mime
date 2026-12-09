@@ -23,8 +23,11 @@ serde_json = { version = "1.0.157", features = ["preserve_order"] }
 windows = { version = "0.101.0", features = [
     "Win32_Foundation",              # basic types: window handles, true/false
     "Win32_UI_WindowsAndMessaging",  # listing windows, titles, sizes
-    "Win32_System_Threading",        # which program a window belongs to
+    "Win32_System_Threading",        # which program a window belongs to; the "one server" lock
     "Win32_UI_Shell",                # "is Mime running as administrator?"
+    "Win32_UI_Input_KeyboardAndMouse", # the hotkeys (RegisterHotKey: no key logging)
+    "Win32_System_Diagnostics_Debug",  # MessageBeep: the short confirmation sounds
+    "Win32_Security",                # needed by CreateMutexW (the "one server" lock)
 ] }
 
 # How the finished program is built ("cargo build --release").

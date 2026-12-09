@@ -1,20 +1,26 @@
 //! safety.rs - WHICH windows the agent may touch (like mime/safety.py).
 //!
-//! A window is allowed only if a rule in config.json allows it (the
-//! Ctrl+Alt+F11 hotkey comes in step 3), and never if:
+//! A window is allowed if a rule in config.json allows it, or if the user
+//! pressed Ctrl+Alt+F11 while it was in front; and never if:
 //!   - its program is on the BLOCKED list (terminals, File Explorer, Claude...),
 //!   - one of its inner parts belongs to a blocked program,
 //!   - it contains a file browser (Open/Save dialogs),
 //!   - it is one of Office's risky windows (macros, dialogs, sign-in),
-//!   - Mime runs as administrator.
-//! The stop key comes in step 3 too. The agent can NOT change any of this.
+//!   - Mime runs as administrator,
+//!   - the user pressed the stop key (Ctrl+Alt+F12): then nothing is allowed
+//!     until Mime is restarted. There is deliberately no "resume" key.
+//! The agent can NOT change any of this: there is no tool for it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::Value;
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::UI::Shell::IsUserAnAdmin;
+use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetForegroundWindow, MESSAGEBOX_STYLE};
 
 use crate::win32;
 
@@ -60,6 +66,28 @@ const FILE_BROWSER_CLASSES: &[&str] = &[
 /// Office's own windows Mime never uses (docs/office-spike.md).
 const OFFICE_RISKY_CLASSES: &[&str] = &["wndclass_desked_gsk", "nuidialog", "basicembeddedbrowser"];
 const OFFICE_RISKY_PREFIX: &str = "bosa_sdm_";
+
+pub const FILE_BROWSER_REFUSAL: &str = "This is an Open/Save dialog (or a window with a file browser inside). From there any program could be started, so Mime never uses it. Ask the user to do this step themselves.";
+
+pub const OFFICE_REFUSAL: &str = "This is one of Office's own windows that Mime never uses: the macro editor, a classic Office dialog (Macros, Font, Find and Replace...), Options with the Trust Center, or a sign-in or account pop-up. Macros can start other programs and sign-ins belong to the user. Work in the document and the ribbon instead, or ask the user to do this step themselves.";
+
+pub const STOPPED_REFUSAL: &str = "STOPPED by the user (stop key Ctrl+Alt+F12 or the preview's STOP button). Restart the tool to continue.";
+
+/// The short sounds Windows plays (MessageBeep). They never take the focus.
+const BEEP_OK: u32 = 0x00;
+const BEEP_STOP: u32 = 0x10;
+const BEEP_ATTENTION: u32 = 0x30;
+const BEEP_REMOVED: u32 = 0x40;
+
+pub fn beep(kind: u32) {
+    let _ = unsafe { MessageBeep(MESSAGEBOX_STYLE(kind)) };
+}
+
+/// Why an action on a window is refused (the words Claude gets).
+pub enum Refusal {
+    Stopped(String),
+    NotAllowed(String),
+}
 
 pub const ADMIN_REFUSAL: &str = "Mime refuses to work while Claude Code runs as administrator: that would let it reach administrator windows, which Windows normally protects. Start Claude Code normally (not with 'Run as administrator').";
 
@@ -202,10 +230,25 @@ fn python_text(value: Option<&Value>) -> String {
     }
 }
 
+/// (process id, program) of a window. Windows reuses window numbers after a
+/// window closes, so a number alone could later point to an unrelated window.
+fn window_identity(hwnd: HWND) -> (u32, String) {
+    let pid = win32::process_id(hwnd);
+    (pid, win32::process_name(pid).to_lowercase())
+}
+
+/// Shared by the threads (tool calls and hotkeys): everything that can change
+/// while Mime runs is behind a lock or is an atomic (safe across threads) flag.
 pub struct Safety {
     pub config_path: PathBuf,
     rules: Vec<Rule>,
     pub elevated: bool,
+    /// Set by the stop key; never cleared while Mime runs.
+    stopped: AtomicBool,
+    /// Windows allowed with Ctrl+Alt+F11: window number -> (process id, program).
+    hotkey_allowed: Mutex<HashMap<isize, (u32, String)>>,
+    /// What happened when the hotkeys were registered (for the log).
+    pub hotkey_status: Mutex<String>,
 }
 
 impl Safety {
@@ -215,7 +258,14 @@ impl Safety {
         if elevated {
             eprintln!("mime: runs as administrator -> refusing all actions");
         }
-        let mut safety = Safety { config_path: config_path.to_path_buf(), rules: Vec::new(), elevated };
+        let mut safety = Safety {
+            config_path: config_path.to_path_buf(),
+            rules: Vec::new(),
+            elevated,
+            stopped: AtomicBool::new(false),
+            hotkey_allowed: Mutex::new(HashMap::new()),
+            hotkey_status: Mutex::new("not started".into()),
+        };
         if !config_path.exists() {
             return Ok(safety);
         }
@@ -275,24 +325,167 @@ impl Safety {
         false
     }
 
+    pub fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::SeqCst)
+    }
+
+    /// The stop key failed to register: without it Mime must not act at all.
+    pub fn refuse_everything(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
+    }
+
+    fn hotkey_allowed(&self) -> std::sync::MutexGuard<'_, HashMap<isize, (u32, String)>> {
+        self.hotkey_allowed.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     pub fn is_allowed(&self, hwnd: HWND) -> bool {
-        if self.elevated || hwnd.0.is_null() || !win32::is_window(hwnd) || !win32::is_top_level(hwnd) {
+        if self.is_stopped() || self.elevated || hwnd.0.is_null() || !win32::is_window(hwnd) || !win32::is_top_level(hwnd) {
             return false;
         }
-        let pid = win32::process_id(hwnd);
-        let program = win32::process_name(pid).to_lowercase();
+        let (pid, program) = window_identity(hwnd);
         if is_blocked_program(&program) || is_office_risky(hwnd) {
             return false; // never, whatever the user allowed
         }
+        let mut allowed = false;
+        {
+            let mut by_hotkey = self.hotkey_allowed();
+            if let Some(identity) = by_hotkey.get(&(hwnd.0 as isize)) {
+                if *identity == (pid, program.clone()) {
+                    allowed = true;
+                } else {
+                    by_hotkey.remove(&(hwnd.0 as isize)); // the number now belongs to another window
+                }
+            }
+        }
+        if !allowed {
+            allowed = self.matches_rule(hwnd, &program, pid);
+        }
         // Only for windows that passed so far (this looks at every inner window):
-        self.matches_rule(hwnd, &program, pid)
-            && blocked_inner_program(hwnd).is_none()
-            && !has_file_browser(hwnd)
+        allowed && blocked_inner_program(hwnd).is_none() && !has_file_browser(hwnd)
+    }
+
+    /// May the agent act on this window now? If not, says why.
+    pub fn check(&self, hwnd: HWND) -> Result<(), Refusal> {
+        if self.is_stopped() {
+            return Err(Refusal::Stopped(STOPPED_REFUSAL.into()));
+        }
+        if self.elevated {
+            return Err(Refusal::NotAllowed(ADMIN_REFUSAL.into()));
+        }
+        if !self.is_allowed(hwnd) {
+            let exists = !hwnd.0.is_null() && win32::is_window(hwnd);
+            if exists && has_file_browser(hwnd) {
+                return Err(Refusal::NotAllowed(FILE_BROWSER_REFUSAL.into()));
+            }
+            if exists && is_office_risky(hwnd) {
+                return Err(Refusal::NotAllowed(OFFICE_REFUSAL.into()));
+            }
+            return Err(Refusal::NotAllowed(format!(
+                "Window {} is not allowed (or no longer exists). Only the user can allow windows.",
+                win32::id_of(hwnd)
+            )));
+        }
+        Ok(())
     }
 
     /// All currently allowed top-level windows, front to back.
     pub fn allowed_windows(&self) -> Vec<HWND> {
+        if self.is_stopped() {
+            return Vec::new();
+        }
         win32::top_level_windows().into_iter().filter(|&hwnd| self.is_allowed(hwnd)).collect()
+    }
+
+    // --- what the hotkeys do ------------------------------------------------------------
+
+    /// Ctrl+Alt+F12: refuse everything from now on, until Mime is restarted.
+    pub fn stop(&self, reason: &str) {
+        self.stopped.store(true, Ordering::SeqCst);
+        beep(BEEP_STOP);
+        eprintln!("mime: STOPPED {reason}");
+        // Putting moved windows back comes with the agent's screen (Rust step 7).
+    }
+
+    /// Ctrl+Alt+F11: allow the window that is in front now, or remove it again.
+    pub fn toggle_front_window(&self) {
+        let front = unsafe { GetForegroundWindow() };
+        let hwnd = unsafe { GetAncestor(front, GA_ROOT) };
+        self.toggle_window(hwnd);
+    }
+
+    /// What Ctrl+Alt+F11 does with one window (separate, so the tests can use it).
+    pub fn toggle_window(&self, hwnd: HWND) {
+        if hwnd.0.is_null() {
+            return;
+        }
+        let identity = window_identity(hwnd);
+        let office = is_office_risky(hwnd);
+        if self.elevated || is_blocked_program(&identity.1) || blocked_inner_program(hwnd).is_some()
+            || has_file_browser(hwnd) || office
+        {
+            beep(BEEP_STOP); // refused: this window can never be allowed
+            let why = if self.elevated {
+                "(running as administrator)"
+            } else if office {
+                "(it is an Office macro, dialog or sign-in window)"
+            } else {
+                "(its program could start other programs)"
+            };
+            eprintln!("mime: that window can't be allowed {why}");
+            return;
+        }
+        let mut by_hotkey = self.hotkey_allowed();
+        let key = hwnd.0 as isize;
+        if by_hotkey.get(&key) == Some(&identity) {
+            by_hotkey.remove(&key);
+            beep(BEEP_REMOVED);
+        } else {
+            by_hotkey.insert(key, identity);
+            beep(BEEP_OK);
+        }
+    }
+
+    // --- noticing rules nobody expected ----------------------------------------------------
+
+    /// Where the rules of the last start are remembered, next to the config file.
+    fn seen_rules_path(&self) -> PathBuf {
+        let stem = self.config_path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        self.config_path.with_file_name(format!("{stem}.seen-rules.json"))
+    }
+
+    /// Allow rules that weren't there at the last start, as short descriptions.
+    /// The leading server calls this at start: if the list isn't empty it beeps
+    /// and tells the agent to tell the user, so a rule that someone or something
+    /// else added gets noticed. No remembered list yet counts as "all new".
+    pub fn new_rules_since_last_start(&self) -> Vec<String> {
+        let now: std::collections::BTreeSet<String> = self
+            .rules
+            .iter()
+            .map(|rule| {
+                let base = if rule.path.is_empty() { &rule.program } else { &rule.path };
+                if rule.title_contains.is_empty() {
+                    base.clone()
+                } else {
+                    format!("{base} (title contains \"{}\")", rule.title_contains)
+                }
+            })
+            .collect();
+        let path = self.seen_rules_path();
+        let seen: HashSet<String> = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .and_then(|data| data.get("rules").and_then(Value::as_array).cloned())
+            .map(|list| list.iter().filter_map(Value::as_str).map(String::from).collect())
+            .unwrap_or_default();
+        let remembered = serde_json::to_string_pretty(&serde_json::json!({"rules": now})).unwrap_or_default() + "\n";
+        if let Err(error) = std::fs::write(&path, remembered) {
+            eprintln!("mime: can't remember the rules: {error}");
+        }
+        now.into_iter().filter(|rule| !seen.contains(rule)).collect()
+    }
+
+    pub fn beep_attention(&self) {
+        beep(BEEP_ATTENTION);
     }
 }
 
@@ -309,6 +502,37 @@ mod tests {
         unsafe { std::env::set_var("MIME_TEST_DIR", r"D:\Tools") };
         assert_eq!(normal_path(r"%MIME_TEST_DIR%\app.exe"), r"d:\tools\app.exe");
         assert_eq!(normal_path(r"%NOT_SET_ANYWHERE%\app.exe"), r"%not_set_anywhere%\app.exe");
+    }
+
+    /// Ctrl+Alt+F11 and the stop key, on real windows: the Notepad test window
+    /// (scratch/test.txt, if open) and the taskbar (File Explorer: blocked).
+    #[test]
+    fn hotkey_allow_and_stop() {
+        use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+        use windows::core::w;
+        let safety = Safety::load(Path::new("no-such-config.json")).expect("no file = no rules");
+        if let Ok(taskbar) = unsafe { FindWindowW(w!("Shell_TrayWnd"), None) } {
+            safety.toggle_window(taskbar); // refused: plays the "refused" sound
+            assert!(!safety.is_allowed(taskbar), "the taskbar (File Explorer) can never be allowed");
+        }
+        let notepad = win32::top_level_windows()
+            .into_iter()
+            .find(|&h| win32::class_name(h) == "Notepad" && win32::window_text(h).contains("test.txt"));
+        let Some(notepad) = notepad else {
+            eprintln!("Notepad test window not open: skipping the allow part");
+            return;
+        };
+        assert!(!safety.is_allowed(notepad), "no rule, no hotkey: not allowed");
+        safety.toggle_window(notepad);
+        assert!(safety.is_allowed(notepad), "Ctrl+Alt+F11 allows it");
+        assert!(safety.check(notepad).is_ok());
+        safety.toggle_window(notepad);
+        assert!(!safety.is_allowed(notepad), "pressed again: removed");
+        safety.toggle_window(notepad);
+        safety.refuse_everything(); // what the stop key does (without the sound)
+        assert!(!safety.is_allowed(notepad), "after stop: nothing is allowed");
+        assert!(safety.allowed_windows().is_empty());
+        assert!(matches!(safety.check(notepad), Err(Refusal::Stopped(_))));
     }
 
     #[test]
