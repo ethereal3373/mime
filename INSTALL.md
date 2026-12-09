@@ -285,8 +285,8 @@ $cfg.allow = $rules
 ## Step 5b – Protect the allow-list
 
 Add one **deny** rule to Claude Code's user settings. From then on, Claude
-Code's own file tools (in any session) refuse to edit anything in Second
-Screen's settings folder. The person can still edit it by hand. Keep
+Code's own file tools (in any session) refuse to edit anything in Mime
+'s settings folder. The person can still edit it by hand. Keep
 everything else in the file as it is:
 
 ```powershell

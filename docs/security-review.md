@@ -216,8 +216,8 @@ protection.
 - Add a `SECURITY.md` that says how to report a problem privately.
 
 **Status: partly done.**
-- **Done:** `SECURITY.md` says how to report privately and what Second
-  Screen does and doesn't protect against.
+- **Done:** `SECURITY.md` says how to report privately and what Mime
+   does and doesn't protect against.
 - **Update (2026-12-07):**
   - Private vulnerability reporting is **on**.
   - `main` is **protected**: no force-pushes and no deleting, for everyone,
@@ -409,8 +409,8 @@ found no secrets today, so this is about the future.
   last full run:
   - `test_full_path` and `test_safety` need a Notepad test window, and none
     was open. Their security checks passed.
-  - `test_safety`'s hotkey check failed because this session's own Second
-    Screen server holds the hotkeys.
+  - `test_safety`'s hotkey check failed because this session's own Mime
+     server holds the hotkeys.
   - `test_new_rules` couldn't start its own server for the same reason.
     Finding 13 was checked by hand instead.
 

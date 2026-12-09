@@ -1,6 +1,6 @@
 """
-mcp_stdio.py - the small part of MCP (Model Context Protocol) that Second
-Screen needs, using only Python's standard library.
+mcp_stdio.py - the small part of MCP (Model Context Protocol) that Mime
+ needs, using only Python's standard library.
 
 How Claude Code talks to the server: one JSON message per line on stdin, one
 answer per line on stdout ("JSON-RPC 2.0 over stdio"). The server only has to
