@@ -63,7 +63,8 @@ which one it tests.
 **Status (2026-12-09):** step 1 is done (GNU setup, no admin). Next: step 2.
 
 **Building it** (in the `rust` folder): `cargo build --release` makes
-`rust	argetelease\mime.exe`. Cargo is at `%USERPROFILE%\.cargoin`.
+`rust/target/release/mime.exe`. Cargo is in `%USERPROFILE%/.cargo/bin`.
+elease\mime.exe`. Cargo is at `%USERPROFILE%\.cargoin`.
 To remove the Rust tools again: `rustup self uninstall`.
 
 1. **Tools to build Rust (needs your OK).** Rust installs per user with
