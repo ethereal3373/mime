@@ -1,7 +1,7 @@
 # Developing Mime
 
-For people who want to change the code or run the tests. To *use* Second
-Screen, see the [README](../README.md).
+For people who want to change the code or run the tests. To *use* Mime
+, see the [README](../README.md).
 
 ## Setup from a clone
 
@@ -60,6 +60,12 @@ They use real windows on your PC, so:
   `scratch\test.txt` if it doesn't exist).
 - Don't touch Notepad or the mouse while they run (about 2 minutes).
 - No other Mime server may be running, or its hotkeys get in the way.
+- For `test_office_typing`: the Word and Excel test windows
+  (`scratch\office-test.docx` and `.xlsx`). `spike\office_test.py` makes
+  and opens them. Without Microsoft Office the test is skipped.
+- No program may move the mouse by software meanwhile (a remote-control
+  app, another session using computer control): the guard counts that as
+  fake input and stops the run.
 
 Run them all and write a report:
 

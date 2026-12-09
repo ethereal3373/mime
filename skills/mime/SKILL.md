@@ -57,6 +57,17 @@ user allowed.
 - **Open/Save dialogs can't be used**, in any app: from their file browser
   any program could be started. Save a file that already has a name with
   `ctrl+s`. For "Save as" or "Open", ask the user to do that step.
+- **In Word and Excel:**
+  - `type_text` works on Word's page and Excel's grid. In Word the text
+    goes where Word's cursor is (click first to move it), and a new line
+    starts a new paragraph. `replace_all` isn't available in Word.
+  - In Excel, `type_text` writes into the selected cell and finishes it with
+    Enter. A tab moves one cell right, a new line one row down, so
+    `"a\tb\nc"` fills three cells. Click a cell first, or give its x, y.
+  - `press_keys` doesn't work in Word at all, and Ctrl shortcuts don't work
+    in Excel (arrows and Enter do). Click the ribbon or title-bar buttons
+    instead: Save, Undo, Bold...
+  - If Mime says Office is showing a pop-up, ask the user to look at it.
 - **In Microsoft Office**, the macro editor, the classic dialogs (Macros,
   Font, Paragraph, Find and Replace…), Options and Office's sign-in or
   account pop-ups are always refused. Use the ribbon buttons instead. If a

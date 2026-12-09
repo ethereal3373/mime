@@ -102,16 +102,22 @@ file):
 | Kind of app | What the agent can do |
 |---|---|
 | ✅ **Classic Windows apps** (Notepad, text fields, lists) | Click, double-click, type, scroll, Ctrl shortcuts such as Ctrl+S, and screenshots |
+| ✅ **Word and Excel** | Click, scroll, ribbon buttons, screenshots and typing (in Word, Word types the text itself, see below). Ctrl shortcuts don't work: Claude clicks the Save or Undo button instead |
 | 📷 **Chromium and Electron apps** (Chrome, Edge, Discord…) | Screenshots and moving only: clicking and typing aren't possible in the background |
 | 🔒 **Programs that could start other programs** | Nothing, on purpose: terminals, File Explorer, Task Manager, Registry Editor, Settings, Claude Code itself, editors with a terminal or Run command, launchers, remote-help tools, password managers, Open/Save dialogs in any app, and Office's macro editor, classic dialogs (Macros, Font, Find and Replace…), Options and sign-in windows |
 | ❌ **Never possible** | Alt shortcuts, the Windows key, drag-and-drop between apps, minimized windows, and moving maximized windows |
 
 - **No fallback:** when something isn't possible in the background, Claude
-  gets the answer "not possible in the background" and tells you. Second
-  Screen never falls back to your real mouse or keyboard.
-- **Tested apps:** most testing was done in Notepad. Other apps are less
-  tested, and modern Store apps (Settings, Calculator) haven't been tried
-  yet.
+  gets the answer "not possible in the background" and tells you. Mime
+   never falls back to your real mouse or keyboard.
+- **Tested apps:** most testing was done in Notepad, Word and Excel. Other
+  apps are less tested, and modern Store apps (Settings, Calculator)
+  haven't been tried yet.
+- **Typing in Word:** a Word window in the background ignores every key
+  sent to it. So Mime asks Word itself to type the text where its cursor
+  is, through Office's automation interface. Mime reaches it only through
+  the window you allowed, so it can only touch that document, and it uses
+  nothing else of the interface (no macros, no files).
 
 ## How it protects you
 

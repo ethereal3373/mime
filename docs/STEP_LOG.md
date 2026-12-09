@@ -1869,3 +1869,39 @@ INSTALL.md and the skill now mention the refusal.
 **Still to measure:** Excel's own dialogs and the "this link may be
 harmful" warning. Excel quit by itself during the spike, and Office on this
 PC now asks its owner to sign in.
+
+## Typing in Word and Excel
+
+Step 4 of the Office plan: `type_text` now works in Word and Excel.
+
+**How it works** (new file `mime/office.py`):
+- **Excel:** Mime sends the characters to the grid, and Excel starts
+  editing the selected cell. Enter then goes to Excel's hidden cell editor,
+  so every edit is finished; until it is, Excel is stuck. A tab in the text
+  moves one cell right and a new line one row down, so "a⇥b⏎c" fills three
+  cells.
+- **Word:** a Word window in the background ignores every key. So Mime
+  asks Word itself, through Office's automation interface: "type this text
+  where this window's cursor is". Windows hands over the object of exactly
+  the allowed window, so Mime can't reach any other document, and nothing
+  else of the interface is used. This is about 200 lines of Mime's own
+  code (plain ctypes), so Mime still needs no outside library.
+- **Clear refusals:** in Word, `press_keys` is refused (Word ignores keys)
+  with advice to click buttons like Save or Undo. In Excel, Ctrl shortcuts
+  are refused the same way, while arrows and Enter work. If an Office
+  pop-up has locked the app, Mime says so and asks for the user.
+
+**New test:** `test_office_typing` (16 checks) moves the two Office test
+windows to the agent screen and types in them: at the cursor and at a
+point in Word, new paragraphs, numbers into Excel cells, tab and new line,
+ten Excel cells in a row with the guard passing every time, arrows and
+Enter, and the refusals. All 16 pass. On a PC without Office it is skipped.
+
+**A lesson from testing:** two runs were stopped by the guard because of
+fake mouse events. Measuring each action showed they came in bursts even
+while Mime did nothing: a program on the PC was moving the mouse by
+software. Once that stopped, the run passed. The guard can't tell whose
+fake input it is, so it stops everything, which is what it should do.
+
+Also fixed: a few places still said "Second Screen", split over two lines,
+which the rename had missed.

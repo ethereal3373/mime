@@ -7,6 +7,7 @@ Modules:
   guard   - proves each action didn't touch the user's input or front window
   safety  - allow-list of windows + stop / allow hotkeys
   actions - list, screenshot, click, type, scroll, press keys
+  office  - typing in Word and Excel (Word through one narrow Office request)
   server  - the MCP server that exposes the actions to an agent
   mcp_stdio - the small MCP (JSON over stdin/stdout) the server speaks
 """

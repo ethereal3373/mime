@@ -69,6 +69,9 @@ anything new is switched on:
 
 ## Steps (one at a time, each committed and pushed on its own)
 
+**Status (2026-12-09):** steps 1–4 are done. Left: 5 (maximized windows, the
+link warning in Excel) and 6 (release).
+
 1. **Measure (spike).** Open a test document in Word and a test workbook in
    Excel, from the `scratch` folder (never your own files). Try each action
    on them, on the agent screen, with the usual automated check that your

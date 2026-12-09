@@ -5,7 +5,9 @@ guard in Stage 1 (see docs/stage-1-summary.md):
   list_windows   - the windows the user allowed (nothing else is shown)
   screenshot     - PrintWindow, returned as PNG bytes (never saved to disk)
   click          - posted mouse-button messages to the control under the point
-  type_text      - EM_REPLACESEL into a text field (Windows copies the text)
+  type_text      - EM_REPLACESEL into a text field (Windows copies the text);
+                   in Excel character messages, in Word one request through
+                   Office's automation interface (see office.py)
   scroll         - posted scroll-bar or mouse-wheel messages
   press_keys     - posted key messages; with Ctrl/Shift the target thread
                    briefly *believes* they are held down (shared key state)
@@ -29,7 +31,7 @@ import time
 import zlib
 from ctypes import wintypes
 
-from . import win32
+from . import office, win32
 from .guard import Guard, _GUITHREADINFO
 from .monitors import Mover, MoveError, agent_monitor
 from .safety import Safety, Stopped
@@ -194,6 +196,9 @@ class Actions:
     # --- type_text ---------------------------------------------------------------------
     def type_text(self, hwnd, text, x=None, y=None, replace_all=False):
         self._prepare(hwnd)
+        kind = office.kind_of(hwnd)
+        if kind:
+            return self._type_in_office(hwnd, kind, text, x, y, replace_all)
         if x is not None and y is not None:
             sx, sy = self._to_screen(hwnd, x, y)
             field, cx, cy = win32.deepest_child_at(hwnd, sx, sy)
@@ -259,6 +264,49 @@ class Actions:
         return f"Scrolled {direction} by {amount} in a '{win32.class_name(control)}' control. {guard}"
 
     # --- press_keys ---------------------------------------------------------------------------
+    def _type_in_office(self, hwnd, kind, text, x, y, replace_all):
+        """Word: Word types the text itself. Excel: characters into the
+        selected cell, Enter/Tab to its cell editor (see office.py)."""
+        wanted = office.WORD_PAGE if kind == "word" else office.EXCEL_GRID
+        place = "Word's page" if kind == "word" else "Excel's grid of cells"
+        if kind == "word" and replace_all:
+            raise NotPossible("replace_all is not available in Word. Click where the text should "
+                              "go and type there.")
+        if x is not None and y is not None:
+            sx, sy = self._to_screen(hwnd, x, y)
+            target, cx, cy = win32.deepest_child_at(hwnd, sx, sy)
+            if win32.class_name(target) != wanted:
+                raise NotPossible(f"({x}, {y}) is not on {place} (it is a "
+                                  f"'{win32.class_name(target)}'). Give a point on {place}, or "
+                                  "leave x and y out to type where the cursor is.")
+        else:
+            target = office.visible_child(hwnd, wanted)
+            if not target:
+                raise NotPossible(f"Can't find {place} in this window.")
+            sx, sy = center_of(target)
+
+        def do():
+            if x is not None and y is not None:   # click first: puts the cursor / selects the cell
+                point = win32.make_lparam(cx, cy)
+                win32.post_message(target, win32.WM_LBUTTONDOWN, win32.MK_LBUTTON, point)
+                win32.post_message(target, win32.WM_LBUTTONUP, 0, point)
+                time.sleep(0.3)
+            if kind == "word":
+                return office.word_type(hwnd, target, text)
+            office.excel_type(hwnd, target, text)
+            return None
+
+        try:
+            moved, guard = self._guarded(hwnd, do)
+        except office.OfficeError as error:
+            raise NotPossible(str(error)) from error
+        self.activity.record("type", sx, sy)
+        if kind == "word":
+            return (f"Word typed {moved} characters at its cursor ({len(text)} sent; a new line "
+                    f"starts a new paragraph). {guard}")
+        return (f"Typed {len(text)} characters into Excel's selected cell; every edit was "
+                f"finished with Enter (a tab moves right, a new line moves down). {guard}")
+
     def press_keys(self, hwnd, keys, x=None, y=None):
         """keys like 'enter', 'f2', 'ctrl+s', 'ctrl+shift+z'. No Alt, no Windows key."""
         self._prepare(hwnd)
@@ -276,6 +324,24 @@ class Actions:
             raise ValueError(f"unknown key '{key}'")
         vk = KEY_CODES[key]
         held = [VK_CONTROL if m in ("ctrl", "control") else VK_SHIFT for m in modifiers]
+
+        kind = office.kind_of(hwnd)
+        if kind == "word":
+            raise NotPossible("Word ignores keys sent in the background. Use type_text for text, "
+                              "and click the buttons on the ribbon or the title bar (Save, Undo...) "
+                              "for commands.")
+        if kind == "excel" and held:
+            raise NotPossible("Excel ignores Ctrl and Shift shortcuts sent in the background. Click "
+                              "the buttons on the ribbon or the title bar (Save, Undo...) instead.")
+        if kind == "excel" and vk in (office.VK_RETURN, office.VK_TAB):
+            grid = office.visible_child(hwnd, office.EXCEL_GRID)
+            if grid:
+                try:
+                    _, guard = self._guarded(hwnd, lambda: office.excel_enter(hwnd, grid, vk))
+                except office.OfficeError as error:
+                    raise NotPossible(str(error)) from error
+                self.activity.record(keys, *center_of(grid))
+                return f"Pressed {keys} in Excel (it finishes a cell edit, if one is open). {guard}"
 
         if x is not None and y is not None:
             target, _, _ = win32.deepest_child_at(hwnd, *self._to_screen(hwnd, x, y))
