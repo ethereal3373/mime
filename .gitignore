@@ -35,3 +35,6 @@ config.json
 *.egg-info/
 build/
 dist/
+
+# Rust build output (rebuilt by cargo build)
+rust/target/

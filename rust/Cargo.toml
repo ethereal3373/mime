@@ -1,0 +1,23 @@
+# Cargo.toml - the Rust version of Mime (see docs/rust-plan.md).
+# Cargo is Rust's build tool: this file says what the program is called,
+# its version, and which outside libraries it uses (none yet).
+
+[package]
+name = "mime"
+version = "1.0.0-dev"          # becomes 1.0.0 when it replaces the Python version
+edition = "2024"
+description = "Lets an AI agent operate allowed Windows apps in the background."
+license = "MIT"
+repository = "https://github.com/ethereal3373/mime"
+publish = false                # never uploaded to Rust's public library site
+
+[dependencies]
+# Empty on purpose. Every library added later is named and explained in
+# docs/STEP_LOG.md, like the Python version's (it had none).
+
+# How the finished program is built ("cargo build --release").
+[profile.release]
+opt-level = 3        # as fast as possible
+lto = true           # look across the whole program: smaller and faster
+codegen-units = 1    # build as one piece: a bit slower to build, smaller result
+strip = true         # leave out debugging names: a smaller .exe

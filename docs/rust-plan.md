@@ -60,6 +60,12 @@ which one it tests.
 
 ## Steps (one at a time; each committed and pushed to `rust` on its own)
 
+**Status (2026-12-09):** step 1 is done (GNU setup, no admin). Next: step 2.
+
+**Building it** (in the `rust` folder): `cargo build --release` makes
+`rust	argetelease\mime.exe`. Cargo is at `%USERPROFILE%\.cargoin`.
+To remove the Rust tools again: `rustup self uninstall`.
+
 1. **Tools to build Rust (needs your OK).** Rust installs per user with
    `rustup`, without admin rights. The usual Windows setup also needs
    Microsoft's C++ Build Tools, which need admin rights; a second setup

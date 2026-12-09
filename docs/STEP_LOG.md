@@ -1963,3 +1963,28 @@ can test `mime.exe` unchanged), and the guard stays in Python as an
 outside witness. All project rules stay word for word, and so do the
 tools, hotkeys, settings file and setup check. Step 1, the tools to build
 Rust, waits for the user's OK on what to install.
+
+## Rust step 1: the tools, and an empty mime.exe
+
+The user chose the "GNU" setup of Rust, which needs no admin rights (the
+other choice, Microsoft's build tools, would need them). Before
+installing, the user got the uninstall steps: `rustup self uninstall`
+removes all of it.
+
+**What was installed:** Rust 1.100.1 with Cargo, its build tool, from
+Rust's official installer (`rustup-init.exe`, 14.2 MB). The download was
+checked against Rust's published SHA-256 checksum before running it. It
+went only into the user's folder (`.rustup` and `.cargo`, about 1 GB) and
+the user's PATH; nothing for the whole PC, no Windows prompt.
+
+**The empty mime.exe** (new folder `rust/`): it only prints
+`mime 1.0.0-dev (Rust)`, to prove the tools work. It has no outside
+libraries yet; each one added later gets named and explained here.
+- 258 KB, and it runs on a PATH without Rust: it needs nothing but Windows.
+- From start to exit: 13 ms.
+- Idle CPU and memory: nothing to measure yet, as it doesn't stay running.
+  Step 2 (the server) is where that starts.
+
+`rust/target/` (Cargo's build output) is ignored by git; `Cargo.lock`
+(the exact versions of the libraries) is committed, as is usual for a
+program.
