@@ -2073,3 +2073,35 @@ Python 0% CPU, 24.9 MB (14.0 MB). `mime.exe` is 564 KB.
 
 Not yet: putting moved windows back on stop and after a crash comes with
 the agent's screen (Rust step 7), the preview with step 9.
+
+## Rust step 4: the guard
+
+The Rust version now has its own guard (`rust/src/guard.rs`), the same as
+the Python one: while an action runs it watches for fake mouse or keyboard
+events (only the "made by a program" flag, never which key) and for the
+target's program coming to the front. The cursor moving or another program
+coming forward is only reported (that's the user). Its answer line is word
+for word the Python one ("guard: PASS (...)" / "guard: FAIL - ..."). A rule
+break stops everything, exactly like the stop key
+(`rust/src/actions.rs`, the frame every action will run in from step 5).
+
+**Fake input stays impossible:** the guard's own test has to make one
+harmless fake key event (F24 key-up, a key keyboards don't have) to prove
+the alarm rings. In Rust that code exists only in the tests, which are
+built separately; `mime.exe` itself contains no function that makes fake
+input, and the referee test now checks that on every run.
+
+**Two guards:** besides its own guard, `mime.exe` is watched from outside
+by the Python guard through a whole session (calls, a refusal, the stop
+key): no fake input, never in front. A checker in a different language
+can't share the program's mistakes.
+
+**Tests:** `cargo test` 6 of 6 (quiet = PASS, one fake F24 = FAIL with "1
+fake keyboard event(s)", the target in front = FAIL, a rule break stops
+everything); `test_rust_server` 59 of 59. The test now also says clearly
+when another Mime server (e.g. Claude Code's own) is running, instead of
+failing with BUSY answers.
+
+**Measured** (60 s idle after work): Rust 0% CPU, 8.2 MB (1.4 MB of its own);
+Python 0% CPU, 23.5 MB (13.9 MB). The guard runs only during an action,
+so idle use doesn't change. `mime.exe` is 570 KB.

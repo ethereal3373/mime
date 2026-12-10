@@ -60,7 +60,7 @@ which one it tests.
 
 ## Steps (one at a time; each committed and pushed to `rust` on its own)
 
-**Status (2026-12-09):** steps 1-3 are done. Next: step 4 (the guard inside each action).
+**Status (2026-12-10):** steps 1-4 are done. Next: step 5 (screenshots, clicks, scrolling).
 
 **Building it** (in the `rust` folder): `cargo build --release` makes
 `rust/target/release/mime.exe`. Cargo is in `%USERPROFILE%/.cargo/bin`.

@@ -21,7 +21,11 @@ Safety (Rust step 3), same behaviour from both:
   - if another program holds Ctrl+Alt+F12, the server refuses everything;
   - the notice about allow rules that are new since the last start;
   - other windows: "Not allowed" with the same words.
-And the Rust version's own tests (`cargo test`), e.g. Ctrl+Alt+F11.
+And the Rust version's own tests (`cargo test`), e.g. Ctrl+Alt+F11 and its
+guard (quiet = PASS, one fake F24 key-up = FAIL, a rule break stops everything).
+The Python guard watches mime.exe through a whole session from outside (a
+checker in another language can't share the program's mistakes), and
+mime.exe must not contain any function that makes fake input.
 
 The tools other than list_windows aren't ported yet: with an allowed window
 they say so. Needs: `cargo build --release` in rust/ (else skipped), and the
@@ -42,6 +46,8 @@ from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
 from mime import win32
+from mime.check import server_running
+from mime.guard import Guard
 
 ROOT = Path(__file__).resolve().parent.parent
 RUST_EXE = ROOT / "rust" / "target" / "release" / "mime.exe"
@@ -307,6 +313,10 @@ def main():
     if not RUST_EXE.exists():
         print("OK   skipped: rust/target/release/mime.exe is not built (cargo build --release in rust/)")
         return 0
+    if server_running():
+        print("FAIL another Mime server is running (e.g. Claude Code's own): stop it first, "
+              "else the test servers only answer BUSY")
+        return 1
     results = []
 
     def check(name, ok, detail=""):
@@ -357,6 +367,27 @@ def main():
               and not codes["Python"][1] and not codes["Rust"][1], str(codes))
 
     safety_checks(check)
+
+    # The Python guard, from outside, watches mime.exe through a whole session.
+    write_config({"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]})
+    server = Running("Rust")
+    try:
+        with Guard(None, target_pid=server.process.pid) as outside:
+            for _ in range(3):
+                server.call("list_windows")
+            server.call("click", window_id=65548, x=1, y=1)
+            server.press_stop_key()
+            server.call("list_windows")
+    finally:
+        server.end()
+    check("the Python guard watching mime.exe: no fake input, never in front",
+          not outside.tool_violations, outside.summary())
+
+    # Fake input must be impossible: mime.exe may not even contain the functions.
+    exe = RUST_EXE.read_bytes()
+    found = [name for name in (b"SendInput", b"keybd_event", b"mouse_event") if name in exe]
+    check("mime.exe contains no fake-input function (SendInput, keybd_event, mouse_event)",
+          not found, str(found))
     cargo = Path(os.environ.get("USERPROFILE", "")) / ".cargo" / "bin" / "cargo.exe"
     if cargo.exists():
         process = subprocess.run([str(cargo), "test", "--release", "--quiet"], cwd=ROOT / "rust",

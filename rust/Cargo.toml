@@ -28,6 +28,8 @@ windows = { version = "0.101.0", features = [
     "Win32_UI_Input_KeyboardAndMouse", # the hotkeys (RegisterHotKey: no key logging)
     "Win32_System_Diagnostics_Debug",  # MessageBeep: the short confirmation sounds
     "Win32_Security",                # needed by CreateMutexW (the "one server" lock)
+    "Win32_UI_Accessibility",        # the guard: "which window came to the front?"
+    "Win32_System_LibraryLoader",    # the guard: installing its watchers
 ] }
 
 # How the finished program is built ("cargo build --release").
