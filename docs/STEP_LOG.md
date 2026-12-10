@@ -2356,3 +2356,42 @@ layout and are read like in Python).
 **Measured** (60 s idle after work): Rust 0% CPU, 10.2 MB (1.7 MB of its own);
 right after typing in Word (Office's automation code is then loaded) 0% CPU,
 15.1 MB (2.5 MB). Python 0% CPU, 25.8 MB (15.0 MB). `mime.exe` is 817 KB.
+
+## Rust step 9: the preview
+
+`mime.exe` now has the preview window, the same as the Python version:
+- Claude's screen, scaled down, refreshed 5 times per second while Claude
+  works and once per second when it has done nothing for 10 seconds; nothing
+  is saved. Minimized: no refreshing at all.
+- It never takes the focus: it opens without it, and clicking it doesn't
+  take it either, so its STOP button works while you keep typing elsewhere.
+- A yellow ring where Claude last acted (click, typing, scroll, keys), with
+  what it did, for 4 seconds; and the strip with Running/STOPPED and the red
+  STOP button (the same as Ctrl+Alt+F12).
+- It opens when a window first goes to Claude's screen ("preview":
+  "when_used", the default), at the start ("at_start") or only with
+  Ctrl+Alt+F10 ("hotkey_only"); Ctrl+Alt+F10 shows and hides it; it closes
+  when the session ends.
+- The new code is `rust/src/preview.rs`.
+
+**Tests:** `test_rust_server` 149 of 149. New, for each version on a fresh
+test window:
+- no preview at the start, it opens on the first move without taking the
+  focus, the yellow ring appears where Claude clicked, Ctrl+Alt+F10 hides it
+  and shows it again, its STOP button refuses the next action and puts the
+  window back, it is gone when the session ends, and an outside guard sees no
+  fake input;
+- "at_start" and "hotkey_only" are respected;
+- both previews have the same title and place, and their status strips look
+  the same, pixel for pixel ("Running - last action: left click", and
+  STOPPED).
+Fixed in the test: the Word check counted its typed lines after typing "at a
+point", which can land inside an earlier test line; it now counts before.
+`cargo test` 14 of 14.
+
+**Measured:** idle after work, Rust 0% CPU, 10.2 MB (1.7 MB of its own);
+Python 0% CPU, 25.2 MB (14.0 MB). With the preview open and Claude idle (one
+picture per second): Rust 1.3% of one CPU core (0.07% of the whole CPU),
+26.3 MB (2.7 MB); Python 1.2% (0.06%), 41.3 MB (15.6 MB). Most of that is
+Windows copying the screen picture. With the preview minimized, both 0% CPU.
+`mime.exe` is 850 KB.

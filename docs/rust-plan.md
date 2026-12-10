@@ -60,7 +60,7 @@ which one it tests.
 
 ## Steps (one at a time; each committed and pushed to `rust` on its own)
 
-**Status (2026-12-10):** steps 1-8 are done. Next: step 9 (the preview).
+**Status (2026-12-10):** steps 1-9 are done. Next: step 10 (mime check and the legacy settings folder).
 
 **Building it** (in the `rust` folder): `cargo build --release` makes
 `rust/target/release/mime.exe`. Cargo is in `%USERPROFILE%/.cargo/bin`.

@@ -36,6 +36,7 @@ use crate::guard;
 use crate::monitors::{self, MoveError, Mover};
 use crate::office::{self, Kind, OfficeError};
 use crate::picture;
+use crate::preview;
 use crate::safety::{Refusal, Safety};
 use crate::win32;
 
@@ -244,6 +245,7 @@ pub fn click(safety: &Safety, hwnd: HWND, x: i64, y: i64, button: &str, double: 
     })?;
     sent.map_err(ActionError::Other)?;
     let what = if double { "double-click".to_string() } else { format!("{button} click") };
+    preview::record(&what, sx, sy);
     Ok(format!("{what} sent to a '{}' control at ({x}, {y}). {guard}", win32::class_name(control)))
 }
 
@@ -276,6 +278,7 @@ pub fn scroll(safety: &Safety, hwnd: HWND, x: i64, y: i64, direction: &str, amou
         Ok(())
     })?;
     sent.map_err(ActionError::Other)?;
+    preview::record(&format!("scroll {direction}"), sx, sy);
     Ok(format!("Scrolled {direction} by {amount} in a '{}' control. {guard}", win32::class_name(control)))
 }
 
@@ -324,13 +327,13 @@ fn type_in_office(safety: &Safety, hwnd: HWND, kind: Kind, text: &str, point: Op
                 )));
             }
             refuse_office_link(hwnd, target, sx, sy)?; // typing there clicks first
-            caret = Some(win32::make_lparam(cx, cy));
+            caret = Some((win32::make_lparam(cx, cy), (sx, sy)));
             target
         }
         None => office::visible_child(hwnd, wanted).ok_or_else(|| not_possible(&format!("Can't find {place} in this window.")))?,
     };
     let (typed, guard) = guarded_input(safety, hwnd, || -> Result<i32, OfficeError> {
-        if let Some(point) = caret {
+        if let Some((point, _)) = caret {
             // click first: puts the cursor / selects the cell
             let _ = win32::post_message(target, win32::WM_LBUTTONDOWN, win32::MK_LBUTTON, point);
             let _ = win32::post_message(target, win32::WM_LBUTTONUP, 0, point);
@@ -342,6 +345,8 @@ fn type_in_office(safety: &Safety, hwnd: HWND, kind: Kind, text: &str, point: Op
         }
     })?;
     let moved = typed?;
+    let (x, y) = caret.map_or_else(|| preview::center_of(target), |(_, spot)| spot);
+    preview::record("type", x, y);
     let sent = text.chars().count();
     Ok(match kind {
         Kind::Word => format!(
@@ -379,7 +384,7 @@ pub fn type_text(safety: &Safety, hwnd: HWND, text: &str, point: Option<(i64, i6
                     win32::class_name(field)
                 )));
             }
-            caret = Some(win32::make_lparam(cx, cy));
+            caret = Some((win32::make_lparam(cx, cy), (sx, sy)));
             field
         }
         None => match focused_control(hwnd).filter(|&focus| is_text_field(focus)) {
@@ -400,7 +405,7 @@ pub fn type_text(safety: &Safety, hwnd: HWND, text: &str, point: Option<(i64, i6
     let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
     let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
     let (length, guard) = guarded_input(safety, hwnd, || -> Result<usize, ActionError> {
-        if let Some(point) = caret {
+        if let Some((point, _)) = caret {
             // put the caret where the agent pointed
             win32::post_message(field, win32::WM_LBUTTONDOWN, win32::MK_LBUTTON, point).map_err(ActionError::Other)?;
             win32::post_message(field, win32::WM_LBUTTONUP, 0, point).map_err(ActionError::Other)?;
@@ -416,6 +421,8 @@ pub fn type_text(safety: &Safety, hwnd: HWND, text: &str, point: Option<(i64, i6
         Ok(win32::send_message(field, win32::WM_GETTEXTLENGTH, 0, 0).unwrap_or(0))
     })?;
     let length = length?;
+    let (x, y) = caret.map_or_else(|| preview::center_of(field), |(_, spot)| spot);
+    preview::record("type", x, y);
     Ok(format!(
         "Typed {} characters into a '{}' field (field now holds {length} characters). {guard}",
         text.chars().count(),
@@ -487,6 +494,8 @@ pub fn press_keys(safety: &Safety, hwnd: HWND, keys: &str, point: Option<(i64, i
             if let Some(grid) = office::visible_child(hwnd, office::EXCEL_GRID) {
                 let (done, guard) = guarded_input(safety, hwnd, || office::excel_enter(hwnd, grid, vk))?;
                 done?;
+                let (x, y) = preview::center_of(grid);
+                preview::record(keys, x, y);
                 return Ok(format!("Pressed {keys} in Excel (it finishes a cell edit, if one is open). {guard}"));
             }
         }
@@ -541,6 +550,8 @@ pub fn press_keys(safety: &Safety, hwnd: HWND, keys: &str, point: Option<(i64, i
         result
     })?;
     sent?;
+    let (x, y) = preview::center_of(target);
+    preview::record(keys, x, y);
     Ok(format!("Pressed {keys} in a '{}' control. {guard}", win32::class_name(target)))
 }
 

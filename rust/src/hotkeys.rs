@@ -2,7 +2,7 @@
 //! (like HotkeyThread in mime/safety.py and the lead in mime/check.py).
 //!
 //! Hotkeys: Ctrl+Alt+F12 stops everything, Ctrl+Alt+F11 allows (or removes)
-//! the window in front, Ctrl+Alt+F10 shows/hides the preview (Rust step 9).
+//! the window in front, Ctrl+Alt+F10 shows/hides the preview (preview.rs).
 //! RegisterHotKey asks Windows to tell Mime when exactly these keys are
 //! pressed. It is NOT a keyboard hook: Mime never sees any other key. While
 //! waiting, the thread sleeps inside GetMessageW and uses no CPU.
@@ -109,7 +109,7 @@ fn listen(safety: Arc<Safety>, ready: mpsc::Sender<u32>) {
             match message.wParam.0 as i32 {
                 HOTKEY_STOP => safety.stop("by the user (Ctrl+Alt+F12)"),
                 HOTKEY_ALLOW => safety.toggle_front_window(),
-                HOTKEY_PREVIEW => eprintln!("mime: the preview comes in a later step of the Rust version"),
+                HOTKEY_PREVIEW => crate::preview::toggle(),
                 _ => {}
             }
         }

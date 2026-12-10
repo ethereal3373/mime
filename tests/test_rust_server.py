@@ -44,7 +44,9 @@ not a text field). Moving windows to the agent screen and back (Rust step 7):
 the same answers; the windows go back on exit, on the stop key, after a hard
 kill (the watchdog) and at the next start after a crash. Word and Excel (Rust
 step 8) on the Office test windows: the same typing, keys, refusals and link
-checks, with the documents read back. Needs: Rust (else
+checks, with the documents read back. The preview (Rust step 9): the same
+window, opened at the same moments, the yellow ring, Ctrl+Alt+F10, its STOP
+button. Needs: Rust (else
 skipped) and the Notepad test window (scratch/test.txt).
 
 Run:  .venv\\Scripts\\python.exe -m tests.test_rust_server
@@ -53,6 +55,7 @@ Run:  .venv\\Scripts\\python.exe -m tests.test_rust_server
 import asyncio
 import base64
 import ctypes
+import ctypes.wintypes
 import json
 import os
 import struct
@@ -603,11 +606,12 @@ def office_checks(check):
         word_caret_to_start(page)
         steps.append(server.call("type_text", window_id=int(word_top), text="Mime-test àé"))
         steps.append(server.call("type_text", window_id=int(word_top), text="\nline two"))
+        middle = word_text(page)   # (counted now: the point below may land inside an earlier line)
         word_caret_to_start(page)
         steps.append(server.call("type_text", window_id=int(word_top), text="[at-a-point]", x=px, y=py))
         after = word_text(page)
-        facts["typed"] = (after.count("Mime-test àé\rline two") - before.count("Mime-test àé\rline two"),
-                          after.count("[at-a-point]") - before.count("[at-a-point]"))
+        facts["typed"] = (middle.count("Mime-test àé\rline two") - before.count("Mime-test àé\rline two"),
+                          after.count("[at-a-point]") - middle.count("[at-a-point]"))
         steps.append(server.call("type_text", window_id=int(word_top), text="x", replace_all=True))
         steps.append(server.call("type_text", window_id=int(word_top), text="x", x=10, y=5))
         steps.append(server.call("press_keys", window_id=int(word_top), keys="ctrl+s"))
@@ -725,6 +729,142 @@ def office_checks(check):
           and excel["link point found"] and excel["no new windows"]
           and "Excel ignores Ctrl" in rust_excel[5] and "holds a link" in rust_excel[8]
           and "holds a link" in rust_excel[9] and "guard: PASS" in rust_excel[10], f"{excel} {rust_excel}"[:500])
+
+
+def preview_checks(check):
+    """The preview (Rust step 9): the same window from both, opened at the same
+    moments, never taking the focus; the yellow ring; Ctrl+Alt+F10; its STOP
+    button; gone when the server ends."""
+    from mime.monitors import agent_monitor
+    from mime.preview import BAR_HEIGHT, BUTTON_WIDTH
+    from mime.actions import capture_pixels
+    from tests.test_server_preview import client_size, spot_in_preview, yellow_near
+    write_config({"allow": [{"program": "test_window.exe"}]})
+    agent = agent_monitor(CONFIG)
+    if agent is None:
+        check("the preview: skipped, no agent screen (the virtual monitor is not installed)", True)
+        return
+
+    def previews(server):
+        pids = process_tree(server.process.pid)
+        return [h for h in win32.top_level_windows()
+                if win32.class_name(h) == "MimePreview" and win32.thread_and_process(h)[1] in pids]
+
+    def press_preview_key(server):
+        """What Windows does on Ctrl+Alt+F10: WM_HOTKEY id 3 to the hotkey thread."""
+        for thread in threads_of(process_tree(server.process.pid)):
+            win32.user32.PostThreadMessageW(thread, win32.WM_HOTKEY, 3, 0)
+        time.sleep(1.0)
+
+    def bar_of(hwnd):
+        """The bottom strip's pixels (status text and STOP button)."""
+        pixels, width, height = capture_pixels(hwnd)
+        cw, ch = client_size(hwnd)
+        left, top = win32.window_rect(hwnd)[:2]
+        origin = ctypes.wintypes.POINT(0, 0)
+        win32.user32.ClientToScreen(hwnd, ctypes.byref(origin))
+        dx, dy = origin.x - left, origin.y - top
+        return b"".join(bytes(pixels[((dy + y) * width + dx) * 4:((dy + y) * width + dx + cw) * 4])
+                        for y in range(ch - BAR_HEIGHT, ch))
+
+    seen = {}
+    for who in ("Rust", "Python"):
+        facts = {}
+        write_config({"allow": [{"program": "test_window.exe"}], "agent_monitor": agent["device"],
+                      "preview": "when_used"})
+        process, window = open_test_window()
+        try:
+            original = win32.window_rect(window)
+            front = win32.user32.GetForegroundWindow()
+            with Guard(window) as outside:
+                server = Running(who)
+                try:
+                    server.call("list_windows")
+                    facts["none at start"] = previews(server) == []
+                    server.call("move_to_agent_screen", window_id=int(window))
+                    time.sleep(1.0)
+                    found = previews(server)
+                    facts["opens on move"] = len(found) == 1
+                    if found:
+                        hwnd = found[0]
+                        facts["title"] = win32.window_text(hwnd)
+                        facts["place"] = win32.window_rect(hwnd)
+                        facts["focus kept"] = win32.user32.GetForegroundWindow() == front
+                        left, top, right, bottom = win32.window_rect(window)
+                        cx, cy = (right - left) // 2, (bottom - top) // 2
+                        answer = server.call("click", window_id=int(window), x=cx, y=cy)
+                        time.sleep(0.6)
+                        facts["click passed"] = "guard: PASS" in answer[1]
+                        facts["yellow ring"] = yellow_near(hwnd, *spot_in_preview(hwnd, agent, left + cx, top + cy))
+                        facts["bar"] = bar_of(hwnd)
+                        press_preview_key(server)
+                        facts["F10 hides"] = previews(server) == []
+                        press_preview_key(server)
+                        found = previews(server)
+                        facts["F10 shows"] = len(found) == 1
+                        if found:
+                            hwnd = found[0]
+                            width, height = client_size(hwnd)
+                            button = (width - 6 - BUTTON_WIDTH // 2, height - BAR_HEIGHT // 2)
+                            win32.post_message(hwnd, win32.WM_LBUTTONDOWN, 1, win32.make_lparam(*button))
+                            time.sleep(0.8)
+                            answer = server.call("click", window_id=int(window), x=cx, y=cy)
+                            facts["STOP refuses"] = answer[0] and answer[1].startswith("STOPPED")
+                            facts["STOP puts back"] = wait_until(lambda: win32.window_rect(window) == original, 3)
+                            facts["stopped bar"] = bar_of(hwnd)
+                        facts["focus kept at the end"] = win32.user32.GetForegroundWindow() == front
+                finally:
+                    server.end()
+                    time.sleep(0.5)
+                facts["gone at the end"] = previews(server) == []
+            facts["outside guard"] = (not outside.watcher.injected_mouse and not outside.watcher.injected_keys,
+                                      outside.summary())
+        finally:
+            process.kill()
+            time.sleep(0.3)
+        # when it opens: "at_start" and "hotkey_only"
+        for mode in ("at_start", "hotkey_only"):
+            write_config({"allow": [{"program": "test_window.exe"}], "agent_monitor": agent["device"],
+                          "preview": mode})
+            process, window = open_test_window()
+            try:
+                server = Running(who)
+                try:
+                    server.call("list_windows")
+                    time.sleep(1.0)
+                    at_start = len(previews(server))
+                    server.call("move_to_agent_screen", window_id=int(window))
+                    time.sleep(1.0)
+                    facts[mode] = (at_start, len(previews(server)))
+                finally:
+                    server.end()
+            finally:
+                process.kill()
+                time.sleep(0.3)
+        seen[who] = facts
+
+    rust, python = seen["Rust"], seen["Python"]
+    for who, facts in seen.items():
+        check(f"{who} preview: none at start, opens on the first move, focus kept, the click passes",
+              facts["none at start"] and facts["opens on move"] and facts["focus kept"] and facts.get("click passed"),
+              str({k: v for k, v in facts.items() if "bar" not in k})[:300])
+        check(f"{who} preview: the yellow ring where the agent clicked", facts.get("yellow ring", 0) > 20,
+              f"{facts.get('yellow ring')} yellow pixels")
+        check(f"{who} preview: Ctrl+Alt+F10 hides it and shows it again", facts.get("F10 hides") and facts.get("F10 shows"))
+        check(f"{who} preview: STOP refuses the next action and puts the window back; gone at the end",
+              facts.get("STOP refuses") and facts.get("STOP puts back") and facts["gone at the end"]
+              and facts["focus kept at the end"])
+        check(f"{who} preview: no fake input (outside guard)", facts["outside guard"][0], facts["outside guard"][1])
+        check(f"{who} preview: 'at_start' opens it at the start, 'hotkey_only' never by itself",
+              facts["at_start"] == (1, 1) and facts["hotkey_only"] == (0, 0), f"{facts['at_start']} {facts['hotkey_only']}")
+    check("the preview: same title and place from both", rust.get("title") == python.get("title")
+          and rust.get("place") == python.get("place"), f"{python.get('title')} {python.get('place')} / "
+          f"{rust.get('title')} {rust.get('place')}")
+    for name, label in (("bar", "'Running - last action: left click'"), ("stopped bar", "STOPPED")):
+        a, b = rust.get(name, b""), python.get(name, b"")
+        different = sum(x != y for x, y in zip(a, b)) if len(a) == len(b) else -1
+        check(f"the preview: the status strip looks the same in both ({label})",
+              a and 0 <= different <= len(a) // 200, f"{different} different bytes of {len(a)}")
 
 
 def safety_checks(check):
@@ -880,6 +1020,7 @@ def main():
     action_checks(check)
     moving_checks(check)
     office_checks(check)
+    preview_checks(check)
 
     # The Python guard, from outside, watches mime.exe through a whole session.
     write_config({"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]})

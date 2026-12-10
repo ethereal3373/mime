@@ -22,6 +22,7 @@ use crate::hotkeys::{Hotkeys, Marker};
 use crate::mcp::{Answer, Server, ToolError};
 use crate::monitors::{self, Mover};
 use crate::paths;
+use crate::preview;
 use crate::actions::{self, ActionError, CHROMIUM_CLASSES};
 use crate::safety::{self, Safety};
 use crate::win32;
@@ -110,6 +111,19 @@ struct Lead {
 
 /// Lead if no other server does. True = this server leads. Runs on the worker
 /// thread only (the lock belongs to the thread that takes it).
+/// "preview" in config.json: "when_used" (the default: opens when a window
+/// goes to the agent's screen), "at_start", or "hotkey_only" (Ctrl+Alt+F10).
+fn preview_mode(safety: &Safety) -> String {
+    std::fs::read_to_string(&safety.config_path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|config| config.get("preview").map(|value| match value {
+            Value::String(text) => text.to_lowercase(),
+            other => other.to_string().to_lowercase(),
+        }))
+        .unwrap_or_else(|| "when_used".into())
+}
+
 fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>) -> bool {
     if lead.hotkeys.is_some() {
         return true;
@@ -132,9 +146,12 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>) -> bool 
         eprintln!("mime: allow rules new since the last start: {}", new_rules.join("; "));
         lead.new_rules_notice = new_rules;
     }
+    if preview_mode(safety) == "at_start" {
+        preview::show();
+    }
     lead.hotkeys = Some(Hotkeys::start(Arc::clone(safety)));
     eprintln!(
-        "mime: ready (Rust version, step 8 of docs/rust-plan.md). Hotkeys: {}. Config: {} ({} rule(s)).",
+        "mime: ready (Rust version, step 9 of docs/rust-plan.md). Hotkeys: {}. Config: {} ({} rule(s)).",
         safety.hotkey_status.lock().unwrap_or_else(|p| p.into_inner()),
         safety.config_path.display(),
         safety.rule_count()
@@ -174,7 +191,11 @@ fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, mar
             if name == "move_back" {
                 actions::move_back(safety, mover, hwnd).map(Answer::Text)
             } else {
-                actions::move_to_agent_screen(safety, mover, hwnd).map(Answer::Text)
+                let moved = actions::move_to_agent_screen(safety, mover, hwnd);
+                if moved.is_ok() && preview_mode(safety) == "when_used" {
+                    preview::show(); // so the user can watch the agent work
+                }
+                moved.map(Answer::Text)
             }
         }
         "scroll" => actions::scroll(safety, hwnd, number("x", 0), number("y", 0), &text("direction", "down"),
@@ -206,6 +227,7 @@ pub fn main() -> i32 {
             return 1;
         }
     };
+    preview::set_up(config.clone(), Arc::clone(&safety));
     let server = Server {
         name: "mime".into(),
         version: env!("CARGO_PKG_VERSION").into(),
@@ -233,5 +255,6 @@ pub fn main() -> i32 {
         monitors::restore_all(&paths::state_file(), false);
         hotkeys.stop_listening();
     }
+    preview::hide();
     0
 }

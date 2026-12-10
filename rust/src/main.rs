@@ -18,6 +18,7 @@ mod office;
 mod hotkeys;
 mod paths;
 mod picture;
+mod preview;
 mod safety;
 mod server;
 mod win32;
