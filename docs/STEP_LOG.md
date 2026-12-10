@@ -2007,3 +2007,14 @@ With the fix switched off, the same click is stopped by the guard.
 - [18:34](test-results/2026-12-10_1834.md): **20 of 20, 195 checks OK.**
 
 **Idle use** (60 s after work): 0.0 s CPU, 25.7 MB (14.9 MB private).
+
+## Release v0.9.1: windows you left stay in the background
+
+A fix release. The last full run passed: all 20 test files, 195 checks
+(docs/test-results, 2026-12-10 18:34). Version 0.9.1 is set in the three
+places, the install links and the marketplace point to v0.9.1, and the
+badge says 195 checks.
+
+What v0.9.1 brings: a click, typing or a key in a window you had switched
+away from no longer brings that window to the front (before, the guard
+caught it and stopped everything). Found while porting clicks to Rust.

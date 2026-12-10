@@ -7,7 +7,7 @@
   <a href="#requirements"><img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6" alt="Windows 10 | 11"></a>
   <a href="INSTALL.md"><img src="https://img.shields.io/badge/Claude%20Code-plugin-D97757" alt="Claude Code plugin"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/MCP-server-555" alt="MCP server"></a>
-  <a href="docs/test-results/README.md"><img src="docs/assets/tests-badge.svg" alt="Tests: 179 checks passing"></a>
+  <a href="docs/test-results/README.md"><img src="docs/assets/tests-badge.svg" alt="Tests: 195 checks passing"></a>
 </p>
 
 <p align="center">
@@ -203,7 +203,7 @@ file):
 5. Check everything. Every line should say OK (or NOTE) and end with
    "RESULT: ready".
    ```powershell
-   uvx --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.9.0.zip mime check
+   uvx --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.9.1.zip mime check
    ```
 
 </details>

@@ -12,4 +12,4 @@ Modules:
   mcp_stdio - the small MCP (JSON over stdin/stdout) the server speaks
 """
 
-__version__ = "0.9.0"   # also in pyproject.toml and .claude-plugin/plugin.json
+__version__ = "0.9.1"   # also in pyproject.toml and .claude-plugin/plugin.json
