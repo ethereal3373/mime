@@ -2215,3 +2215,36 @@ against Python's).
 
 **Measured** (60 s idle after work): Rust 0% CPU, 9.6 MB (1.6 MB of its own);
 Python 0% CPU, 25.7 MB (14.8 MB). `mime.exe` is 654 KB.
+
+## Rust step 6: typing and keys
+
+`mime.exe` can now type and press keys, the same way as the Python version:
+- **type_text:** Windows copies the text into the text field at the caret
+  (EM_REPLACESEL), as if pasted, without the clipboard and without keys.
+  Into the field at x, y, else the focused one, else the only one; with
+  replace_all, everything in the field is replaced.
+- **press_keys:** posted key messages. With Ctrl or Shift, the target's
+  program briefly *believes* they are held down (it shares the "which keys
+  are down" table with Mime for a moment); nothing reaches your keyboard.
+  Alt and the Windows key are refused, as before: Alt opens menus and can
+  bring the app to the front.
+- Both first make the window active inside its own program, quietly
+  (the v0.9.1 fix), then run inside the guard.
+- **Word and Excel:** they need their own way of typing (Python's
+  office.py); until Rust step 8, Rust says it can't do that yet.
+
+**Tests:** `test_rust_server` 90 of 90. New:
+- on each server's fresh test window, 15 typing and key calls: Ctrl+End,
+  text with a new line and accents, text at a point, Home, Shift+End (a
+  selection) replaced by new text, Enter at a point, replace_all, and the
+  refusals (Alt+F4, an unknown modifier, F13, no key, the title bar is no
+  text field, a point outside): the same answers from both, and both
+  windows end with the same text;
+- Notepad: each version adds a line with Ctrl+End and type_text; the guard
+  passes, the text arrives, Notepad never comes to the front, and the
+  outside guard sees no fake input.
+`cargo test` 11 of 11 (new: the key names). `mime.exe` still contains no
+function that makes fake input (checked on every run).
+
+**Measured** (60 s idle after work): Rust 0% CPU, 9.6 MB (1.6 MB of its own);
+Python 0% CPU, 25.8 MB (15.2 MB). `mime.exe` is 682 KB.

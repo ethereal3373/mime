@@ -60,7 +60,7 @@ which one it tests.
 
 ## Steps (one at a time; each committed and pushed to `rust` on its own)
 
-**Status (2026-12-10):** steps 1-5 are done. Next: step 6 (typing and keys).
+**Status (2026-12-10):** steps 1-6 are done. Next: step 7 (agent screen, moving windows, watchdog).
 
 **Building it** (in the `rust` folder): `cargo build --release` makes
 `rust/target/release/mime.exe`. Cargo is in `%USERPROFILE%/.cargo/bin`.

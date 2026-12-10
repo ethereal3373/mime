@@ -12,7 +12,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, ChildWindowFromPointEx, EnumChildWindows, EnumWindows,
     GA_ROOT, GA_ROOTOWNER, GUITHREADINFO, GetAncestor, GetForegroundWindow, GetGUIThreadInfo, GetClassNameW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
-    IsIconic, IsWindow, IsWindowVisible, PostMessageW,
+    IsChild, IsIconic, IsWindow, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -183,4 +183,38 @@ pub fn root_owner(hwnd: HWND) -> HWND {
 
 pub fn foreground_window() -> HWND {
     unsafe { GetForegroundWindow() }
+}
+
+// --- typing and keys (Rust step 6) --------------------------------------------------
+
+pub const WM_GETTEXTLENGTH: u32 = 0x000E;
+pub const WM_KEYDOWN: u32 = 0x0100;
+pub const WM_KEYUP: u32 = 0x0101;
+pub const EM_SETSEL: u32 = 0x00B1;
+pub const EM_REPLACESEL: u32 = 0x00C2;
+
+/// SendMessage with a time limit (2 s), so a frozen app can't freeze Mime.
+/// The window's answer, or None if it didn't answer in time.
+pub fn send_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> Option<usize> {
+    let mut result = 0usize;
+    let ok = unsafe {
+        SendMessageTimeoutW(hwnd, message, WPARAM(wparam), LPARAM(lparam), SMTO_ABORTIFHUNG, 2000, Some(&mut result))
+    };
+    (ok.0 != 0).then_some(result)
+}
+
+/// The control that has the keyboard focus inside that thread, if any.
+pub fn focus_of_thread(thread: u32) -> Option<HWND> {
+    let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    unsafe { GetGUIThreadInfo(thread, &mut info) }.ok()?;
+    (!info.hwndFocus.0.is_null()).then_some(info.hwndFocus)
+}
+
+/// True if `child` is `parent` or inside it.
+pub fn is_inside(child: HWND, parent: HWND) -> bool {
+    child == parent || unsafe { IsChild(parent, child) }.as_bool()
+}
+
+pub fn is_visible(hwnd: HWND) -> bool {
+    unsafe { IsWindowVisible(hwnd) }.as_bool()
 }

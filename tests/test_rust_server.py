@@ -38,7 +38,9 @@ the test opens in the background, fresh for each server: never active inside
 its own program, the case that used to jump to the front at the first click
 (fixed in v0.9.1). Notepad can't be put back into that state on demand.
 
-Tools not ported yet (typing, keys, moving windows) say so. Needs: Rust (else
+Typing and keys (Rust step 6) on the same fresh windows: the same answers,
+the same text in the field afterwards, the same refusals (Alt, unknown keys,
+not a text field). Tools not ported yet (moving windows) say so. Needs: Rust (else
 skipped) and the Notepad test window (scratch/test.txt).
 
 Run:  .venv\\Scripts\\python.exe -m tests.test_rust_server
@@ -328,8 +330,23 @@ def action_checks(check):
              ("scroll", dict(x=320, y=240, direction="up", amount=2)),
              ("scroll", dict(x=320, y=240, amount=0)),                # becomes 1
              ("click", dict(x=645, y=5)),                             # outside the 640 x 480 window
-             ("click", dict(x=-1, y=5))]
-    answers, outside, fresh, active_after, in_front, test_pictures = {}, {}, {}, {}, {}, {}
+             ("click", dict(x=-1, y=5)),
+             # typing and keys (Rust step 6)
+             ("press_keys", dict(keys="ctrl+end")),                   # Ctrl held via the shared key state
+             ("type_text", dict(text="\nTyped by Mime: héllo ✓")),  # the focused field, a new line
+             ("type_text", dict(text="[here]", x=100, y=60)),        # at a point
+             ("press_keys", dict(keys="home")),
+             ("press_keys", dict(keys="shift+end")),                  # selects the line
+             ("type_text", dict(text="Line replaced")),               # replaces the selection
+             ("press_keys", dict(keys="enter", x=320, y=240)),
+             ("type_text", dict(text="x", x=320, y=10)),              # the title bar: not a text field
+             ("press_keys", dict(keys="alt+f4")),                     # refused before anything happens
+             ("press_keys", dict(keys="ctrl+q+s")),
+             ("press_keys", dict(keys="f13")),
+             ("press_keys", dict(keys=" + ")),
+             ("type_text", dict(text="All new", replace_all=True)),
+             ("type_text", dict(text="!", x=645, y=5))]
+    answers, outside, fresh, active_after, in_front, test_pictures, texts = {}, {}, {}, {}, {}, {}, {}
     for who in ("Rust", "Python"):
         process, window = open_test_window()
         try:
@@ -343,6 +360,7 @@ def action_checks(check):
                 finally:
                     server.end()
             active_after[who] = active_inside_its_program(window)
+            texts[who] = win32.control_text(win32.child_windows(window)[0])
             in_front[who] = win32.user32.GetForegroundWindow() == window
         finally:
             process.kill()
@@ -360,9 +378,11 @@ def action_checks(check):
         check(f"{tool} {arguments}: same answer", without_notes(python_answer) == without_notes(rust_answer),
               f"\n       Python: {python_answer}\n       Rust:   {rust_answer}")
     passed = [without_notes(answer)[1] for answer in answers["Rust"] if not answer[0]]
-    check("  ...and every Rust action ends with 'guard: PASS'", len(passed) == 5 and all(
+    check("  ...and every Rust action ends with 'guard: PASS'", len(passed) == 13 and all(
         text.endswith("guard: PASS (no fake input, target did not come to the front)") for text in passed),
         str(passed)[:200])
+    check("after typing and keys, both test windows hold the same text", texts["Python"] == texts["Rust"] == "All new",
+          f"Python {texts['Python']!r} / Rust {texts['Rust']!r}"[:200])
     for who in ("Rust", "Python"):
         # The outside guard also sees Windows' "came to the front" announcement
         # while Mime makes the window active (none did: checked right here).
@@ -371,6 +391,28 @@ def action_checks(check):
               and not outside[who].watcher.injected_mouse and not outside[who].watcher.injected_keys,
               f"fresh {fresh[who]}, active after {active_after[who]}, in front {in_front[who]}; "
               + outside[who].summary())
+
+    # Typing into Notepad (Windows 11's text control, the real target that used
+    # to jump forward): each server adds a line at the end; watched from outside.
+    if notepad:
+        field = next((c for c in win32.child_windows(notepad) if "edit" in win32.class_name(c).lower()), None)
+        typed = {}
+        for who in ("Rust", "Python"):
+            marker = f"[{who} test {time.strftime('%H:%M:%S')}]"
+            with Guard(notepad) as watching:
+                server = Running(who)
+                try:
+                    keys = server.call("press_keys", window_id=int(notepad), keys="ctrl+end")[:2]
+                    text = server.call("type_text", window_id=int(notepad), text="\n" + marker)[:2]
+                finally:
+                    server.end()
+            typed[who] = (keys, text, marker in (win32.control_text(field) or ""),
+                          watching.watcher.injected_mouse + watching.watcher.injected_keys,
+                          win32.user32.GetForegroundWindow() == notepad)
+        for who, (keys, text, arrived, fake, front) in typed.items():
+            check(f"Notepad, {who}: Ctrl+End and typing pass the guard, the text arrives, never in front",
+                  "guard: PASS" in keys[1] and "guard: PASS" in text[1] and arrived and not fake and not front,
+                  f"{keys} {text} arrived={arrived} fake={fake} front={front}"[:200])
 
     # Minimized: neither can see or use it.
     process, window = open_test_window()
@@ -427,7 +469,7 @@ def safety_checks(check):
             answers[who] = [server.call("click", window_id=65548, x=1, y=1)[:2],
                             server.call("move_back", window_id=int(taskbar or 0))[:2]]
             if who == "Rust":   # (only Rust: Python would really do it)
-                answers[who].append(server.call("type_text", window_id=int(notepad or 0), text="")[:2])
+                answers[who].append(server.call("move_back", window_id=int(notepad or 0))[:2])
         finally:
             server.end()
     check("not allowed: unknown window, the taskbar (same words)", answers["Python"][:2] == answers["Rust"][:2],

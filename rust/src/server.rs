@@ -146,10 +146,18 @@ fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, mar
     let hwnd = HWND(window_id as isize as *mut std::ffi::c_void);
     let number = |key: &str, default: i64| arguments.get(key).and_then(Value::as_i64).unwrap_or(default);
     let text = |key: &str, default: &'static str| arguments.get(key).and_then(Value::as_str).unwrap_or(default).to_string();
+    // x and y together, or neither (null or left out)
+    let point = || match (arguments.get("x").and_then(Value::as_i64), arguments.get("y").and_then(Value::as_i64)) {
+        (Some(x), Some(y)) => Some((x, y)),
+        _ => None,
+    };
     let answer = match name {
         "screenshot_window" => actions::screenshot(safety, hwnd).map(Answer::Image),
         "click" => actions::click(safety, hwnd, number("x", 0), number("y", 0), &text("button", "left"),
                                   arguments.get("double").and_then(Value::as_bool).unwrap_or(false)).map(Answer::Text),
+        "type_text" => actions::type_text(safety, hwnd, &text("text", ""), point(),
+                                          arguments.get("replace_all").and_then(Value::as_bool).unwrap_or(false)).map(Answer::Text),
+        "press_keys" => actions::press_keys(safety, hwnd, &text("keys", ""), point()).map(Answer::Text),
         "scroll" => actions::scroll(safety, hwnd, number("x", 0), number("y", 0), &text("direction", "down"),
                                     number("amount", 3)).map(Answer::Text),
         _ => match safety.check(hwnd) {

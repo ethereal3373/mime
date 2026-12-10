@@ -4,7 +4,10 @@
 //!   screenshot  PrintWindow, as PNG bytes (never saved to disk)
 //!   click       posted mouse-button messages to the control under the point
 //!   scroll      posted scroll-bar or mouse-wheel messages
-//!   (typing and keys: Rust step 6; Word and Excel: Rust step 8)
+//!   type_text   EM_REPLACESEL into a text field (Windows copies the text in)
+//!   press_keys  posted key messages; with Ctrl/Shift the target's thread
+//!               briefly *believes* they are held down (shared key state)
+//!   (Word and Excel: Rust step 8)
 //!
 //! Every action:
 //!   1. asks safety.check(): window allowed? stop key not pressed?
@@ -21,7 +24,9 @@ use std::time::Duration;
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-use windows::Win32::UI::Input::KeyboardAndMouse::SetActiveWindow;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyboardState, MAPVK_VK_TO_VSC, MapVirtualKeyW, SetActiveWindow, SetKeyboardState,
+};
 use windows::Win32::UI::WindowsAndMessaging::{MSG, PM_NOREMOVE, PeekMessageW};
 
 use crate::guard;
@@ -269,6 +274,189 @@ pub fn scroll(safety: &Safety, hwnd: HWND, x: i64, y: i64, direction: &str, amou
     Ok(format!("Scrolled {direction} by {amount} in a '{}' control. {guard}", win32::class_name(control)))
 }
 
+// --- typing and keys (Rust step 6) -------------------------------------------------
+
+/// Word and Excel need their own way of typing (mime/office.py), which
+/// comes to Rust in step 8.
+fn refuse_office(hwnd: HWND, what: &str) -> Result<(), ActionError> {
+    let class = win32::class_name(hwnd);
+    if class == "OpusApp" || class == "XLMAIN" {
+        return Err(ActionError::Other(format!(
+            "{what} in Word and Excel isn't in the Rust version of Mime yet (see docs/rust-plan.md). \
+             Use the released Python version for now."
+        )));
+    }
+    Ok(())
+}
+
+/// The control that has the keyboard focus inside hwnd's program, if it's
+/// inside hwnd (Python: Actions._focused_control).
+fn focused_control(hwnd: HWND) -> Option<HWND> {
+    win32::focus_of_thread(win32::thread_id(hwnd)).filter(|&focus| win32::is_inside(focus, hwnd))
+}
+
+/// Type `text` into a text field: the one at x, y if given, else the focused
+/// one, else the only one. EM_REPLACESEL: Windows copies the text into the
+/// field at the caret, as if pasted, without the clipboard and without keys.
+pub fn type_text(safety: &Safety, hwnd: HWND, text: &str, point: Option<(i64, i64)>, replace_all: bool)
+                 -> Result<String, ActionError> {
+    prepare(safety, hwnd, true)?;
+    refuse_office(hwnd, "Typing")?;
+    let mut caret = None;
+    let field = match point {
+        Some((x, y)) => {
+            let (sx, sy) = to_screen(hwnd, x, y)?;
+            let (field, cx, cy) = win32::deepest_child_at(hwnd, sx, sy);
+            if !is_text_field(field) {
+                return Err(not_possible(&format!(
+                    "The control at ({x}, {y}) is a '{}', not a text field. Typing into it is not possible in the background.",
+                    win32::class_name(field)
+                )));
+            }
+            caret = Some(win32::make_lparam(cx, cy));
+            field
+        }
+        None => match focused_control(hwnd).filter(|&focus| is_text_field(focus)) {
+            Some(focus) => focus,
+            None => {
+                let fields: Vec<HWND> = win32::child_windows(hwnd).into_iter()
+                    .filter(|&child| is_text_field(child) && win32::is_visible(child)).collect();
+                if fields.len() != 1 {
+                    return Err(not_possible(&format!(
+                        "Can't tell which text field to type into ({} found). Give x and y of the field.",
+                        fields.len()
+                    )));
+                }
+                fields[0]
+            }
+        },
+    };
+    let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let (length, guard) = guarded_input(safety, hwnd, || -> Result<usize, ActionError> {
+        if let Some(point) = caret {
+            // put the caret where the agent pointed
+            win32::post_message(field, win32::WM_LBUTTONDOWN, win32::MK_LBUTTON, point).map_err(ActionError::Other)?;
+            win32::post_message(field, win32::WM_LBUTTONUP, 0, point).map_err(ActionError::Other)?;
+            sleep(Duration::from_millis(200));
+        }
+        if replace_all {
+            win32::send_message(field, win32::EM_SETSEL, 0, -1);
+        }
+        if win32::send_message(field, win32::EM_REPLACESEL, 1, wide.as_ptr() as isize).is_none() {
+            return Err(not_possible("The app did not answer (it may be frozen)."));
+        }
+        sleep(Duration::from_millis(200));
+        Ok(win32::send_message(field, win32::WM_GETTEXTLENGTH, 0, 0).unwrap_or(0))
+    })?;
+    let length = length?;
+    Ok(format!(
+        "Typed {} characters into a '{}' field (field now holds {length} characters). {guard}",
+        text.chars().count(),
+        win32::class_name(field)
+    ))
+}
+
+const VK_SHIFT: u8 = 0x10;
+const VK_CONTROL: u8 = 0x11;
+/// Keys that have the "extended" flag on a real keyboard (arrows, Home, Delete...).
+const EXTENDED_KEYS: &[u32] = &[0x2D, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28];
+
+/// The keys press_keys understands, name -> virtual-key code (as in Python).
+fn key_code(name: &str) -> Option<u32> {
+    let named = match name {
+        "enter" | "return" => 0x0D, "tab" => 0x09, "escape" | "esc" => 0x1B, "backspace" => 0x08,
+        "delete" | "del" => 0x2E, "insert" => 0x2D, "space" => 0x20, "home" => 0x24, "end" => 0x23,
+        "pageup" => 0x21, "pagedown" => 0x22, "left" => 0x25, "up" => 0x26, "right" => 0x27, "down" => 0x28,
+        _ => 0,
+    };
+    if named != 0 {
+        return Some(named);
+    }
+    if let Some(number) = name.strip_prefix('f').and_then(|n| n.parse::<u32>().ok()) {
+        return (1..=12).contains(&number).then_some(0x6F + number);
+    }
+    let mut letters = name.chars();
+    match (letters.next(), letters.next()) {
+        (Some(c @ ('0'..='9' | 'a'..='z')), None) => Some(c.to_ascii_uppercase() as u32),
+        _ => None,
+    }
+}
+
+/// keys like "enter", "f2", "ctrl+s", "ctrl+shift+z". No Alt, no Windows key.
+/// Posted key messages; with Ctrl/Shift, the target's thread briefly
+/// *believes* they are held down (a shared key-state table), nothing more.
+pub fn press_keys(safety: &Safety, hwnd: HWND, keys: &str, point: Option<(i64, i64)>) -> Result<String, ActionError> {
+    prepare(safety, hwnd, true)?;
+    let parts: Vec<String> = keys.split('+').map(|part| part.trim().to_lowercase()).filter(|part| !part.is_empty()).collect();
+    let Some((key, modifiers)) = parts.split_last() else {
+        return Err(ActionError::Other("no keys given".into()));
+    };
+    for modifier in modifiers {
+        if ["alt", "win", "windows", "meta"].contains(&modifier.as_str()) {
+            return Err(not_possible(&format!(
+                "'{modifier}' shortcuts are not possible in the background (Alt opens menus and can bring the app to the front)."
+            )));
+        }
+        if !["ctrl", "control", "shift"].contains(&modifier.as_str()) {
+            return Err(ActionError::Other(format!("unknown modifier '{modifier}'")));
+        }
+    }
+    let vk = key_code(key).ok_or_else(|| ActionError::Other(format!("unknown key '{key}'")))?;
+    let held: Vec<u8> = modifiers.iter().map(|m| if m == "shift" { VK_SHIFT } else { VK_CONTROL }).collect();
+    refuse_office(hwnd, "Keys")?;
+
+    let target = match point {
+        Some((x, y)) => {
+            let (sx, sy) = to_screen(hwnd, x, y)?;
+            win32::deepest_child_at(hwnd, sx, sy).0
+        }
+        None => focused_control(hwnd).unwrap_or(hwnd),
+    };
+    if is_chromium(target) {
+        return Err(not_possible("That is a Chromium/Electron area; not possible in the background."));
+    }
+    let scan = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) };
+    let extended = if EXTENDED_KEYS.contains(&vk) { 1 << 24 } else { 0 };
+    let down = (1 | (scan << 16) | extended) as isize;
+    let up = down | (1 << 30) | (1u32 << 31) as isize;
+
+    let (sent, guard) = guarded_input(safety, hwnd, || -> Result<(), ActionError> {
+        let post = |message| win32::post_message(target, message, vk as usize, if message == win32::WM_KEYDOWN { down } else { up })
+            .map_err(ActionError::Other);
+        if held.is_empty() {
+            post(win32::WM_KEYDOWN)?;
+            post(win32::WM_KEYUP)?;
+            sleep(Duration::from_millis(300));
+            return Ok(());
+        }
+        // Share the "which keys are down" table with the TARGET's thread only,
+        // mark Ctrl/Shift as down, post the key, wait, put everything back.
+        let their_thread = win32::thread_id(hwnd);
+        let our_thread = unsafe { GetCurrentThreadId() };
+        if !unsafe { AttachThreadInput(our_thread, their_thread, true) }.as_bool() {
+            return Err(not_possible("Could not share the key state with the app."));
+        }
+        let result = (|| {
+            let mut saved = [0u8; 256];
+            unsafe { GetKeyboardState(&mut saved) }.map_err(|e| ActionError::Other(e.to_string()))?;
+            let mut changed = saved;
+            for &code in &held {
+                changed[code as usize] = 0x80;
+            }
+            let _ = unsafe { SetKeyboardState(&changed) };
+            let posted = post(win32::WM_KEYDOWN).and_then(|_| post(win32::WM_KEYUP));
+            sleep(Duration::from_millis(600)); // the app handles it while the keys "are down"
+            let _ = unsafe { SetKeyboardState(&saved) };
+            posted
+        })();
+        let _ = unsafe { AttachThreadInput(our_thread, their_thread, false) };
+        result
+    })?;
+    sent?;
+    Ok(format!("Pressed {keys} in a '{}' control. {guard}", win32::class_name(target)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -292,6 +480,19 @@ mod tests {
             _ => panic!("the fake key was not caught"),
         }
         assert!(safety.is_stopped(), "a rule break must stop everything");
+    }
+
+    #[test]
+    fn key_names_like_python() {
+        assert_eq!(key_code("enter"), Some(0x0D));
+        assert_eq!(key_code("f1"), Some(0x70));
+        assert_eq!(key_code("f12"), Some(0x7B));
+        assert_eq!(key_code("f13"), None);
+        assert_eq!(key_code("a"), Some(0x41));
+        assert_eq!(key_code("7"), Some(0x37));
+        assert_eq!(key_code("pagedown"), Some(0x22));
+        assert_eq!(key_code("ab"), None);
+        assert_eq!(key_code("é"), None);
     }
 
     #[test]
