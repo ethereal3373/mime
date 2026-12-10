@@ -143,6 +143,11 @@ file):
 - **The guard:** every action is checked. If it caused any fake key or
   mouse event, or brought a window to the front, Mime stops
   itself.
+- **Windows you left stay in the background:** when you switch to another
+  program, its windows forget which of them was "active", and a click into
+  one would make it activate itself and come to the front. Mime marks the
+  window active first, on the program's behalf, which Windows allows
+  without bringing it forward (since v0.9.1).
 - **Windows always go back:** on stop, on exit, and even after a crash,
   thanks to a small watchdog program.
 - **One session at a time:** if several Claude Code sessions are open, one
