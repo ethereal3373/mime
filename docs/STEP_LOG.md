@@ -2248,3 +2248,27 @@ function that makes fake input (checked on every run).
 
 **Measured** (60 s idle after work): Rust 0% CPU, 9.6 MB (1.6 MB of its own);
 Python 0% CPU, 25.8 MB (15.2 MB). `mime.exe` is 682 KB.
+
+## Windows still jumped forward when Claude's app was in front (fix)
+
+Found while testing Rust step 7: with **Claude's own app in front**, the
+first click or typing of a Mime session brought a background window to the
+front, in both versions. Mime's own check caught it and stopped everything,
+but the window had already jumped.
+
+**Why:** Windows lets a program started by the app in front take the front
+**once**. Claude's app starts Claude Code, which starts Mime, so Mime
+inherited that one-time right, and the quiet activation (the v0.9.1 fix)
+used it.
+
+**The fix:** for the few milliseconds of the quiet activation, Mime locks the
+front (Windows' LockSetForegroundWindow), then unlocks it. The lock only
+works while Mime holds the right, and taking it gives the right up; without
+the right the lock simply fails and the step is quiet anyway.
+
+**Measured** (a fresh test window, Claude's app in front, `scratch` scripts
+not kept): before the fix, the first activation brought it forward every
+time (3 of 3, both versions; Mime stopped each time); with the fix, 0 of 4.
+Python tests on this branch: test_background_activation 16/16,
+test_server 17/17, test_monitors 7/7. The released v0.9.1 still has this
+bug until a v0.9.2 carries the fix.

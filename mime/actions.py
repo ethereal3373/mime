@@ -47,6 +47,7 @@ class Violation(Exception):
 
 
 GA_ROOTOWNER = 3
+LSFW_LOCK, LSFW_UNLOCK = 1, 2   # LockSetForegroundWindow
 NOT_PREPARED = ("This window could not be made ready for background input (Windows refused), so a "
                 "click or key there could bring it to the front.")
 
@@ -133,7 +134,14 @@ class Actions:
 
         Windows then announces "a window came to the front" although none did,
         so this runs BEFORE the guard starts, with its own check: if the front
-        window changed anyway, everything stops."""
+        window changed anyway, everything stops.
+
+        One exception: a program started by the app in front may take the front
+        ONCE - and Mime is started by Claude Code, which Claude's own app may
+        have started while it was in front. So Mime locks the front for these
+        few milliseconds (LockSetForegroundWindow, which only works while Mime
+        holds that right, and gives it up); without the right the lock simply
+        fails and the step is quiet anyway."""
         their_thread, _ = win32.thread_and_process(hwnd)
         info = _GUITHREADINFO()
         info.cbSize = ctypes.sizeof(info)
@@ -148,12 +156,17 @@ class Actions:
             return
         front = user32.GetForegroundWindow()
         our_thread = kernel32.GetCurrentThreadId()
-        if not user32.AttachThreadInput(our_thread, their_thread, True):
-            raise NotPossible(NOT_PREPARED)
+        locked = user32.LockSetForegroundWindow(LSFW_LOCK)
         try:
-            user32.SetActiveWindow(hwnd)
+            if not user32.AttachThreadInput(our_thread, their_thread, True):
+                raise NotPossible(NOT_PREPARED)
+            try:
+                user32.SetActiveWindow(hwnd)
+            finally:
+                user32.AttachThreadInput(our_thread, their_thread, False)
         finally:
-            user32.AttachThreadInput(our_thread, their_thread, False)
+            if locked:
+                user32.LockSetForegroundWindow(LSFW_UNLOCK)
         time.sleep(0.05)
         if user32.GetForegroundWindow() != front:
             self.safety.stop("because preparing a window brought it to the front")
