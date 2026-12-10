@@ -147,7 +147,10 @@ file):
   program, its windows forget which of them was "active", and a click into
   one would make it activate itself and come to the front. Mime marks the
   window active first, on the program's behalf, which Windows allows
-  without bringing it forward (since v0.9.1).
+  without bringing it forward (since v0.9.1), and locks the front for
+  those milliseconds, so not even a program started by the app in front
+  (Claude's own app starts Claude Code, which starts Mime) can take it
+  (since v0.9.2).
 - **Windows always go back:** on stop, on exit, and even after a crash,
   thanks to a small watchdog program.
 - **One session at a time:** if several Claude Code sessions are open, one
@@ -203,7 +206,7 @@ file):
 5. Check everything. Every line should say OK (or NOTE) and end with
    "RESULT: ready".
    ```powershell
-   uvx --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.9.1.zip mime check
+   uvx --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.9.2.zip mime check
    ```
 
 </details>

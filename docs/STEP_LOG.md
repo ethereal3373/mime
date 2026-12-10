@@ -2041,3 +2041,10 @@ not kept): before the fix, the first activation brought it forward every
 time (3 of 3, both versions; Mime stopped each time); with the fix, 0 of 4.
 Python tests: test_background_activation 16/16,
 test_server 17/17, test_monitors 7/7; then the full run for v0.9.2.
+
+## Release v0.9.2
+
+What v0.9.2 brings: the v0.9.1 fix now also holds when Claude's own app is
+in front (before, a session's first click or typing could still bring a
+window forward, and Mime stopped). Full run: 20 of 20 test files, 195 checks
+(docs/test-results/2026-12-10_2141.md).
