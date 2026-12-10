@@ -79,6 +79,7 @@ user32.PrintWindow.argtypes = [wintypes.HWND, wintypes.HDC, wintypes.UINT]
 user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
 user32.SetActiveWindow.argtypes = [wintypes.HWND]
 user32.SetActiveWindow.restype = wintypes.HWND
+user32.LockSetForegroundWindow.argtypes = [wintypes.UINT]
 user32.GetKeyboardState.argtypes = [ctypes.POINTER(ctypes.c_ubyte)]
 user32.SetKeyboardState.argtypes = [ctypes.POINTER(ctypes.c_ubyte)]
 user32.MapVirtualKeyW.argtypes = [wintypes.UINT, wintypes.UINT]

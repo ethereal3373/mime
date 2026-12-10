@@ -2018,3 +2018,26 @@ badge says 195 checks.
 What v0.9.1 brings: a click, typing or a key in a window you had switched
 away from no longer brings that window to the front (before, the guard
 caught it and stopped everything). Found while porting clicks to Rust.
+
+## Windows still jumped forward when Claude's app was in front (fix)
+
+Found while testing the Rust version (branch `rust`): with **Claude's own
+app in front**, the first click or typing of a Mime session brought a background window to the
+front, in both versions. Mime's own check caught it and stopped everything,
+but the window had already jumped.
+
+**Why:** Windows lets a program started by the app in front take the front
+**once**. Claude's app starts Claude Code, which starts Mime, so Mime
+inherited that one-time right, and the quiet activation (the v0.9.1 fix)
+used it.
+
+**The fix:** for the few milliseconds of the quiet activation, Mime locks the
+front (Windows' LockSetForegroundWindow), then unlocks it. The lock only
+works while Mime holds the right, and taking it gives the right up; without
+the right the lock simply fails and the step is quiet anyway.
+
+**Measured** (a fresh test window, Claude's app in front, `scratch` scripts
+not kept): before the fix, the first activation brought it forward every
+time (3 of 3, both versions; Mime stopped each time); with the fix, 0 of 4.
+Python tests: test_background_activation 16/16,
+test_server 17/17, test_monitors 7/7; then the full run for v0.9.2.
