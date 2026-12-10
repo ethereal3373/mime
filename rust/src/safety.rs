@@ -249,6 +249,8 @@ pub struct Safety {
     hotkey_allowed: Mutex<HashMap<isize, (u32, String)>>,
     /// What happened when the hotkeys were registered (for the log).
     pub hotkey_status: Mutex<String>,
+    /// Things to do when stopped (put moved windows back).
+    on_stop: Mutex<Vec<Box<dyn Fn() + Send>>>,
 }
 
 impl Safety {
@@ -265,6 +267,7 @@ impl Safety {
             stopped: AtomicBool::new(false),
             hotkey_allowed: Mutex::new(HashMap::new()),
             hotkey_status: Mutex::new("not started".into()),
+            on_stop: Mutex::new(Vec::new()),
         };
         if !config_path.exists() {
             return Ok(safety);
@@ -403,7 +406,14 @@ impl Safety {
         self.stopped.store(true, Ordering::SeqCst);
         beep(BEEP_STOP);
         eprintln!("mime: STOPPED {reason}");
-        // Putting moved windows back comes with the agent's screen (Rust step 7).
+        for action in self.on_stop.lock().unwrap_or_else(|p| p.into_inner()).iter() {
+            action();
+        }
+    }
+
+    /// Run `action` whenever Mime is stopped (the stop key or a rule break).
+    pub fn when_stopped(&self, action: impl Fn() + Send + 'static) {
+        self.on_stop.lock().unwrap_or_else(|p| p.into_inner()).push(Box::new(action));
     }
 
     /// Ctrl+Alt+F11: allow the window that is in front now, or remove it again.

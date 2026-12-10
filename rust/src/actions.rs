@@ -7,6 +7,7 @@
 //!   type_text   EM_REPLACESEL into a text field (Windows copies the text in)
 //!   press_keys  posted key messages; with Ctrl/Shift the target's thread
 //!               briefly *believes* they are held down (shared key state)
+//!   move_to_agent_screen / move_back   SetWindowPos, never activating
 //!   (Word and Excel: Rust step 8)
 //!
 //! Every action:
@@ -27,9 +28,12 @@ use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyboardState, MAPVK_VK_TO_VSC, MapVirtualKeyW, SetActiveWindow, SetKeyboardState,
 };
-use windows::Win32::UI::WindowsAndMessaging::{MSG, PM_NOREMOVE, PeekMessageW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    LSFW_LOCK, LSFW_UNLOCK, LockSetForegroundWindow, MSG, PM_NOREMOVE, PeekMessageW,
+};
 
 use crate::guard;
+use crate::monitors::{self, MoveError, Mover};
 use crate::picture;
 use crate::safety::{Refusal, Safety};
 use crate::win32;
@@ -159,11 +163,23 @@ fn make_active_quietly(safety: &Safety, hwnd: HWND) -> Result<(), ActionError> {
         let mut message = MSG::default();
         let _ = PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE);
         let our_thread = GetCurrentThreadId();
-        if !AttachThreadInput(our_thread, their_thread, true).as_bool() {
+        // A program started by the app in front may take the front ONCE, and
+        // Claude's own app may have started Claude Code (which started Mime)
+        // while in front. So the front is locked for these few milliseconds:
+        // that only works while Mime holds the right, and gives it up; without
+        // it the lock simply fails and this step is quiet anyway.
+        let locked = LockSetForegroundWindow(LSFW_LOCK).is_ok();
+        let attached = AttachThreadInput(our_thread, their_thread, true).as_bool();
+        if attached {
+            let _ = SetActiveWindow(hwnd);
+            let _ = AttachThreadInput(our_thread, their_thread, false);
+        }
+        if locked {
+            let _ = LockSetForegroundWindow(LSFW_UNLOCK);
+        }
+        if !attached {
             return Err(not_possible(NOT_PREPARED));
         }
-        let _ = SetActiveWindow(hwnd);
-        let _ = AttachThreadInput(our_thread, their_thread, false);
     }
     sleep(Duration::from_millis(50));
     if win32::foreground_window() != front {
@@ -455,6 +471,29 @@ pub fn press_keys(safety: &Safety, hwnd: HWND, keys: &str, point: Option<(i64, i
     })?;
     sent?;
     Ok(format!("Pressed {keys} in a '{}' control. {guard}", win32::class_name(target)))
+}
+
+// --- the agent's screen (Rust step 7) ------------------------------------------------------
+
+/// Move the window to the agent's screen without activating it (SetWindowPos).
+/// The window isn't made active first: moving needs no keyboard focus.
+pub fn move_to_agent_screen(safety: &Safety, mover: &Mover, hwnd: HWND) -> Result<String, ActionError> {
+    safety.check(hwnd)?;
+    let Some(monitor) = monitors::agent_monitor(&safety.config_path) else {
+        return Err(not_possible(
+            "There is no agent screen: the virtual monitor is not installed (and config.json names no agent_monitor).",
+        ));
+    };
+    let (moved, guard) = guarded(safety, hwnd, || mover.move_to(hwnd, &monitor))?;
+    let message = moved.map_err(|MoveError(text)| not_possible(&text))?;
+    Ok(format!("{message} {guard}"))
+}
+
+/// Put a window Mime moved back where it was.
+pub fn move_back(safety: &Safety, mover: &Mover, hwnd: HWND) -> Result<String, ActionError> {
+    safety.check(hwnd)?;
+    let (message, guard) = guarded(safety, hwnd, || mover.move_back(hwnd))?;
+    Ok(format!("{message} {guard}"))
 }
 
 #[cfg(test)]

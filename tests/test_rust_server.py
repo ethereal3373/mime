@@ -40,7 +40,9 @@ its own program, the case that used to jump to the front at the first click
 
 Typing and keys (Rust step 6) on the same fresh windows: the same answers,
 the same text in the field afterwards, the same refusals (Alt, unknown keys,
-not a text field). Tools not ported yet (moving windows) say so. Needs: Rust (else
+not a text field). Moving windows to the agent screen and back (Rust step 7):
+the same answers; the windows go back on exit, on the stop key, after a hard
+kill (the watchdog) and at the next start after a crash. Needs: Rust (else
 skipped) and the Notepad test window (scratch/test.txt).
 
 Run:  .venv\\Scripts\\python.exe -m tests.test_rust_server
@@ -424,7 +426,8 @@ def action_checks(check):
             server = Running(who)
             try:
                 minimized[who] = (server.picture(int(window)),
-                                  server.call("click", window_id=int(window), x=5, y=5)[:2])
+                                  server.call("click", window_id=int(window), x=5, y=5)[:2],
+                                  server.call("move_to_agent_screen", window_id=int(window))[:2])
             finally:
                 server.end()
     finally:
@@ -432,6 +435,138 @@ def action_checks(check):
     check("minimized window: the same refusal from both", minimized["Python"] == minimized["Rust"]
           and str(minimized["Rust"][0]).startswith("Not possible in the background: The window is minimized"),
           f"{minimized['Python']} / {minimized['Rust']}")
+
+
+def without_user_notes(answer):
+    """The guard's notes are about the USER (cursor moved, another window in
+    front), so they depend on what you do during the test: set aside."""
+    error, text = answer[:2]
+    return error, text.split(" - note: ")[0]
+
+
+def wait_until(condition, seconds):
+    end = time.time() + seconds
+    while time.time() < end and not condition():
+        time.sleep(0.1)
+    return condition()
+
+
+def mime_exe_processes():
+    """How many mime.exe processes run (servers and watchdogs)."""
+    listing = subprocess.run(["tasklist", "/FI", "IMAGENAME eq mime.exe", "/FO", "CSV", "/NH"],
+                             capture_output=True).stdout.decode("latin-1")   # (Windows' own language)
+    return listing.lower().count('"mime.exe"')
+
+
+def moving_checks(check):
+    """The agent's screen (Rust step 7): moving there and back, the same answers
+    from both; and the windows go back on exit, on the stop key, after a hard
+    kill (the watchdog), and at the next start after a crash."""
+    from mime.monitors import agent_monitor, monitor_of
+    from mime.paths import STATE_FILE
+    write_config({"allow": [{"program": "test_window.exe"}]})
+    agent = agent_monitor(CONFIG)
+    if agent is None:
+        check("moving windows: skipped, no agent screen (the virtual monitor is not installed)", True)
+        return
+    write_config({"allow": [{"program": "test_window.exe"}], "agent_monitor": agent["device"]})
+
+    def on_agent_screen(window):
+        where = monitor_of(win32.window_rect(window))
+        return bool(where) and where["device"] == agent["device"]
+
+    calls = ["move_back", "move_to_agent_screen", "move_to_agent_screen", "type_text", "move_back", "move_back"]
+    answers, seen = {}, {}
+    for who in ("Rust", "Python"):
+        process, window = open_test_window()
+        try:
+            original = win32.window_rect(window)
+            with Guard(window) as outside:
+                server = Running(who)
+                try:
+                    answers[who], places, exact = [], [], []
+                    for tool in calls:
+                        arguments = {"text": "typed on the agent screen"} if tool == "type_text" else {}
+                        answers[who].append(server.call(tool, window_id=int(window), **arguments)[:2])
+                        places.append(on_agent_screen(window))
+                        exact.append(win32.window_rect(window) == original)
+                    picture = None
+                    server.call("move_to_agent_screen", window_id=int(window))
+                    picture = unpack_png(server.picture(int(window)))
+                finally:
+                    server.end()                     # ends normally: must put the window back
+                back_on_exit = wait_until(lambda: win32.window_rect(window) == original, 5)
+            seen[who] = dict(places=places, back_exactly=exact[4], back_on_exit=back_on_exit,
+                             picture=picture is not None, front=win32.user32.GetForegroundWindow() == window,
+                             fake=outside.watcher.injected_mouse + outside.watcher.injected_keys,
+                             original=original)
+        finally:
+            process.kill()
+            time.sleep(0.3)
+    for tool, python_answer, rust_answer in zip(calls, answers["Python"], answers["Rust"]):
+        check(f"{tool}: same answer", without_user_notes(python_answer) == without_user_notes(rust_answer),
+              f"\n       Python: {python_answer}\n       Rust:   {rust_answer}")
+    check("  ...the Rust answers: not moved, moved, already there, typed, moved back, not moved",
+          [without_user_notes(a)[1].split(" guard:")[0] for a in answers["Rust"][:3]] ==
+          ["This window was not moved by Mime.", f"Moved to {agent['device']}.", "The window is already on that screen."]
+          and without_user_notes(answers["Rust"][4])[1].startswith("Moved back to where it was.")
+          and all("guard: PASS" in a[1] for a in answers["Rust"]), str(answers["Rust"])[:300])
+    for who in ("Rust", "Python"):
+        places = seen[who]["places"]
+        check(f"{who}: on the agent screen after moving, back exactly after move_back; a picture there; "
+              "back when the server ends; never in front, no fake input",
+              places == [False, True, True, True, False, False] and seen[who]["back_exactly"] and seen[who]["picture"]
+              and seen[who]["back_on_exit"] and not seen[who]["front"] and not seen[who]["fake"], str(seen[who]))
+
+    # The stop key, and a hard kill of the server's whole process tree (the watchdog).
+    for who in ("Rust", "Python"):
+        process, window = open_test_window()
+        try:
+            original = win32.window_rect(window)
+            server = Running(who)
+            try:
+                server.call("move_to_agent_screen", window_id=int(window))
+                away = on_agent_screen(window)
+                server.press_stop_key()
+                back = wait_until(lambda: win32.window_rect(window) == original, 5)
+            finally:
+                server.end()
+            check(f"{who}: the stop key puts the moved window back", away and back, f"away={away} back={back}")
+
+            server = Running(who)
+            server.call("move_to_agent_screen", window_id=int(window))
+            away = on_agent_screen(window)
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(server.process.pid)], capture_output=True)
+            back = wait_until(lambda: win32.window_rect(window) == original, 5)
+            check(f"{who}: server killed hard: the watchdog puts the window back", away and back,
+                  f"away={away} back={back}")
+        finally:
+            process.kill()
+            time.sleep(0.3)
+    check("  ...and no Rust watchdog is left running afterwards",
+          wait_until(lambda: mime_exe_processes() == 0, 5), f"{mime_exe_processes()} mime.exe running")
+
+    # Left over by a crash with no watchdog (e.g. the PC lost power): the next
+    # start puts it back. Here: moved by hand, listed under a process that ended.
+    process, window = open_test_window()
+    try:
+        original = win32.window_rect(window)
+        gone = subprocess.Popen(["cmd", "/c", "exit"])
+        gone.wait()
+        x, y = agent["work"][0] + 50, agent["work"][1] + 50
+        win32.user32.SetWindowPos(window, None, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010)  # NOSIZE|NOZORDER|NOACTIVATE
+        STATE_FILE.write_text(json.dumps({"owner_pid": gone.pid, "windows": [
+            {"hwnd": int(window), "pid": win32.thread_and_process(window)[1], "rect": list(original)}]}),
+            encoding="utf-8")
+        server = Running("Rust")
+        try:
+            server.call("list_windows")
+        finally:
+            server.end()
+        check("Rust: at start, a window left by a crashed earlier run goes back",
+              wait_until(lambda: win32.window_rect(window) == original, 3), str(win32.window_rect(window)))
+    finally:
+        process.kill()
 
 
 def safety_checks(check):
@@ -460,23 +595,21 @@ def safety_checks(check):
             rust_busy = busy_answer[1]
     check("BUSY: the same words from both", python_busy == rust_busy, f"{python_busy} / {rust_busy}")
 
-    # Other windows, and tools not ported yet (with the allowed Notepad window).
+    # Other windows, and move_back on an allowed window that wasn't moved.
     answers = {}
     for who in SERVERS:
         server = Running(who)
         try:
             taskbar = win32.user32.FindWindowW("Shell_TrayWnd", None)
             answers[who] = [server.call("click", window_id=65548, x=1, y=1)[:2],
-                            server.call("move_back", window_id=int(taskbar or 0))[:2]]
-            if who == "Rust":   # (only Rust: Python would really do it)
-                answers[who].append(server.call("move_back", window_id=int(notepad or 0))[:2])
+                            server.call("move_back", window_id=int(taskbar or 0))[:2],
+                            without_user_notes(server.call("move_back", window_id=int(notepad or 0)))]
         finally:
             server.end()
     check("not allowed: unknown window, the taskbar (same words)", answers["Python"][:2] == answers["Rust"][:2],
           f"{answers['Python'][:2]} / {answers['Rust'][:2]}")
-    error, text = answers["Rust"][2]
-    check("Rust: a tool not ported yet says so (allowed window)", notepad and error
-          and "isn't in the Rust version" in text, text[:100])
+    check("move_back on Notepad (never moved): the same answer", notepad and answers["Python"][2] == answers["Rust"][2]
+          and answers["Rust"][2][1].startswith("This window was not moved by Mime."), str(answers)[:200])
 
     # The stop key.
     stopped = {}
@@ -587,6 +720,7 @@ def main():
 
     safety_checks(check)
     action_checks(check)
+    moving_checks(check)
 
     # The Python guard, from outside, watches mime.exe through a whole session.
     write_config({"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]})

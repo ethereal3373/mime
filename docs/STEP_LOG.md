@@ -2272,3 +2272,39 @@ time (3 of 3, both versions; Mime stopped each time); with the fix, 0 of 4.
 Python tests on this branch: test_background_activation 16/16,
 test_server 17/17, test_monitors 7/7. The released v0.9.1 still has this
 bug until a v0.9.2 carries the fix.
+
+## Rust step 7: the agent's screen, moving windows, the watchdog
+
+`mime.exe` can now move windows to Claude's own (virtual) screen and back,
+the same way as the Python version:
+- **move_to_agent_screen / move_back:** SetWindowPos with "don't activate,
+  don't change the order", so the window never comes to the front. The agent
+  screen is the Virtual Display Driver's monitor, or `agent_monitor` in
+  config.json. Maximized windows stay maximized; minimized ones are refused.
+- **Where a window came from** is written down *before* it moves, in the same
+  small file as the Python version (`%LOCALAPPDATA%\mime\moved-windows.json`:
+  window numbers, process ids and positions, no titles).
+- **Every moved window goes back:** when the server ends, on the stop key, and
+  after a crash. The watchdog is `mime.exe watchdog` (no Python needed), started
+  with the first move, outside the server's process tree; it sleeps until the
+  server ends, puts the windows back and exits. The next start also puts back
+  anything a crash left listed.
+- Also in this step: the fix "Windows still jumped forward when Claude's app
+  was in front" (entry above), in Rust too.
+
+**Tests:** `test_rust_server` 105 of 105. New, on a fresh test window per
+server:
+- move_back before moving, moving there, again, typing while there, back,
+  back again: the same answers from both. The window is on the agent screen,
+  then back at exactly the same place, a picture works there, it goes back
+  when the server ends, never in front, no fake input;
+- the stop key puts it back; killing the server's whole process tree hard:
+  the watchdog puts it back, and no watchdog is left running afterwards;
+- a window left by a "crash" with no watchdog goes back at the next start;
+- minimized: the same refusal from both.
+`cargo test` 11 of 11. `mime.exe` still contains no fake-input function.
+
+**Measured** (60 s idle after work): Rust server 0% CPU, 9.6 MB (1.6 MB of
+its own); Python 0% CPU, 25.1 MB (14.0 MB). The Rust watchdog, while waiting:
+0 CPU seconds in 60 s, 6.8 MB (1.0 MB of its own); it runs only after a
+window was moved. `mime.exe` is 782 KB.

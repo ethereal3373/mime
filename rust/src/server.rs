@@ -20,6 +20,7 @@ use windows::Win32::Foundation::HWND;
 
 use crate::hotkeys::{Hotkeys, Marker};
 use crate::mcp::{Answer, Server, ToolError};
+use crate::monitors::{self, Mover};
 use crate::paths;
 use crate::actions::{self, ActionError, CHROMIUM_CLASSES};
 use crate::safety::{self, Safety};
@@ -103,6 +104,8 @@ fn list_windows(safety: &Safety, notice: &[String]) -> Value {
 struct Lead {
     hotkeys: Option<Hotkeys>,
     new_rules_notice: Vec<String>,
+    /// Moves windows to the agent's screen; the watchdog starts with the first move.
+    mover: Option<Mover>,
 }
 
 /// Lead if no other server does. True = this server leads. Runs on the worker
@@ -114,7 +117,15 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>) -> bool 
     if !marker.try_take_lead() {
         return false;
     }
-    // Putting back windows left by a crashed earlier run comes in Rust step 7.
+    let leftovers = monitors::restore_all(&paths::state_file(), true); // after a crash of an earlier run
+    if leftovers > 0 {
+        eprintln!("mime: put {leftovers} window(s) back after an earlier crash");
+    }
+    lead.mover = Some(Mover::new(paths::state_file(), true));
+    // The stop key (or a rule break): every moved window goes back.
+    safety.when_stopped(|| {
+        monitors::restore_all(&paths::state_file(), false);
+    });
     let new_rules = safety.new_rules_since_last_start();
     if !new_rules.is_empty() {
         safety.beep_attention(); // the "attention" sound; takes no focus
@@ -123,7 +134,7 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>) -> bool 
     }
     lead.hotkeys = Some(Hotkeys::start(Arc::clone(safety)));
     eprintln!(
-        "mime: ready (Rust version, step 3 of docs/rust-plan.md). Hotkeys: {}. Config: {} ({} rule(s)).",
+        "mime: ready (Rust version, step 7 of docs/rust-plan.md). Hotkeys: {}. Config: {} ({} rule(s)).",
         safety.hotkey_status.lock().unwrap_or_else(|p| p.into_inner()),
         safety.config_path.display(),
         safety.rule_count()
@@ -158,6 +169,14 @@ fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, mar
         "type_text" => actions::type_text(safety, hwnd, &text("text", ""), point(),
                                           arguments.get("replace_all").and_then(Value::as_bool).unwrap_or(false)).map(Answer::Text),
         "press_keys" => actions::press_keys(safety, hwnd, &text("keys", ""), point()).map(Answer::Text),
+        "move_to_agent_screen" | "move_back" => {
+            let mover = lead.mover.as_ref().expect("the lead has a mover");
+            if name == "move_back" {
+                actions::move_back(safety, mover, hwnd).map(Answer::Text)
+            } else {
+                actions::move_to_agent_screen(safety, mover, hwnd).map(Answer::Text)
+            }
+        }
         "scroll" => actions::scroll(safety, hwnd, number("x", 0), number("y", 0), &text("direction", "down"),
                                     number("amount", 3)).map(Answer::Text),
         _ => match safety.check(hwnd) {
@@ -208,9 +227,10 @@ pub fn main() -> i32 {
         Box::new(move |name: &str, arguments: &Map<String, Value>| call_tool(name, arguments, &lead, &marker, &safety))
     };
     server.run(on_start, handler);
-    // Claude Code closed the conversation. Only the lead has hotkeys to end
-    // (and, from Rust step 7, windows to put back).
+    // Claude Code closed the conversation. Only the lead has windows to put
+    // back and hotkeys to end.
     if let Some(hotkeys) = &lead.lock().unwrap_or_else(|p| p.into_inner()).hotkeys {
+        monitors::restore_all(&paths::state_file(), false);
         hotkeys.stop_listening();
     }
     0

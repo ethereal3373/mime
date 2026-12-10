@@ -13,6 +13,7 @@
 mod actions;
 mod guard;
 mod mcp;
+mod monitors;
 mod hotkeys;
 mod paths;
 mod picture;
@@ -31,6 +32,8 @@ fn main() {
 
     let code = match words.first().map(String::as_str) {
         Some("serve") => server::main(),
+        // started by the server itself with the first moved window (monitors.rs)
+        Some("watchdog") => monitors::watchdog_main(&words[1..]),
         Some("--version") => {
             println!("mime {VERSION} (Rust)");
             0
