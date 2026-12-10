@@ -46,6 +46,10 @@ class Violation(Exception):
     """The guard caught the tool breaking a rule; everything is now stopped."""
 
 
+GA_ROOTOWNER = 3
+NOT_PREPARED = ("This window could not be made ready for background input (Windows refused), so a "
+                "click or key there could bring it to the front.")
+
 CHROMIUM_CLASSES = {"Chrome_WidgetWin_0", "Chrome_WidgetWin_1", "Chrome_RenderWidgetHostHWND"}
 
 # Keys press_keys understands, name -> virtual-key code.
@@ -115,8 +119,55 @@ class Actions:
     def _is_chromium(hwnd):
         return win32.class_name(hwnd) in CHROMIUM_CLASSES
 
-    def _guarded(self, hwnd, action):
-        """Run 'action' inside the Guard; stop everything on a tool violation."""
+    def _make_active_quietly(self, hwnd):
+        """Make hwnd its own program's active window WITHOUT bringing it forward.
+
+        Each program remembers which of its windows is "active"; when the user
+        switches to another program, that is cleared. A click (or key) into a
+        text field makes the field take the keyboard focus, which activates its
+        window - and a program activating itself is allowed to take the front.
+        So Mime does the activating first, on the program's behalf: it shares
+        the program's input state for a moment (AttachThreadInput) and calls
+        SetActiveWindow. Mime itself has no right to the front, so Windows
+        keeps the window in the background (measured: docs/STEP_LOG.md).
+
+        Windows then announces "a window came to the front" although none did,
+        so this runs BEFORE the guard starts, with its own check: if the front
+        window changed anyway, everything stops."""
+        their_thread, _ = win32.thread_and_process(hwnd)
+        info = _GUITHREADINFO()
+        info.cbSize = ctypes.sizeof(info)
+
+        def active_here():
+            if not user32.GetGUIThreadInfo(their_thread, ctypes.byref(info)) or not info.hwndActive:
+                return False
+            # the window itself, or one of its own dialogs, is active
+            return info.hwndActive == hwnd or user32.GetAncestor(info.hwndActive, GA_ROOTOWNER) == hwnd
+
+        if active_here():
+            return
+        front = user32.GetForegroundWindow()
+        our_thread = kernel32.GetCurrentThreadId()
+        if not user32.AttachThreadInput(our_thread, their_thread, True):
+            raise NotPossible(NOT_PREPARED)
+        try:
+            user32.SetActiveWindow(hwnd)
+        finally:
+            user32.AttachThreadInput(our_thread, their_thread, False)
+        time.sleep(0.05)
+        if user32.GetForegroundWindow() != front:
+            self.safety.stop("because preparing a window brought it to the front")
+            raise Violation("Preparing the window for background input brought it to the front. "
+                            "Everything is STOPPED.")
+        if not active_here():
+            raise NotPossible(NOT_PREPARED)
+
+    def _guarded(self, hwnd, action, prepare_input=True):
+        """Run 'action' inside the Guard; stop everything on a tool violation.
+        prepare_input: first make the window active inside its own program,
+        quietly (see _make_active_quietly); not needed to move a window."""
+        if prepare_input:
+            self._make_active_quietly(hwnd)
         with Guard(hwnd) as guard:
             result = action()
         if guard.tool_violations:
@@ -413,14 +464,15 @@ class Actions:
             raise NotPossible("There is no agent screen: the virtual monitor is not installed "
                               "(and config.json names no agent_monitor).")
         try:
-            message, guard = self._guarded(hwnd, lambda: self.mover.move_to(hwnd, monitor))
+            message, guard = self._guarded(hwnd, lambda: self.mover.move_to(hwnd, monitor),
+                                          prepare_input=False)
         except MoveError as error:
             raise NotPossible(str(error)) from error
         return f"{message} {guard}"
 
     def move_back(self, hwnd):
         self.safety.check(hwnd)
-        message, guard = self._guarded(hwnd, lambda: self.mover.move_back(hwnd))
+        message, guard = self._guarded(hwnd, lambda: self.mover.move_back(hwnd), prepare_input=False)
         return f"{message} {guard}"
 
 

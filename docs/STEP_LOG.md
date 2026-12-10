@@ -2105,3 +2105,72 @@ failing with BUSY answers.
 **Measured** (60 s idle after work): Rust 0% CPU, 8.2 MB (1.4 MB of its own);
 Python 0% CPU, 23.5 MB (13.9 MB). The guard runs only during an action,
 so idle use doesn't change. `mime.exe` is 570 KB.
+
+## Windows you left no longer jump to the front (v0.9.1)
+
+**What was wrong.** Found while porting clicks to Rust (Rust step 5): the
+first click into a window you had left could bring that window to the
+front. The guard always caught it and stopped everything, so nothing went
+unnoticed, but the window still jumped. Both versions did it.
+
+**Why.** Each program remembers which of its windows is "active". When
+you switch to another program, that is cleared (measured: the Notepad
+test window in the background had no active window). A posted click into
+a text field makes the field take the keyboard focus (SetFocus), which
+activates its window, and a program that activates itself this way is
+allowed to take the front. Measured with fresh windows: whichever version
+clicked first was stopped by its guard, and the second one passed, because
+by then the window was active. When a script asked Windows directly to
+bring a window forward (SetForegroundWindow), Windows refused: the
+protection itself works; the program's own reaction to the click was the
+way through. This is also the unexplained alarm from Stage 5 ("a freshly
+started Notepad brings itself forward once").
+
+**The fix** (`Actions._make_active_quietly`). Before a click, typing or a
+key, if the window isn't active inside its own program, Mime makes it
+active itself: it shares the program's input state for a moment
+(AttachThreadInput, as press_keys already does) and calls SetActiveWindow.
+Mime has no right to the front, so Windows keeps the window where it is.
+Measured: on Notepad, the window was in front 0 times in 200,000 checks
+during this step, and the click afterwards passed the guard; on a fresh
+test window, 1.5 million checks in half a second, never in front.
+
+Windows still *announces* "a window came to the front" during this step,
+although none did (at that moment your window was the front window). So
+the step runs just before the guard starts, with its own check: if the
+front window changed anyway, everything stops, like a guard alarm. The
+guard's rules for the action itself are unchanged. Moving a window doesn't
+need this step and skips it.
+
+**New test:** `test_background_activation` opens fresh windows in exactly
+that state and clicks, types and presses a key in each: the window was not
+active before, the guard says PASS, the window is active afterwards and
+not in front, and a second guard around everything sees no fake input.
+With the fix switched off, the same click is stopped by the guard.
+
+**Test runs** (all committed in docs/test-results):
+- 18:25 (not kept, a setup mistake): the first run, from a separate copy
+  of the project (a git worktree) whose scratch folder didn't have the
+  Notepad test file, and the Office test windows weren't open.
+- [18:28](test-results/2026-12-10_1828.md): 19 of 20. The preview check
+  failed because the Office spike had left the Excel test window on the
+  agent screen, so Notepad appeared behind it. Moved away: passed.
+- [18:31](test-results/2026-12-10_1831.md): 18 of 20, while the PC was in
+  use (cursor moving, windows switched). The new test's "front window
+  unchanged" check failed because you switched windows. It now checks
+  what Mime must never do (the test window in front) and only notes your
+  switching. Word's link click also failed once; alone it passed.
+- [18:34](test-results/2026-12-10_1834.md): **20 of 20, 195 checks OK.**
+
+**Idle use** (60 s after work): 0.0 s CPU, 25.7 MB (14.9 MB private).
+
+## Release v0.9.1: windows you left stay in the background
+
+A fix release. The last full run passed: all 20 test files, 195 checks
+(docs/test-results, 2026-12-10 18:34). Version 0.9.1 is set in the three
+places, the install links and the marketplace point to v0.9.1, and the
+badge says 195 checks.
+
+What v0.9.1 brings: a click, typing or a key in a window you had switched
+away from no longer brings that window to the front (before, the guard
+caught it and stopped everything). Found while porting clicks to Rust.
