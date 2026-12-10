@@ -18,6 +18,10 @@ publish = false                # never uploaded to Rust's public library site
 # preserve_order: keys stay in the order they were written ("window_id" first).
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 
+# Compressing screenshots into PNG (the same "deflate" Python's zlib does).
+# Pure Rust, no C code; also used by Rust's own tools.
+miniz_oxide = "0.9.1"
+
 # Microsoft's own Rust library for Windows' functions. Only the parts Mime
 # uses are switched on ("features"), so the program stays small.
 windows = { version = "0.101.0", features = [
@@ -30,6 +34,8 @@ windows = { version = "0.101.0", features = [
     "Win32_Security",                # needed by CreateMutexW (the "one server" lock)
     "Win32_UI_Accessibility",        # the guard: "which window came to the front?"
     "Win32_System_LibraryLoader",    # the guard: installing its watchers
+    "Win32_Graphics_Gdi",            # screenshots and points inside windows
+    "Win32_Storage_Xps",             # PrintWindow (the screenshot) lives here
 ] }
 
 # How the finished program is built ("cargo build --release").

@@ -8,12 +8,14 @@
 //!   safety.rs  which windows are allowed        paths.rs   where files live
 //!   win32.rs   the Windows functions Mime uses  hotkeys.rs the user's keys, "one server leads"
 //!   guard.rs   proves an action broke no rule    actions.rs what the agent can do
+//!   picture.rs a window's picture as PNG
 
 mod actions;
 mod guard;
 mod mcp;
 mod hotkeys;
 mod paths;
+mod picture;
 mod safety;
 mod server;
 mod win32;

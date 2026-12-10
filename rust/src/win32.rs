@@ -4,13 +4,15 @@
 //! A "window handle" (HWND) is Windows' number for one window. Mime passes it
 //! to Claude as `window_id`.
 
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GA_ROOT, GetAncestor, GetClassNameW, GetWindowRect,
-    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
+    CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, ChildWindowFromPointEx, EnumChildWindows, EnumWindows,
+    GA_ROOT, GA_ROOTOWNER, GUITHREADINFO, GetAncestor, GetForegroundWindow, GetGUIThreadInfo, GetClassNameW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
+    IsIconic, IsWindow, IsWindowVisible, PostMessageW,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -109,4 +111,76 @@ pub fn child_windows(parent: HWND) -> Vec<HWND> {
     let mut found: Vec<HWND> = Vec::new();
     let _ = unsafe { EnumChildWindows(Some(parent), Some(collect), LPARAM(&mut found as *mut _ as isize)) };
     found
+}
+
+// --- for actions (Rust step 5) ------------------------------------------------
+
+pub const WM_VSCROLL: u32 = 0x0115;
+pub const WM_LBUTTONDOWN: u32 = 0x0201;
+pub const WM_LBUTTONUP: u32 = 0x0202;
+pub const WM_LBUTTONDBLCLK: u32 = 0x0203;
+pub const WM_RBUTTONDOWN: u32 = 0x0204;
+pub const WM_RBUTTONUP: u32 = 0x0205;
+pub const WM_MOUSEWHEEL: u32 = 0x020A;
+pub const MK_LBUTTON: usize = 0x0001;
+pub const MK_RBUTTON: usize = 0x0002;
+pub const SB_LINEUP: usize = 0;
+pub const SB_LINEDOWN: usize = 1;
+pub const WHEEL_DELTA: i32 = 120;
+
+/// Pack two 16-bit coordinates into one number (low = x, high = y).
+pub fn make_lparam(x: i32, y: i32) -> isize {
+    (((y & 0xFFFF) << 16) | (x & 0xFFFF)) as isize
+}
+
+/// The innermost visible child window of `top` under a screen point, and the
+/// point relative to that child. Unlike WindowFromPoint this ignores any
+/// OTHER window covering the point on screen: it only looks inside `top`.
+pub fn deepest_child_at(top: HWND, screen_x: i32, screen_y: i32) -> (HWND, i32, i32) {
+    let mut current = top;
+    loop {
+        let mut point = POINT { x: screen_x, y: screen_y };
+        let _ = unsafe { ScreenToClient(current, &mut point) };
+        let child = unsafe { ChildWindowFromPointEx(current, point, CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT) };
+        if child.0.is_null() || child == current {
+            return (current, point.x, point.y);
+        }
+        current = child;
+    }
+}
+
+/// PostMessage: put a message in the window's queue and return at once.
+/// If Windows refuses because the app runs as administrator (we don't),
+/// says so in the same words as the Python version.
+pub fn post_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> Result<(), String> {
+    match unsafe { PostMessageW(Some(hwnd), message, WPARAM(wparam), LPARAM(lparam)) } {
+        Ok(()) => Ok(()),
+        Err(error) if error.code() == ERROR_ACCESS_DENIED.to_hresult() => {
+            Err("Windows blocked the message (the app probably runs as administrator)".into())
+        }
+        Err(error) => Err(format!("PostMessage failed (Windows error {})", error.code().0 & 0xFFFF)),
+    }
+}
+
+// --- making a window active inside its own program (see actions.rs) --------------
+
+/// The thread that owns a window (its "program", as far as input goes).
+pub fn thread_id(hwnd: HWND) -> u32 {
+    unsafe { GetWindowThreadProcessId(hwnd, None) }
+}
+
+/// The window that is active inside that thread, if any.
+pub fn active_window_of_thread(thread: u32) -> Option<HWND> {
+    let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    unsafe { GetGUIThreadInfo(thread, &mut info) }.ok()?;
+    (!info.hwndActive.0.is_null()).then_some(info.hwndActive)
+}
+
+/// The top window that owns `hwnd` (for a dialog: the window it belongs to).
+pub fn root_owner(hwnd: HWND) -> HWND {
+    unsafe { GetAncestor(hwnd, GA_ROOTOWNER) }
+}
+
+pub fn foreground_window() -> HWND {
+    unsafe { GetForegroundWindow() }
 }

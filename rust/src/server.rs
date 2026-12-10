@@ -21,7 +21,8 @@ use windows::Win32::Foundation::HWND;
 use crate::hotkeys::{Hotkeys, Marker};
 use crate::mcp::{Answer, Server, ToolError};
 use crate::paths;
-use crate::safety::{self, Refusal, Safety};
+use crate::actions::{self, ActionError, CHROMIUM_CLASSES};
+use crate::safety::{self, Safety};
 use crate::win32;
 
 pub const INSTRUCTIONS: &str = "\
@@ -52,7 +53,6 @@ const TOOLS: &str = r#"[
 
 /// Windows of Chrome, Edge and apps built like them (Electron): they ignore
 /// background input, so Mime can only read and screenshot them.
-const CHROMIUM_CLASSES: &[&str] = &["Chrome_WidgetWin_0", "Chrome_WidgetWin_1", "Chrome_RenderWidgetHostHWND"];
 
 /// The windows Mime moved to the agent screen (window_ids), from moved-windows.json.
 fn moved_windows() -> Vec<i64> {
@@ -144,13 +144,22 @@ fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, mar
     }
     let window_id = arguments.get("window_id").and_then(Value::as_i64).unwrap_or(0);
     let hwnd = HWND(window_id as isize as *mut std::ffi::c_void);
-    match safety.check(hwnd) {
-        Err(Refusal::Stopped(text)) => Err(ToolError(format!("STOPPED: {text}"))),
-        Err(Refusal::NotAllowed(text)) => Err(ToolError(format!("Not allowed: {text}"))),
-        Ok(()) => Err(ToolError(format!(
-            "{name} isn't in the Rust version of Mime yet (see docs/rust-plan.md). Use the released Python version for now."
-        ))),
-    }
+    let number = |key: &str, default: i64| arguments.get(key).and_then(Value::as_i64).unwrap_or(default);
+    let text = |key: &str, default: &'static str| arguments.get(key).and_then(Value::as_str).unwrap_or(default).to_string();
+    let answer = match name {
+        "screenshot_window" => actions::screenshot(safety, hwnd).map(Answer::Image),
+        "click" => actions::click(safety, hwnd, number("x", 0), number("y", 0), &text("button", "left"),
+                                  arguments.get("double").and_then(Value::as_bool).unwrap_or(false)).map(Answer::Text),
+        "scroll" => actions::scroll(safety, hwnd, number("x", 0), number("y", 0), &text("direction", "down"),
+                                    number("amount", 3)).map(Answer::Text),
+        _ => match safety.check(hwnd) {
+            Err(refusal) => Err(ActionError::from(refusal)),
+            Ok(()) => Err(ActionError::Other(format!(
+                "{name} isn't in the Rust version of Mime yet (see docs/rust-plan.md). Use the released Python version for now."
+            ))),
+        },
+    };
+    answer.map_err(|error| ToolError(error.text()))
 }
 
 /// Start the server; returns the program's exit code.

@@ -27,19 +27,33 @@ The Python guard watches mime.exe through a whole session from outside (a
 checker in another language can't share the program's mistakes), and
 mime.exe must not contain any function that makes fake input.
 
-The tools other than list_windows aren't ported yet: with an allowed window
-they say so. Needs: `cargo build --release` in rust/ (else skipped), and the
-Notepad test window (scratch/test.txt).
+Actions (Rust step 5): screenshots of Notepad (drawn with DirectX) and of a
+test window (the same picture, pixel by pixel); click and scroll in the test
+window (the same answers, guard PASS); a minimized window (the same refusal).
+Each server is watched from outside by the Python guard: no fake input, and
+the window, made active inside its program first, never in front.
+
+The test window (rust/examples/test_window.rs) is a plain Windows text box
+the test opens in the background, fresh for each server: never active inside
+its own program, the case that used to jump to the front at the first click
+(fixed in v0.9.1). Notepad can't be put back into that state on demand.
+
+Tools not ported yet (typing, keys, moving windows) say so. Needs: Rust (else
+skipped) and the Notepad test window (scratch/test.txt).
 
 Run:  .venv\\Scripts\\python.exe -m tests.test_rust_server
 """
 
 import asyncio
+import base64
+import ctypes
 import json
 import os
+import struct
 import subprocess
 import sys
 import time
+import zlib
 from pathlib import Path
 
 from mcp import ClientSession
@@ -171,6 +185,13 @@ class Running:
         return (bool(result.get("isError")), result["content"][0].get("text", "(a picture)"),
                 result.get("structuredContent"))
 
+    def picture(self, window_id):
+        """screenshot_window's PNG bytes (in memory only), or its error text."""
+        result = self.request("tools/call", {"name": "screenshot_window",
+                                             "arguments": {"window_id": window_id}})["result"]
+        content = result["content"][0]
+        return base64.b64decode(content["data"]) if content["type"] == "image" else content["text"]
+
     def press_stop_key(self):
         """What Windows does when Ctrl+Alt+F12 is pressed: a WM_HOTKEY message (id 1)
         to the thread that registered it. Sent to every thread of the server."""
@@ -216,6 +237,161 @@ def threads_of(pids):
     return threads
 
 
+def cursor_position():
+    point = (ctypes.c_long * 2)()
+    win32.user32.GetCursorPos(point)
+    return tuple(point)
+
+
+def unpack_png(png):
+    """(width, height, pixel rows) of a PNG made by Mime; None if it isn't one."""
+    if not isinstance(png, bytes) or not png.startswith(b"\x89PNG\r\n\x1a\n"):
+        return None
+    position, chunks = 8, {}
+    while position < len(png):
+        length, kind = struct.unpack(">I4s", png[position:position + 8])
+        data = png[position + 8:position + 8 + length]
+        if zlib.crc32(kind + data) != struct.unpack(">I", png[position + 8 + length:position + 12 + length])[0]:
+            return None
+        chunks[kind] = chunks.get(kind, b"") + data
+        position += 12 + length
+    width, height = struct.unpack(">II", chunks[b"IHDR"][:8])
+    return width, height, zlib.decompress(chunks[b"IDAT"])
+
+
+CARGO = Path(os.environ.get("USERPROFILE", "")) / ".cargo" / "bin" / "cargo.exe"
+TEST_WINDOW = ROOT / "rust" / "target" / "release" / "examples" / "test_window.exe"
+
+
+def active_inside_its_program(window):
+    """True if 'window' is its own program's active window (GetGUIThreadInfo)."""
+    from mime.guard import _GUITHREADINFO
+    info = _GUITHREADINFO()
+    info.cbSize = ctypes.sizeof(info)
+    win32.user32.GetGUIThreadInfo(win32.thread_and_process(window)[0], ctypes.byref(info))
+    return info.hwndActive == window
+
+
+def open_test_window():
+    """Start a fresh test window (rust/examples/test_window.rs) without it
+    coming to the front: never active inside its own program, the case that
+    used to jump forward at the first click. Returns (process, window)."""
+    subprocess.run([CARGO, "build", "--release", "--quiet", "--example", "test_window"], cwd=ROOT / "rust",
+                   check=True)
+    startup = subprocess.STARTUPINFO()
+    startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startup.wShowWindow = 4                                  # SW_SHOWNOACTIVATE
+    process = subprocess.Popen([str(TEST_WINDOW)], startupinfo=startup)
+    for _ in range(50):
+        time.sleep(0.1)
+        found = [h for h in win32.top_level_windows() if win32.class_name(h) == "MimeTestWindow"
+                 and win32.thread_and_process(h)[1] == process.pid]
+        if found:
+            time.sleep(0.5)                                  # let it finish opening
+            return process, found[0]
+    process.kill()
+    raise RuntimeError("the test window did not open")
+
+
+def action_checks(check):
+    """Screenshots, clicks and scrolling: the same answers from both, and from
+    outside: no fake input, the target never in front."""
+    write_config({"allow": [{"program": "notepad.exe", "title_contains": "test.txt"},
+                            {"program": "test_window.exe"}]})
+
+    # Screenshots of Notepad (drawn with DirectX: the hard case).
+    notepad = next((h for h in win32.top_level_windows() if win32.class_name(h) == "Notepad"
+                    and "test.txt" in win32.window_text(h)), None)
+    pictures = {}
+    for who in ("Rust", "Python"):
+        server = Running(who)
+        try:
+            pictures[who] = server.picture(int(notepad or 0))
+        finally:
+            server.end()
+    python_png, rust_png = unpack_png(pictures["Python"]), unpack_png(pictures["Rust"])
+    left, top, right, bottom = win32.window_rect(notepad or 0)
+    check("screenshot of Notepad: Rust makes a correct PNG (checksums, size)", rust_png is not None
+          and rust_png[:2] == (right - left, bottom - top), str(pictures["Rust"])[:100])
+    if python_png and rust_png:
+        rows_p, rows_r = python_png[2], rust_png[2]
+        different = sum(a != b for a, b in zip(rows_p, rows_r)) if len(rows_p) == len(rows_r) else -1
+        check("  ...the same picture as Python's (pixel by pixel)",
+              python_png[:2] == rust_png[:2] and 0 <= different <= len(rows_p) // 100,
+              f"{different} different bytes of {len(rows_p)}")
+
+    # Clicks and scrolling: each server gets its own FRESH test window (not
+    # active inside its program), watched from outside.
+    calls = [("click", dict(x=320, y=240)),
+             ("click", dict(x=320, y=240, double=True)),
+             ("scroll", dict(x=320, y=240, direction="down", amount=2)),
+             ("scroll", dict(x=320, y=240, direction="up", amount=2)),
+             ("scroll", dict(x=320, y=240, amount=0)),                # becomes 1
+             ("click", dict(x=645, y=5)),                             # outside the 640 x 480 window
+             ("click", dict(x=-1, y=5))]
+    answers, outside, fresh, active_after, in_front, test_pictures = {}, {}, {}, {}, {}, {}
+    for who in ("Rust", "Python"):
+        process, window = open_test_window()
+        try:
+            fresh[who] = not active_inside_its_program(window)
+            with Guard(window) as outside[who]:
+                server = Running(who)
+                try:
+                    test_pictures[who] = server.picture(int(window))
+                    answers[who] = [server.call(tool, window_id=int(window), **arguments)[:2]
+                                    for tool, arguments in calls]
+                finally:
+                    server.end()
+            active_after[who] = active_inside_its_program(window)
+            in_front[who] = win32.user32.GetForegroundWindow() == window
+        finally:
+            process.kill()
+            time.sleep(0.3)
+    python_png, rust_png = unpack_png(test_pictures["Python"]), unpack_png(test_pictures["Rust"])
+    check("screenshot of the test window: the same picture from both", python_png is not None
+          and python_png == rust_png)
+    def without_notes(answer):
+        """The guard's notes are about the USER (cursor moved, another window in
+        front), so they depend on what you do during the test: set aside."""
+        error, text = answer
+        return error, text.split(" - note: ")[0]
+
+    for (tool, arguments), python_answer, rust_answer in zip(calls, answers["Python"], answers["Rust"]):
+        check(f"{tool} {arguments}: same answer", without_notes(python_answer) == without_notes(rust_answer),
+              f"\n       Python: {python_answer}\n       Rust:   {rust_answer}")
+    passed = [without_notes(answer)[1] for answer in answers["Rust"] if not answer[0]]
+    check("  ...and every Rust action ends with 'guard: PASS'", len(passed) == 5 and all(
+        text.endswith("guard: PASS (no fake input, target did not come to the front)") for text in passed),
+        str(passed)[:200])
+    for who in ("Rust", "Python"):
+        # The outside guard also sees Windows' "came to the front" announcement
+        # while Mime makes the window active (none did: checked right here).
+        check(f"{who}: a fresh window, made active quietly: never in front, no fake input",
+              fresh[who] and active_after[who] and not in_front[who]
+              and not outside[who].watcher.injected_mouse and not outside[who].watcher.injected_keys,
+              f"fresh {fresh[who]}, active after {active_after[who]}, in front {in_front[who]}; "
+              + outside[who].summary())
+
+    # Minimized: neither can see or use it.
+    process, window = open_test_window()
+    try:
+        win32.user32.ShowWindow(window, 7)                   # SW_SHOWMINNOACTIVE
+        time.sleep(0.5)
+        minimized = {}
+        for who in ("Rust", "Python"):
+            server = Running(who)
+            try:
+                minimized[who] = (server.picture(int(window)),
+                                  server.call("click", window_id=int(window), x=5, y=5)[:2])
+            finally:
+                server.end()
+    finally:
+        process.kill()
+    check("minimized window: the same refusal from both", minimized["Python"] == minimized["Rust"]
+          and str(minimized["Rust"][0]).startswith("Not possible in the background: The window is minimized"),
+          f"{minimized['Python']} / {minimized['Rust']}")
+
+
 def safety_checks(check):
     """The lead, BUSY, the stop key and the notice: the same behaviour from both."""
     notepad_rule = {"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]}
@@ -249,8 +425,9 @@ def safety_checks(check):
         try:
             taskbar = win32.user32.FindWindowW("Shell_TrayWnd", None)
             answers[who] = [server.call("click", window_id=65548, x=1, y=1)[:2],
-                            server.call("move_back", window_id=int(taskbar or 0))[:2],
-                            server.call("screenshot_window", window_id=int(notepad or 0))[:2]]
+                            server.call("move_back", window_id=int(taskbar or 0))[:2]]
+            if who == "Rust":   # (only Rust: Python would really do it)
+                answers[who].append(server.call("type_text", window_id=int(notepad or 0), text="")[:2])
         finally:
             server.end()
     check("not allowed: unknown window, the taskbar (same words)", answers["Python"][:2] == answers["Rust"][:2],
@@ -367,6 +544,7 @@ def main():
               and not codes["Python"][1] and not codes["Rust"][1], str(codes))
 
     safety_checks(check)
+    action_checks(check)
 
     # The Python guard, from outside, watches mime.exe through a whole session.
     write_config({"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]})
@@ -388,7 +566,7 @@ def main():
     found = [name for name in (b"SendInput", b"keybd_event", b"mouse_event") if name in exe]
     check("mime.exe contains no fake-input function (SendInput, keybd_event, mouse_event)",
           not found, str(found))
-    cargo = Path(os.environ.get("USERPROFILE", "")) / ".cargo" / "bin" / "cargo.exe"
+    cargo = CARGO
     if cargo.exists():
         process = subprocess.run([str(cargo), "test", "--release", "--quiet"], cwd=ROOT / "rust",
                                  capture_output=True, text=True, timeout=600)

@@ -25,8 +25,9 @@ const METHOD_NOT_FOUND: i64 = -32601;
 /// What a tool gives back.
 pub enum Answer {
     /// A plain sentence, e.g. "Moved back to where it was."
-    #[allow(dead_code)] // the first tools that use it come in step 4
     Text(String),
+    /// A picture: PNG bytes (sent as base64 text, as MCP wants).
+    Image(Vec<u8>),
     /// Data, e.g. the list of windows (sent as JSON text AND as structured data).
     Data(Value),
 }
@@ -224,6 +225,7 @@ fn call(tools: &[Value], handler: &Handler, params: &Value) -> Value {
         handler(&name, &values)
     }));
     match outcome {
+        Ok(Ok(Answer::Image(png))) => json!({"content": [{"type": "image", "data": base64(&png), "mimeType": "image/png"}]}),
         Ok(Ok(Answer::Text(text))) => json!({"content": [{"type": "text", "text": text}], "structuredContent": {"result": text}}),
         Ok(Ok(Answer::Data(data))) => json!({
             "content": [{"type": "text", "text": serde_json::to_string_pretty(&data).unwrap_or_default()}],
@@ -237,5 +239,31 @@ fn call(tools: &[Value], handler: &Handler, params: &Value) -> Value {
             eprintln!("mime: {name} failed: {reason}");
             json!({"content": [{"type": "text", "text": format!("Error executing tool {name}: {reason}")}], "isError": true})
         }
+    }
+}
+
+/// Bytes -> base64 text (standard alphabet, with "=" padding), as Python's
+/// base64.b64encode makes it.
+fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for group in bytes.chunks(3) {
+        let n = (group[0] as u32) << 16 | (*group.get(1).unwrap_or(&0) as u32) << 8 | *group.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            text.push(if i <= group.len() { LETTERS[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn base64_like_python() {
+        assert_eq!(super::base64(b""), "");
+        assert_eq!(super::base64(b"M"), "TQ==");
+        assert_eq!(super::base64(b"Ma"), "TWE=");
+        assert_eq!(super::base64(b"Man"), "TWFu");
+        assert_eq!(super::base64(&[0xFB, 0xFF]), "+/8=");
     }
 }

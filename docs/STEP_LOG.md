@@ -2174,3 +2174,44 @@ badge says 195 checks.
 What v0.9.1 brings: a click, typing or a key in a window you had switched
 away from no longer brings that window to the front (before, the guard
 caught it and stopped everything). Found while porting clicks to Rust.
+
+## Rust step 5: screenshots, clicks and scrolling
+
+The first real actions in `mime.exe`, each one a copy of the Python
+version:
+- **screenshot_window:** Windows draws the window into a picture in memory
+  (PrintWindow), and Mime's own PNG maker (`rust/src/picture.rs`) turns it
+  into an image. Never saved to disk. One small new library, `miniz_oxide`,
+  compresses it (pure Rust, the same "deflate" as Python's zlib).
+- **click** and **scroll:** messages straight to the control under the
+  point, inside the guard, never real input; first the window is made
+  active inside its own program, quietly (the v0.9.1 fix, see above).
+- The same refusals, word for word: minimized windows, Chromium/Electron
+  windows and areas, points outside the window.
+- **Word and Excel:** Rust doesn't click inside a Word page or an Excel
+  sheet yet. Python asks Office whether there's a link under the point
+  first; that comes to Rust with step 8.
+
+**How it was compared.** The first comparisons on Notepad found the
+"window you left jumps forward" problem in BOTH versions (whichever server
+clicked first was stopped by its guard). It was fixed in Python first and
+released as v0.9.1, then the same fix went into Rust. For the comparison,
+a small test window (`rust/examples/test_window.rs`, a plain Windows text
+box, a separate program that is not part of mime.exe) opens fresh for each
+server, in exactly the state that used to jump.
+
+**Tests:** `test_rust_server` 73 of 73:
+- screenshots: Notepad (drawn with DirectX) and the test window, the same
+  picture as Python's, pixel by pixel, and a correct PNG;
+- 7 clicks and scrolls (also a double-click, amount 0, two points outside
+  the window): the same answers from both, every Rust action guard PASS;
+- each fresh window: made active quietly, never in front, no fake input
+  (watched from outside by the Python guard);
+- a minimized window: the same refusal.
+The comparison sets aside the guard's notes about you (the cursor moved
+during one run because you were using the mouse); they depend on what you
+do, not on Mime. `cargo test` 10 of 10 (also base64 and the PNG checksum
+against Python's).
+
+**Measured** (60 s idle after work): Rust 0% CPU, 9.6 MB (1.6 MB of its own);
+Python 0% CPU, 25.7 MB (14.8 MB). `mime.exe` is 654 KB.
