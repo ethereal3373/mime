@@ -2315,3 +2315,44 @@ What v0.9.2 brings: the v0.9.1 fix now also holds when Claude's own app is
 in front (before, a session's first click or typing could still bring a
 window forward, and Mime stopped). Full run: 20 of 20 test files, 195 checks
 (docs/test-results/2026-12-10_2141.md).
+
+## Rust step 8: Word and Excel
+
+`mime.exe` now works in Word and Excel the same way as the Python version:
+- **Excel:** characters go to the grid as window messages, and Enter or Tab
+  goes to Excel's hidden cell editor to finish the edit. A tab moves right, a
+  new line moves down, and an open edit is always finished. Enter and Tab
+  through press_keys work the same way; Ctrl and Shift shortcuts are refused
+  (Excel ignores them in the background).
+- **Word:** Word ignores keys in the background, so Mime asks Word itself to
+  type, with ONE narrow request through Office's automation interface: "type
+  this text at this window's cursor". Windows hands over the object of exactly
+  that one window, so Mime can only reach that document. No macros, no files,
+  no other documents. Keys are refused with advice, and so is replace_all.
+- **Links:** Mime never clicks (or types on) a link in Excel: Office would
+  show a warning and come to the front. In Word a plain click doesn't open
+  links, unless that Word setting was changed; then clicks on the page are
+  refused.
+- **Office pop-ups** (a sign-in, a message) are reported, never touched.
+- The new code is `rust/src/office.rs`, written with Windows' own library;
+  no extra download.
+
+**Tests:** `test_rust_server` 134 of 134. New, on the Office test windows
+(Word and Excel each get one session per version, watched from outside):
+- Word: typing at the cursor (with accents), a new line making a new
+  paragraph, typing at a point, the refusals (replace_all, a point off the
+  page, Ctrl+S, Enter), a click on the page (the link setting is checked);
+- Excel: 42 into a cell, tab and new line, arrow / Enter / Tab, typing at a
+  point, Ctrl+S refused, a point off the grid, clicking and typing on a cell
+  with a test link refused (no Office window appears), the same cell clicked
+  once the link is gone;
+- the same answers from both, the documents changed the same way, neither
+  app came to the front, no fake input;
+- an Office pop-up (the test disables the Excel test window for a moment, as
+  a pop-up does): the same refusal from both.
+`cargo test` 13 of 13 (new: the request values have Windows' exact memory
+layout and are read like in Python).
+
+**Measured** (60 s idle after work): Rust 0% CPU, 10.2 MB (1.7 MB of its own);
+right after typing in Word (Office's automation code is then loaded) 0% CPU,
+15.1 MB (2.5 MB). Python 0% CPU, 25.8 MB (15.0 MB). `mime.exe` is 817 KB.

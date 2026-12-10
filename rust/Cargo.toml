@@ -36,6 +36,9 @@ windows = { version = "0.101.0", features = [
     "Win32_System_LibraryLoader",    # the guard: installing its watchers
     "Win32_Graphics_Gdi",            # screenshots and points inside windows
     "Win32_Storage_Xps",             # PrintWindow (the screenshot) lives here
+    "Win32_System_Com",              # Word and Excel: Office's automation interface
+    "Win32_System_Ole",              #   (one narrow request per window, office.rs)
+    "Win32_System_Variant",
 ] }
 
 # How the finished program is built ("cargo build --release").

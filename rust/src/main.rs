@@ -14,6 +14,7 @@ mod actions;
 mod guard;
 mod mcp;
 mod monitors;
+mod office;
 mod hotkeys;
 mod paths;
 mod picture;

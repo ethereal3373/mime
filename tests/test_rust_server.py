@@ -42,7 +42,9 @@ Typing and keys (Rust step 6) on the same fresh windows: the same answers,
 the same text in the field afterwards, the same refusals (Alt, unknown keys,
 not a text field). Moving windows to the agent screen and back (Rust step 7):
 the same answers; the windows go back on exit, on the stop key, after a hard
-kill (the watchdog) and at the next start after a crash. Needs: Rust (else
+kill (the watchdog) and at the next start after a crash. Word and Excel (Rust
+step 8) on the Office test windows: the same typing, keys, refusals and link
+checks, with the documents read back. Needs: Rust (else
 skipped) and the Notepad test window (scratch/test.txt).
 
 Run:  .venv\\Scripts\\python.exe -m tests.test_rust_server
@@ -569,6 +571,162 @@ def moving_checks(check):
         process.kill()
 
 
+def office_checks(check):
+    """Word and Excel (Rust step 8), on the Office test windows (scratch/office-
+    test.docx and .xlsx, opened by spike/office_test.py): the same typing, keys,
+    refusals and link checks from both, results read back from the documents,
+    each app watched from outside."""
+    from tests.test_office_typing import (excel_active, excel_cell, excel_cell_at, find, office_installed,
+                                          point_where, word_caret_to_start, word_text)
+    from mime import office
+    from mime.office import Apartment, window_object
+    if not office_installed():
+        check("Word and Excel: skipped, Microsoft Office is not installed", True)
+        return
+    word_top, excel_top = find("OpusApp"), find("XLMAIN")
+    check("Word and Excel: the Office test windows are open", word_top and excel_top,
+          "run spike\\office_test.py once to open them")
+    if not (word_top and excel_top):
+        return
+    write_config({"allow": [{"program": "winword.exe", "title_contains": "office-test"},
+                            {"program": "excel.exe", "title_contains": "office-test"}]})
+    page = office.visible_child(word_top, office.WORD_PAGE)
+    grid = office.visible_child(excel_top, office.EXCEL_GRID)
+    target = r"C:\Windows\System32\notepad.exe"
+
+    def word_session(server):
+        left, top = win32.window_rect(word_top)[:2]
+        pl, pt, pr, pb = win32.window_rect(page)
+        px, py = (pl + pr) // 2 - left, pt + int((pb - pt) * 0.45) - top
+        steps, facts = [], {}
+        before = word_text(page)
+        word_caret_to_start(page)
+        steps.append(server.call("type_text", window_id=int(word_top), text="Mime-test àé"))
+        steps.append(server.call("type_text", window_id=int(word_top), text="\nline two"))
+        word_caret_to_start(page)
+        steps.append(server.call("type_text", window_id=int(word_top), text="[at-a-point]", x=px, y=py))
+        after = word_text(page)
+        facts["typed"] = (after.count("Mime-test àé\rline two") - before.count("Mime-test àé\rline two"),
+                          after.count("[at-a-point]") - before.count("[at-a-point]"))
+        steps.append(server.call("type_text", window_id=int(word_top), text="x", replace_all=True))
+        steps.append(server.call("type_text", window_id=int(word_top), text="x", x=10, y=5))
+        steps.append(server.call("press_keys", window_id=int(word_top), keys="ctrl+s"))
+        steps.append(server.call("press_keys", window_id=int(word_top), keys="enter"))
+        steps.append(server.call("click", window_id=int(word_top), x=px, y=py))   # the link setting is checked
+        return steps, facts
+
+    def excel_session(server):
+        left, top = win32.window_rect(excel_top)[:2]
+        steps, facts = [], {}
+        excel_cell(grid, "J40", select=True, clear=True)
+        steps.append(server.call("type_text", window_id=int(excel_top), text="42"))
+        facts["J40"], facts["after 42"] = excel_cell(grid, "J40"), excel_active(grid)
+        for address in ("J41", "K41", "J42", "K42"):
+            excel_cell(grid, address, clear=True)
+        excel_cell(grid, "J41", select=True)
+        steps.append(server.call("type_text", window_id=int(excel_top), text="a\tb\nc"))
+        facts["a b c"] = [excel_cell(grid, a) for a in ("J41", "K41", "J42", "K42")]
+        excel_cell(grid, "J45", select=True)
+        steps.append(server.call("press_keys", window_id=int(excel_top), keys="down"))
+        steps.append(server.call("press_keys", window_id=int(excel_top), keys="enter"))
+        steps.append(server.call("press_keys", window_id=int(excel_top), keys="tab"))
+        facts["keys"] = excel_active(grid)
+        steps.append(server.call("press_keys", window_id=int(excel_top), keys="ctrl+s"))
+        steps.append(server.call("type_text", window_id=int(excel_top), text="x", x=10, y=5))
+        # a point on the grid
+        gl, gt, gr, gb = win32.window_rect(grid)
+        sx, sy = gl + int((gr - gl) * 0.35), gt + int((gb - gt) * 0.4)
+        excel_cell(grid, "A1", select=True)
+        address = excel_cell_at(grid, sx, sy)
+        excel_cell(grid, address, clear=True)
+        steps.append(server.call("type_text", window_id=int(excel_top), text="7", x=sx - left, y=sy - top))
+        facts["at a point"] = excel_cell(grid, address)
+        excel_cell(grid, address, clear=True)
+        # a cell with a link (to Notepad), removed again
+        with Apartment(), window_object(grid) as window, window.get("VisibleRange") as visible:
+            link_address = f"$M${visible.get('Row') + 3}"
+        with Apartment(), window_object(grid) as window, window.get("ActiveSheet") as sheet, \
+                sheet.get("Range", link_address) as cell, sheet.get("Hyperlinks") as links:
+            cell.call("ClearContents")
+            added = links.call("Add", cell, target)
+            if added:
+                added.release()
+        point = point_where(grid, lambda found: found.get("Address") == link_address)
+        windows_before = {h for h in win32.top_level_windows() if win32.user32.IsWindowVisible(h)}
+        if point:
+            steps.append(server.call("click", window_id=int(excel_top), x=point[0] - left, y=point[1] - top))
+            steps.append(server.call("type_text", window_id=int(excel_top), text="x",
+                                     x=point[0] - left, y=point[1] - top))
+        time.sleep(1)
+        facts["no new windows"] = not ({h for h in win32.top_level_windows()
+                                        if win32.user32.IsWindowVisible(h)} - windows_before)
+        with Apartment(), window_object(grid) as window, window.get("ActiveSheet") as sheet, \
+                sheet.get("Range", link_address) as cell:
+            with cell.get("Hyperlinks") as links:
+                links.call("Delete")
+            cell.call("ClearContents")
+        if point:
+            steps.append(server.call("click", window_id=int(excel_top), x=point[0] - left, y=point[1] - top))
+        facts["link point found"] = bool(point)
+        for address in ("J40", "J41", "K41", "J42", "K42"):
+            excel_cell(grid, address, clear=True)
+        return steps, facts
+
+    answers, facts, watched = {}, {}, {}
+    for app, top, session in (("Word", word_top, word_session), ("Excel", excel_top, excel_session)):
+        for who in ("Rust", "Python"):
+            with Guard(top) as outside:
+                server = Running(who)
+                try:
+                    answers[app, who], facts[app, who] = session(server)
+                finally:
+                    server.end()
+            watched[app, who] = (outside.watcher.injected_mouse + outside.watcher.injected_keys,
+                                 win32.user32.GetForegroundWindow() == top, outside.summary())
+        for number, (python_answer, rust_answer) in enumerate(zip(answers[app, "Python"], answers[app, "Rust"])):
+            check(f"{app} call {number + 1}: same answer ({without_user_notes(rust_answer)[1][:60]}...)",
+                  without_user_notes(python_answer) == without_user_notes(rust_answer),
+                  f"\n       Python: {python_answer[:2]}\n       Rust:   {rust_answer[:2]}")
+        check(f"{app}: the documents changed the same way with both", facts[app, "Python"] == facts[app, "Rust"],
+              f"Python {facts[app, 'Python']} / Rust {facts[app, 'Rust']}")
+        for who in ("Rust", "Python"):
+            fake, front, summary = watched[app, who]
+            check(f"{app}, {who}: never in front, no fake input", not fake and not front, summary)
+
+    # An Office pop-up (a sign-in, a message) disables the main window: the
+    # test does that itself to the Excel test window for a moment.
+    blocked = {}
+    for who in ("Rust", "Python"):
+        server = Running(who)
+        try:
+            win32.user32.EnableWindow(excel_top, False)
+            try:
+                blocked[who] = [without_user_notes(server.call("type_text", window_id=int(excel_top), text="1")),
+                                without_user_notes(server.call("press_keys", window_id=int(excel_top), keys="enter"))]
+            finally:
+                win32.user32.EnableWindow(excel_top, True)
+        finally:
+            server.end()
+    check("Excel behind an Office pop-up: the same refusal from both", blocked["Python"] == blocked["Rust"]
+          and all("showing a pop-up" in text for _, text in blocked["Rust"]), str(blocked)[:300])
+
+    word, excel = facts["Word", "Rust"], facts["Excel", "Rust"]
+    rust_word = [without_user_notes(a)[1] for a in answers["Word", "Rust"]]
+    rust_excel = [without_user_notes(a)[1] for a in answers["Excel", "Rust"]]
+    check("Rust, Word: typed at the cursor and at a point; refusals for replace_all, a point off the page, keys; "
+          "a click passes the link-setting check",
+          word["typed"] == (1, 1) and rust_word[0].startswith("Word typed 12 characters")
+          and "not available in Word" in rust_word[3] and "not on Word's page" in rust_word[4]
+          and rust_word[5].startswith("Not possible in the background: Word ignores keys")
+          and "guard: PASS" in rust_word[7], f"{word} {rust_word}"[:400])
+    check("Rust, Excel: 42, tab and new line, arrows/Enter/Tab, at a point; Ctrl refused; links refused",
+          excel["J40"] == 42 and excel["after 42"] == "$J$41" and excel["a b c"][:2] == ["a", "b"]
+          and "c" in excel["a b c"][2:] and excel["keys"] == "$K$47" and excel["at a point"] == 7
+          and excel["link point found"] and excel["no new windows"]
+          and "Excel ignores Ctrl" in rust_excel[5] and "holds a link" in rust_excel[8]
+          and "holds a link" in rust_excel[9] and "guard: PASS" in rust_excel[10], f"{excel} {rust_excel}"[:500])
+
+
 def safety_checks(check):
     """The lead, BUSY, the stop key and the notice: the same behaviour from both."""
     notepad_rule = {"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]}
@@ -721,6 +879,7 @@ def main():
     safety_checks(check)
     action_checks(check)
     moving_checks(check)
+    office_checks(check)
 
     # The Python guard, from outside, watches mime.exe through a whole session.
     write_config({"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]})

@@ -134,7 +134,7 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>) -> bool 
     }
     lead.hotkeys = Some(Hotkeys::start(Arc::clone(safety)));
     eprintln!(
-        "mime: ready (Rust version, step 7 of docs/rust-plan.md). Hotkeys: {}. Config: {} ({} rule(s)).",
+        "mime: ready (Rust version, step 8 of docs/rust-plan.md). Hotkeys: {}. Config: {} ({} rule(s)).",
         safety.hotkey_status.lock().unwrap_or_else(|p| p.into_inner()),
         safety.config_path.display(),
         safety.rule_count()

@@ -8,7 +8,7 @@
 //!   press_keys  posted key messages; with Ctrl/Shift the target's thread
 //!               briefly *believes* they are held down (shared key state)
 //!   move_to_agent_screen / move_back   SetWindowPos, never activating
-//!   (Word and Excel: Rust step 8)
+//!   Word and Excel: typing and the link checks (office.rs)
 //!
 //! Every action:
 //!   1. asks safety.check(): window allowed? stop key not pressed?
@@ -34,16 +34,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::guard;
 use crate::monitors::{self, MoveError, Mover};
+use crate::office::{self, Kind, OfficeError};
 use crate::picture;
 use crate::safety::{Refusal, Safety};
 use crate::win32;
 
 pub const CHROMIUM_CLASSES: &[&str] = &["Chrome_WidgetWin_0", "Chrome_WidgetWin_1", "Chrome_RenderWidgetHostHWND"];
-
-/// Word's page and Excel's grid: clicking there can open a link, which the
-/// Python version checks with Office's own help (mime/office.py). That comes
-/// to Rust in step 8; until then Rust doesn't click there at all.
-const OFFICE_CLICK_AREAS: &[&str] = &["_WwG", "EXCEL7"];
 
 /// Why an action didn't happen. `text()` gives the words Claude gets, the
 /// same as the Python version's.
@@ -229,14 +225,7 @@ pub fn click(safety: &Safety, hwnd: HWND, x: i64, y: i64, button: &str, double: 
     prepare(safety, hwnd, true)?;
     let (sx, sy) = to_screen(hwnd, x, y)?;
     let (control, cx, cy) = control_at(hwnd, sx, sy)?;
-    let class = win32::class_name(control);
-    if OFFICE_CLICK_AREAS.contains(&class.as_str()) {
-        return Err(ActionError::Other(
-            "Clicking inside a Word page or an Excel sheet isn't in the Rust version of Mime yet \
-             (see docs/rust-plan.md). Use the released Python version for now."
-                .into(),
-        ));
-    }
+    refuse_office_link(hwnd, control, sx, sy)?;
     let (down, up, flag) = match button {
         "left" => (win32::WM_LBUTTONDOWN, win32::WM_LBUTTONUP, win32::MK_LBUTTON),
         "right" => (win32::WM_RBUTTONDOWN, win32::WM_RBUTTONUP, win32::MK_RBUTTON),
@@ -255,7 +244,7 @@ pub fn click(safety: &Safety, hwnd: HWND, x: i64, y: i64, button: &str, double: 
     })?;
     sent.map_err(ActionError::Other)?;
     let what = if double { "double-click".to_string() } else { format!("{button} click") };
-    Ok(format!("{what} sent to a '{class}' control at ({x}, {y}). {guard}"))
+    Ok(format!("{what} sent to a '{}' control at ({x}, {y}). {guard}", win32::class_name(control)))
 }
 
 /// amount = number of wheel notches (1-50).
@@ -292,17 +281,76 @@ pub fn scroll(safety: &Safety, hwnd: HWND, x: i64, y: i64, direction: &str, amou
 
 // --- typing and keys (Rust step 6) -------------------------------------------------
 
-/// Word and Excel need their own way of typing (mime/office.py), which
-/// comes to Rust in step 8.
-fn refuse_office(hwnd: HWND, what: &str) -> Result<(), ActionError> {
-    let class = win32::class_name(hwnd);
-    if class == "OpusApp" || class == "XLMAIN" {
-        return Err(ActionError::Other(format!(
-            "{what} in Word and Excel isn't in the Rust version of Mime yet (see docs/rust-plan.md). \
-             Use the released Python version for now."
-        )));
+impl From<OfficeError> for ActionError {
+    fn from(OfficeError(text): OfficeError) -> ActionError {
+        not_possible(&text)
+    }
+}
+
+/// Clicking a link in Excel opens it and Office's warning comes to the front
+/// (docs/office-spike.md), so links are never clicked. Word opens a link only
+/// on Ctrl+click, unless the person changed that setting.
+fn refuse_office_link(hwnd: HWND, control: HWND, sx: i32, sy: i32) -> Result<(), ActionError> {
+    let class = win32::class_name(control);
+    if class == office::WORD_PAGE && office::word_plain_click_opens_links(control)? {
+        return Err(not_possible(office::WORD_LINK_SETTING_REFUSAL));
+    }
+    if class == office::EXCEL_GRID && office::link_at(hwnd, control, sx, sy)? {
+        return Err(not_possible(office::LINK_REFUSAL));
     }
     Ok(())
+}
+
+/// Word: Word types the text itself. Excel: characters into the selected
+/// cell, Enter/Tab to its cell editor (see office.rs).
+fn type_in_office(safety: &Safety, hwnd: HWND, kind: Kind, text: &str, point: Option<(i64, i64)>, replace_all: bool)
+                  -> Result<String, ActionError> {
+    let (wanted, place) = match kind {
+        Kind::Word => (office::WORD_PAGE, "Word's page"),
+        Kind::Excel => (office::EXCEL_GRID, "Excel's grid of cells"),
+    };
+    if kind == Kind::Word && replace_all {
+        return Err(not_possible("replace_all is not available in Word. Click where the text should go and type there."));
+    }
+    let mut caret = None;
+    let target = match point {
+        Some((x, y)) => {
+            let (sx, sy) = to_screen(hwnd, x, y)?;
+            let (target, cx, cy) = win32::deepest_child_at(hwnd, sx, sy);
+            let class = win32::class_name(target);
+            if class != wanted {
+                return Err(not_possible(&format!(
+                    "({x}, {y}) is not on {place} (it is a '{class}'). Give a point on {place}, or leave x and y out to type where the cursor is."
+                )));
+            }
+            refuse_office_link(hwnd, target, sx, sy)?; // typing there clicks first
+            caret = Some(win32::make_lparam(cx, cy));
+            target
+        }
+        None => office::visible_child(hwnd, wanted).ok_or_else(|| not_possible(&format!("Can't find {place} in this window.")))?,
+    };
+    let (typed, guard) = guarded_input(safety, hwnd, || -> Result<i32, OfficeError> {
+        if let Some(point) = caret {
+            // click first: puts the cursor / selects the cell
+            let _ = win32::post_message(target, win32::WM_LBUTTONDOWN, win32::MK_LBUTTON, point);
+            let _ = win32::post_message(target, win32::WM_LBUTTONUP, 0, point);
+            sleep(Duration::from_millis(300));
+        }
+        match kind {
+            Kind::Word => office::word_type(hwnd, target, text),
+            Kind::Excel => office::excel_type(hwnd, target, text).map(|_| 0),
+        }
+    })?;
+    let moved = typed?;
+    let sent = text.chars().count();
+    Ok(match kind {
+        Kind::Word => format!(
+            "Word typed {moved} characters at its cursor ({sent} sent; a new line starts a new paragraph). {guard}"
+        ),
+        Kind::Excel => format!(
+            "Typed {sent} characters into Excel's selected cell; every edit was finished with Enter (a tab moves right, a new line moves down). {guard}"
+        ),
+    })
 }
 
 /// The control that has the keyboard focus inside hwnd's program, if it's
@@ -317,7 +365,9 @@ fn focused_control(hwnd: HWND) -> Option<HWND> {
 pub fn type_text(safety: &Safety, hwnd: HWND, text: &str, point: Option<(i64, i64)>, replace_all: bool)
                  -> Result<String, ActionError> {
     prepare(safety, hwnd, true)?;
-    refuse_office(hwnd, "Typing")?;
+    if let Some(kind) = office::kind_of(hwnd) {
+        return type_in_office(safety, hwnd, kind, text, point, replace_all);
+    }
     let mut caret = None;
     let field = match point {
         Some((x, y)) => {
@@ -420,7 +470,28 @@ pub fn press_keys(safety: &Safety, hwnd: HWND, keys: &str, point: Option<(i64, i
     }
     let vk = key_code(key).ok_or_else(|| ActionError::Other(format!("unknown key '{key}'")))?;
     let held: Vec<u8> = modifiers.iter().map(|m| if m == "shift" { VK_SHIFT } else { VK_CONTROL }).collect();
-    refuse_office(hwnd, "Keys")?;
+    match office::kind_of(hwnd) {
+        Some(Kind::Word) => {
+            return Err(not_possible(
+                "Word ignores keys sent in the background. Use type_text for text, and click the buttons on the ribbon \
+                 or the title bar (Save, Undo...) for commands.",
+            ));
+        }
+        Some(Kind::Excel) if !held.is_empty() => {
+            return Err(not_possible(
+                "Excel ignores Ctrl and Shift shortcuts sent in the background. Click the buttons on the ribbon or the \
+                 title bar (Save, Undo...) instead.",
+            ));
+        }
+        Some(Kind::Excel) if vk == office::VK_RETURN || vk == office::VK_TAB => {
+            if let Some(grid) = office::visible_child(hwnd, office::EXCEL_GRID) {
+                let (done, guard) = guarded_input(safety, hwnd, || office::excel_enter(hwnd, grid, vk))?;
+                done?;
+                return Ok(format!("Pressed {keys} in Excel (it finishes a cell edit, if one is open). {guard}"));
+            }
+        }
+        _ => {}
+    }
 
     let target = match point {
         Some((x, y)) => {
