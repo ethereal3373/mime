@@ -2308,3 +2308,10 @@ server:
 its own); Python 0% CPU, 25.1 MB (14.0 MB). The Rust watchdog, while waiting:
 0 CPU seconds in 60 s, 6.8 MB (1.0 MB of its own); it runs only after a
 window was moved. `mime.exe` is 782 KB.
+
+## Release v0.9.2
+
+What v0.9.2 brings: the v0.9.1 fix now also holds when Claude's own app is
+in front (before, a session's first click or typing could still bring a
+window forward, and Mime stopped). Full run: 20 of 20 test files, 195 checks
+(docs/test-results/2026-12-10_2141.md).
