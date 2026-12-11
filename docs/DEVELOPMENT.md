@@ -100,9 +100,15 @@ key presses but never records them.
 ```
 
 Type with the keyboard only until Claude Code says it is done, then press
-Ctrl+Enter. It passed on 2026-12-06: 193 of 193 key presses arrived, with no
-fake input and the cursor and front window untouched. Details are in the
+Ctrl+Enter. It passed on 2026-12-06 (Python version: 193 of 193 key presses
+arrived) and on 2026-12-11 (1.0.0, installed from the release: 91 of 91), with
+no fake input and the cursor and front window untouched. Details are in the
 [step log](STEP_LOG.md).
+
+Open Notepad yourself, a while before the test. Windows sends a "now in front"
+notice the first time a program it has just started is activated in the
+background, even though the front doesn't change. The checker counts only real
+changes, and lists such notices separately.
 
 ## Releasing
 

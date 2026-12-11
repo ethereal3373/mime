@@ -140,3 +140,4 @@ watching `mime.exe` (no fake input, never in front).
 | Fake input in the program | none | none (no SendInput, keybd_event or mouse_event in `mime.exe`) |
 | Half-drawn screenshots (30, 0.3 s apart, of a text window) | 9 of 30 | 0 of 30 (pictures until two in a row match) |
 | One screenshot (640x480 / Excel 1440x765) | 12 / 42 ms | 20 / 56 ms |
+| The Done test | passed (2026-12-06, 193 of 193 keys) | passed (2026-12-11, installed from the release, 91 of 91 keys) |

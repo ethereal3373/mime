@@ -13,7 +13,12 @@ What is checked, between your first key and Ctrl+Enter:
     never which keys) arrived in this window's box  -> nothing lost or misdirected
   - no fake (injected) key or mouse events at all
   - the mouse cursor never moved (keep your hand off the mouse)
-  - this window never lost the front
+  - this window never lost the front: no other window REALLY in front. Windows
+    also sends a "now in front" notice the first time a freshly started
+    program is activated in the background, while the front doesn't change
+    (found in Rust step 12). So each notice is checked against the window
+    really in front, and the front is also looked at about every millisecond.
+    Notices that weren't real are listed separately, never hidden.
   - the file on disk is exactly the expected text, saved DURING your typing,
     and contains nothing of yours; your box contains nothing of the agent's
 Your typed text is compared with the passage on screen; it is NOT saved.
@@ -26,6 +31,7 @@ import difflib
 import json
 import os
 import sys
+import threading
 import time
 import tkinter as tk
 from ctypes import wintypes
@@ -56,11 +62,18 @@ def expected_text(run):
 
 
 class KeyCountingWatcher(_Watcher):
-    """The guard's watcher, plus a count of REAL key presses (not which key)."""
+    """The guard's watcher, plus a count of REAL key presses (not which key),
+    and for each "now in front" notice whether that window really is in front."""
 
     def __init__(self):
-        super().__init__()
         self.real_key_downs = 0
+        self.front_notices = []             # (process id, really in front)
+        super().__init__()
+
+    def _on_foreground(self, hook, event, hwnd, id_object, id_child, thread, event_time):
+        really = bool(hwnd) and win32.user32.GetForegroundWindow() == hwnd
+        self.front_notices.append((win32.thread_and_process(hwnd)[1] if hwnd else 0, really))
+        return super()._on_foreground(hook, event, hwnd, id_object, id_child, thread, event_time)
 
     def _on_key(self, code, wparam, lparam):
         if code >= 0 and wparam in (WM_KEYDOWN, WM_SYSKEYDOWN):
@@ -68,6 +81,25 @@ class KeyCountingWatcher(_Watcher):
             if not info[2] & 0x10:          # flags: not injected
                 self.real_key_downs += 1
         return super()._on_key(code, wparam, lparam)
+
+
+class FrontWatcher(threading.Thread):
+    """Looks at the window really in front about every millisecond and notes
+    each program that was."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.seen = []                      # process ids, in order
+        self.running = True
+
+    def run(self):
+        last = None
+        while self.running:
+            front = win32.user32.GetForegroundWindow()
+            if front != last:
+                self.seen.append(win32.thread_and_process(front)[1] if front else 0)
+                last = front
+            time.sleep(0.001)
 
 
 def cursor():
@@ -82,6 +114,8 @@ class DoneTest:
         self.watcher = KeyCountingWatcher()
         self.watcher.start()
         self.watcher.ready.wait(3)
+        self.front_watcher = FrontWatcher()
+        self.front_watcher.start()
         self.started = None       # snapshot at the first key press
         self.finished = False
         self.box_keys = 0
@@ -111,7 +145,8 @@ class DoneTest:
             w = self.watcher
             self.started = {"time": time.time(), "real_keys": w.real_key_downs - 1,
                             "injected": (w.injected_keys, w.injected_mouse),
-                            "fg_index": len(w.foreground_changes), "cursor": cursor()}
+                            "fg_index": len(w.foreground_changes), "notice_index": len(w.front_notices),
+                            "seen_index": len(self.front_watcher.seen), "cursor": cursor()}
             self.last_cursor = self.started["cursor"]
             self.sample_cursor()
         self.box_keys += 1
@@ -137,8 +172,13 @@ class DoneTest:
         w = self.watcher
         real_keys = w.real_key_downs - self.started["real_keys"]
         own_pid = os.getpid()
-        others = sorted({win32.process_name(pid) for _, pid in w.foreground_changes[self.started["fg_index"]:]
-                         if pid and pid != own_pid})
+        self.front_watcher.running = False
+        notices = [(pid, really) for pid, really in w.front_notices[self.started["notice_index"]:]
+                   if pid and pid != own_pid]
+        seen = [pid for pid in self.front_watcher.seen[self.started["seen_index"]:] if pid and pid != own_pid]
+        others = sorted({win32.process_name(pid) for pid in seen}
+                        | {win32.process_name(pid) for pid, really in notices if really})
+        notices_only = sorted({win32.process_name(pid) for pid, really in notices if not really} - set(others))
         typed = self.box.get("1.0", "end-1c")
         expected = expected_text(self.run)
 
@@ -167,6 +207,7 @@ class DoneTest:
             "fake_events": [w.injected_keys - self.started["injected"][0],
                             w.injected_mouse - self.started["injected"][1]],
             "cursor_moves": self.cursor_moves, "other_programs_in_front": others,
+            "front_notices_not_real": notices_only,
             "differences_from_passage": len(differences),
             "checks": checks, "PASS": all(checks.values()),
         }
@@ -178,6 +219,8 @@ class DoneTest:
                      f"Typing time: {result['seconds_typing']} s.")
         if others:
             lines.append("Came to the front meanwhile: " + ", ".join(others))
+        if notices_only:
+            lines.append("A 'now in front' notice only (never really in front): " + ", ".join(notices_only))
         lines.append(f"Differences from the passage (your typos or lost keys): {len(differences)}")
         for op, want, got in differences[:8]:
             lines.append(f"   {op}: expected {want!r}, typed {got!r}")

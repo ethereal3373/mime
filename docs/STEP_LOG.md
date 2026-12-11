@@ -2585,3 +2585,35 @@ fingerprint before every start:
 
 The full run (373 checks) and the comparison run (167 checks) were on the
 commits before. Only the two texts above changed since.
+
+## The Done test with 1.0.0, and a "now in front" notice that wasn't real
+
+After the release, the plugin on this PC was updated to 1.0.0. After a
+restart of Claude Code, the launcher downloaded `mime.exe` from the release,
+its fingerprint matched, and `mime check` said ready. Then the Done test: you
+typed in the checker while Claude Code, using only the Mime tools, moved
+Notepad to the agent screen, typed the text, saved it and moved it back.
+
+- **Run 1: 7 of 8 checks.** All 132 key presses arrived, with no fake input
+  and no cursor move. But "this window never lost the front" failed: the
+  checker saw Notepad come to the front. Each Mime action had passed its own
+  check.
+- **Run 2, with a recorder of every change of the window in front: 8 of 8.**
+  91 of 91 key presses arrived; nothing came to the front during the four
+  steps.
+- **Found by reproducing it** (hands-off, with a stand-in for the checker):
+  - Windows sends a "now in front" notice the first time a program it has
+    *just started* is activated in the background. Before run 1, Notepad had
+    just been opened from this Claude Code session.
+  - The notice came at the start of `type_text`, from Mime's quiet activation
+    (which marks the window active without bringing it forward).
+  - Both versions do it, so it is not new in 1.0.0; v0.9.2 does the same.
+  - The window in front doesn't change: looking at it about every millisecond,
+    Notepad was never there. That is why all of your keys arrived.
+  - With a Notepad that had been open for a while, the notice never came.
+- **The checker now counts only real changes.** For each notice it checks the
+  window really in front, and it also looks at the front about every
+  millisecond. Notices that weren't real are listed separately ("a 'now in
+  front' notice only"), never hidden. Tested with the checker window hidden: a
+  pretend notice that isn't real passes and is listed; a real one fails.
+- **DEVELOPMENT.md:** open Notepad yourself, a while before the Done test.
