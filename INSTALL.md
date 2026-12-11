@@ -93,8 +93,8 @@ Mime is one program, `mime.exe`, attached to each release on GitHub. Download
 **this exact version** and run it only if its fingerprint (SHA-256) matches:
 
 ```powershell
-$mimeVersion = '1.0.0-dev'
-$mimeSha256 = '0000000000000000000000000000000000000000000000000000000000000000'
+$mimeVersion = '1.0.0'
+$mimeSha256 = '0557d581c9f66a6cbb3101389321ce4512113d68399bdcd120018b47c75a2a24'
 $folder = "$env:LOCALAPPDATA\mime\bin"; New-Item -ItemType Directory -Force $folder | Out-Null
 $exe = "$folder\mime-$mimeVersion.exe"
 if (-not (Test-Path $exe)) {
@@ -180,7 +180,7 @@ Then **wait for the screen yourself**. This checks every 10 seconds for up to
 10 minutes:
 
 ```powershell
-$exe = "$env:LOCALAPPDATA\mime\bin\mime-1.0.0-dev.exe"
+$exe = "$env:LOCALAPPDATA\mime\bin\mime-1.0.0.exe"
 $ready = $false
 for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
   $report = & $exe check --json | Out-String | ConvertFrom-Json
@@ -338,7 +338,7 @@ Before asking, tell the person what Mime gives them (short), then:
      **plugin:mime:mime**, then **Reconnect**, and tell me
      when it's done."*
 2. **Run the setup check again:**
-   `& "$env:LOCALAPPDATA\mime\bin\mime-1.0.0-dev.exe" check`. Server should
+   `& "$env:LOCALAPPDATA\mime\bin\mime-1.0.0.exe" check`. Server should
    say *"Already running in a Claude Code session"*, and the result should be
    *ready*.
 3. **Call `list_windows`.** If it's empty, the allowed apps aren't open.

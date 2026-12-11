@@ -2554,3 +2554,34 @@ version is being replaced and stays as it is.
 - `cargo test` 17 of 17 (new: the "two in a row" rule).
 - `test_rust_server` 167 of 167 (a hands-off run of about 3 minutes). New
   check: 20 Rust screenshots, 0.3 s apart, all whole.
+
+## Release v1.0.0: the Rust version
+
+Mime 1.0.0 is the Rust version: one `mime.exe` (921 KB), attached to the
+GitHub release. The plugin's launcher downloads it once and checks its
+fingerprint before every start:
+`SHA-256 0557d581c9f66a6cbb3101389321ce4512113d68399bdcd120018b47c75a2a24`.
+
+- `tools/release.py 1.0.0` wrote the version into `rust/Cargo.toml`,
+  `plugin.json` and `marketplace.json` (now pointing to `v1.0.0`), and the
+  version and fingerprint into `bin/mime.cmd` and INSTALL.md.
+- Before building, two development texts were replaced: the server's start
+  message names its version instead of "step 10 of docs/rust-plan.md", and
+  an unknown tool now gets "Unknown tool: ..." instead of "not in the Rust
+  version yet".
+- The launcher test's last check had expected exactly 3 differing lines.
+  Now the real launcher and the test copy carry the same fingerprint (the
+  same `mime.exe`), so it accepts differences in those 3 lines only.
+- The `rust` branch is merged into `main` (a fast-forward: `main` had
+  nothing the branch lacked).
+- The Python version stays in the repository as the referee of the
+  comparison test. It is no longer what users install; v0.9.2 and older
+  releases keep it.
+
+**Tests** on this build:
+- `cargo test` 17 of 17;
+- `test_launcher` 12 of 12;
+- `mime.exe check`: ready.
+
+The full run (373 checks) and the comparison run (167 checks) were on the
+commits before. Only the two texts above changed since.

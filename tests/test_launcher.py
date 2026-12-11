@@ -195,7 +195,7 @@ def main():
     real, test = LAUNCHER.read_bytes(), launcher.read_bytes()
     differing = [(a, b) for a, b in zip(real.split(b"\r\n"), test.split(b"\r\n")) if a != b]
     results.append(("the real launcher: only version, fingerprint and address differ; Windows line endings",
-                    len(real.split(b"\r\n")) == len(test.split(b"\r\n")) and len(differing) == 3
+                    len(real.split(b"\r\n")) == len(test.split(b"\r\n")) and all(a.startswith((b'set "VERSION=', b'set "SHA256=', b'set "URL=')) for a, _ in differing)
                     and real.count(b"\n") == real.count(b"\r\n"), str(differing)[:400]))
 
     shutil.rmtree(PLACE, ignore_errors=True)

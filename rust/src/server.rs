@@ -151,7 +151,7 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>) -> bool 
     }
     lead.hotkeys = Some(Hotkeys::start(Arc::clone(safety)));
     eprintln!(
-        "mime: ready (Rust version, step 10 of docs/rust-plan.md). Hotkeys: {}. Config: {} ({} rule(s)).",
+        concat!("mime ", env!("CARGO_PKG_VERSION"), ": ready. Hotkeys: {}. Config: {} ({} rule(s))."),
         safety.hotkey_status.lock().unwrap_or_else(|p| p.into_inner()),
         safety.config_path.display(),
         safety.rule_count()
@@ -202,9 +202,7 @@ fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, mar
                                     number("amount", 3)).map(Answer::Text),
         _ => match safety.check(hwnd) {
             Err(refusal) => Err(ActionError::from(refusal)),
-            Ok(()) => Err(ActionError::Other(format!(
-                "{name} isn't in the Rust version of Mime yet (see docs/rust-plan.md). Use the released Python version for now."
-            ))),
+            Ok(()) => Err(ActionError::Other(format!("Unknown tool: {name}"))), // (mcp.rs refuses these first)
         },
     };
     answer.map_err(|error| ToolError(error.text()))

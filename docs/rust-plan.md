@@ -60,7 +60,7 @@ which one it tests.
 
 ## Steps (one at a time; each committed and pushed to `rust` on its own)
 
-**Status (2026-12-11):** steps 1-11 are done. Next: step 12 (the full hands-off test run, merge, 1.0.0).
+**Status (2026-12-11):** all 12 steps are done. Released as 1.0.0; the Python version stays in the repository as the test referee.
 
 **Building it** (in the `rust` folder): `cargo build --release` makes
 `rust/target/release/mime.exe`. Cargo is in `%USERPROFILE%/.cargo/bin`.
