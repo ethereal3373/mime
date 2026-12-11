@@ -8,23 +8,10 @@
   "repository": "https://github.com/ethereal3373/mime",
   "license": "MIT",
   "keywords": ["windows", "gui", "background", "virtual-monitor", "mcp", "automation"],
-  "userConfig": {
-    "uv_path": {
-      "type": "string",
-      "title": "uv program",
-      "description": "Full path of uv.exe, so the server starts even when uv is not on PATH yet (the install guide fills this in). Leave it as uv if uv is on PATH.",
-      "default": "uv"
-    }
-  },
   "mcpServers": {
     "mime": {
-      "command": "${user_config.uv_path}",
-      "args": ["run", "--project", "${CLAUDE_PLUGIN_ROOT}", "--frozen", "--exact", "--quiet",
-               "python", "-P", "-m", "mime.server"],
-      "env": {
-        "UV_PROJECT_ENVIRONMENT": "${CLAUDE_PLUGIN_DATA}/venv",
-        "PYTHONPATH": "${CLAUDE_PLUGIN_ROOT}"
-      }
+      "command": "cmd.exe",
+      "args": ["/d", "/c", "${CLAUDE_PLUGIN_ROOT}\\bin\\mime.cmd"]
     }
   }
 }

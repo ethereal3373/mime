@@ -107,18 +107,27 @@ fake input and the cursor and front window untouched. Details are in the
 ## Releasing
 
 Users install a **tagged release**, not the newest commit on `main`: the
-marketplace (`.claude-plugin/marketplace.json`) points to a tag, and so do the
-setup-check links in INSTALL.md and the README. So a commit on `main`
-reaches nobody until it is released. To release version X.Y.Z:
+marketplace (`.claude-plugin/marketplace.json`) points to a tag. So a commit
+on `main` reaches nobody until it is released.
+
+From 1.0.0 on, users get `mime.exe` attached to the release, not from the
+repository. The plugin starts it through `bin\mime.cmd`, which downloads it
+once into `%LOCALAPPDATA%\mime\bin` and checks its SHA-256 fingerprint
+before **every** start; INSTALL.md checks the same before the setup check.
+That fingerprint is written into both files, so the file attached to the
+release must be exactly the one that was fingerprinted. To release X.Y.Z:
 
 1. Run all tests (`tools\run_all_tests.py`) and commit the report.
-2. Put `X.Y.Z` in `pyproject.toml`, `.claude-plugin/plugin.json` and
-   `mime/__init__.py` (`__version__`), then
-   run `uv lock`.
-3. Point `marketplace.json`'s `"ref"` and the `archive/refs/tags/vX.Y.Z.zip`
-   links in INSTALL.md and README.md at `vX.Y.Z`.
-4. Commit, then `git tag vX.Y.Z`, `git push`, `git push origin vX.Y.Z`, and
-   `gh release create vX.Y.Z` with notes.
+2. `python tools\release.py X.Y.Z`. It writes the version into
+   `rust/Cargo.toml`, `plugin.json` and `marketplace.json` (the tag),
+   builds `mime.exe`, and writes its version and fingerprint into
+   `bin\mime.cmd` and INSTALL.md.
+3. Commit, tag and push, then create the GitHub release with **that**
+   `mime.exe` attached. The tool prints the commands.
+
+Never rebuild between steps 2 and 3: a new build has a different
+fingerprint, and every launcher would refuse it.
+`tests\test_launcher.py` tests the launcher with a pretend release on this PC.
 
 Claude Code updates an installed plugin only when its version changes.
 

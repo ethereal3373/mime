@@ -7,11 +7,14 @@ looks for code in that folder FIRST, so a folder with its own `mime`
 package, or a file named like a standard module (json.py), would run inside
 the server. `-P` turns that off.
 
+(This is about the Python version. From 1.0.0 the plugin starts mime.exe
+through bin/mime.cmd instead; tests/test_launcher.py checks the same for it.)
+
 The test makes such a "bad folder" in scratch/ (fake code that only prints a
 message and exits) and checks:
-  - the plugin starts Python with -P
+  - the Python server's command has -P
   - control: WITHOUT -P the fake code really would run (so the test can see it)
-  - the plugin's command, started in the bad folder, runs the REAL server
+  - that command, started in the bad folder, runs the REAL server
   - our own helper processes (setup check, watchdog) get -P and find the real
     package, not the fake one
 
@@ -41,11 +44,9 @@ def make_bad_folder():
     (BAD / "json.py").write_text(FAKE, encoding="utf-8")
 
 
-def plugin_python_args():
-    """The arguments the plugin gives Python (everything after "python")."""
-    plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    args = plugin["mcpServers"]["mime"]["args"]
-    return args[args.index("python") + 1:]
+# How the Python server is started (by the v0.9 plugin, and by .mcp.json from
+# tools/make_mcp_json.py).
+PYTHON_SERVER_ARGS = ["-P", "-m", "mime.server"]
 
 
 def start_and_initialize(python_args):
@@ -69,14 +70,14 @@ def main():
     make_bad_folder()
     CONFIG.write_text(json.dumps({"allow": []}), encoding="utf-8")
 
-    args = plugin_python_args()
-    results.append(("the plugin starts Python with -P", args[:1] == ["-P"], " ".join(args)))
+    args = PYTHON_SERVER_ARGS
+    results.append(("the Python server's command has -P", args[:1] == ["-P"], " ".join(args)))
 
     unsafe = start_and_initialize([a for a in args if a != "-P"])
     results.append(("control: without -P the fake code runs", "FAKE CODE" in unsafe, ""))
 
     safe = start_and_initialize(args)
-    results.append(("plugin command in the bad folder: the real server answers",
+    results.append(("that command in the bad folder: the real server answers",
                     "FAKE CODE" not in safe and '"serverInfo"' in safe and "mime" in safe, ""))
 
     probe = ("import json, mime; "

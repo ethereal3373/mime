@@ -60,7 +60,7 @@ which one it tests.
 
 ## Steps (one at a time; each committed and pushed to `rust` on its own)
 
-**Status (2026-12-11):** steps 1-10 are done. Next: step 11 (packaging; the user decides how).
+**Status (2026-12-11):** steps 1-11 are done. Next: step 12 (the full hands-off test run, merge, 1.0.0).
 
 **Building it** (in the `rust` folder): `cargo build --release` makes
 `rust/target/release/mime.exe`. Cargo is in `%USERPROFILE%/.cargo/bin`.
@@ -103,6 +103,8 @@ The referee test: `.venv/Scripts/python.exe -m tests.test_rust_server`.
     built and attached to each GitHub release, with the plugin checking
     its fingerprint before running it, or kept in the repository at each
     tag. The install guide no longer needs `uv`.
+    *Chosen: attached to each release; the plugin's launcher `bin\mime.cmd`
+    checks the fingerprint before every start.*
 12. **Done:** a full test run of the Rust version, the numbers of both
     versions in one table, the Done test, then the branch is merged into
     `main` and released as 1.0.0. The Python code stays in the history

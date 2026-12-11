@@ -167,21 +167,24 @@ file):
 - **Windows:** 10 (version 2004 or newer) or 11, 64-bit (x64).
 - **Claude Code:** the desktop app or the CLI. The one-line plugin install
   needs version 2.1.275 or newer.
-- **uv:** it installs Python 3.13+ by itself. The install guide sets it up.
+- **Nothing else to install:** Mime is one program, `mime.exe` (about
+  1 MB), attached to each [release](https://github.com/ethereal3373/mime/releases).
+  The plugin downloads it once and checks its SHA-256 fingerprint before
+  every start, so a changed file never runs.
 - **The Virtual Display Driver:**
   [VirtualDrivers/Virtual-Display-Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver),
   free, open source and signed. Installing it needs administrator rights
   once. Mime doesn't contain a driver of its own.
-- **Resource use:** 0 % CPU while idle, about 50 MB of memory, and no
-  libraries besides Python.
+- **Resource use:** 0 % CPU while idle, and about 18 MB of memory.
 
 <details>
 <summary>Details: memory and the preview</summary>
 
-- **Idle:** 0 % CPU and about 50 MB of memory per Claude Code session, all
-  processes together (uv, Python, the server). The watchdog adds 17 MB, but
-  only after a window was moved to the agent screen.
-- **Start:** the server answers in about 0.25 s.
+- **Idle:** 0 % CPU and about 18 MB of memory per Claude Code session:
+  `mime.exe` about 9 MB (under 2 MB of its own), and the small `cmd.exe`
+  that started it and checked its fingerprint, about 9 MB. The watchdog
+  adds about 7 MB, but only after a window was moved to the agent screen.
+- **Start:** the server answers in about 0.1 s.
 - **Preview window:** about 1 % of one CPU core while it is shown and the
   agent is idle, about 6 % for 10 s after each action, and nothing while it
   is minimized or closed.
@@ -197,16 +200,15 @@ file):
 
 [INSTALL.md](INSTALL.md) has every step with its commands. In short:
 
-1. Install uv: `winget install --id astral-sh.uv -e`.
-2. Install the Virtual Display Driver, which needs administrator rights:
+1. Install the Virtual Display Driver, which needs administrator rights:
    see [docs/virtual-display-driver.md](docs/virtual-display-driver.md).
-3. In Claude Code, type
+2. In Claude Code, type
    `/plugin install mime --marketplace ethereal3373/mime`.
-4. Restart Claude Code, then allow a window with Ctrl+Alt+F11.
-5. Check everything. Every line should say OK (or NOTE) and end with
-   "RESULT: ready".
+3. Restart Claude Code, then allow a window with Ctrl+Alt+F11.
+4. Check everything. Every line should say OK (or NOTE) and end with
+   "RESULT: ready". (The plugin downloaded `mime.exe` at its first start.)
    ```powershell
-   uvx --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.9.2.zip mime check
+   & (Get-ChildItem "$env:LOCALAPPDATA\mime\bin\mime-*.exe" | Select-Object -First 1).FullName check
    ```
 
 </details>
@@ -215,10 +217,11 @@ file):
 
 1. In Claude Code, type `/plugin uninstall mime`, then
    `/plugin marketplace remove mime`.
-2. Delete `%LOCALAPPDATA%\mime` to remove your settings.
+2. Restart Claude Code, then delete `%LOCALAPPDATA%\mime`: your settings
+   and the downloaded `mime.exe`.
 3. Remove the rule `Edit(~/AppData/Local/mime/**)` from
    `permissions.deny` in `%USERPROFILE%\.claude\settings.json`.
-4. To remove uv and the driver too, see
+4. To remove the driver too, see
    [INSTALL.md → Uninstall](INSTALL.md#uninstall).
 
 ## If something goes wrong
@@ -234,7 +237,7 @@ More help is in [INSTALL.md](INSTALL.md#if-something-goes-wrong).
 
 ## How it works
 
-Mime is a small Python MCP server with 8 tools: `list_windows`,
+Mime is a small MCP server, written in Rust, with 8 tools: `list_windows`,
 `screenshot_window`, `click`, `type_text`, `scroll`, `press_keys`,
 `move_to_agent_screen` and `move_back`.
 

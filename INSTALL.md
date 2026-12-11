@@ -28,22 +28,21 @@ It takes about 5 minutes.
 - **Ask once, at the start** (step 1), for permission to install everything.
   Ask again only for the display driver, because it needs admin rights. Don't
   ask before each small step.
-- **Keep updates short:** one line per finished step, e.g. "✓ uv installed".
+- **Keep updates short:** one line per finished step, e.g. "✓ Mime downloaded".
 - **You don't need to clone or review the repository:** the commands below
   fetch what they need. If the person asks, you may read the code first.
 - **If a step fails:** try the fix listed under it once. If it still fails,
   stop and tell the person in one or two sentences what failed and what you
   suggest.
 - **Safety rules:**
-  - Write the allow-list **only in step 5**, and only with the apps the person
+  - Write the allow-list **only in step 4**, and only with the apps the person
     named.
   - **Never** change Claude Code permission settings, except adding the
-    one protective rule in step 5b (it only takes permissions away).
+    one protective rule in step 4b (it only takes permissions away).
   - Use **only** the official sources named here.
 
-Run each block in **one** PowerShell call. Variables like `$uv` and `$claude`
-don't survive between calls, so every block that needs them finds them again
-first.
+Run each block in **one** PowerShell call. Variables like `$claude` don't
+survive between calls, so every block that needs them finds them again first.
 
 ---
 
@@ -51,14 +50,10 @@ first.
 
 ```powershell
 "windows: $([Environment]::OSVersion.Version)  $env:PROCESSOR_ARCHITECTURE"
-$uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
-if (-not $uv) { $uv = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_*\uv.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
-"uv: $uv"
 $claude = (Get-Command claude -ErrorAction SilentlyContinue).Source
 if (-not $claude -and $env:CLAUDE_PID) { $claude = (Get-Process -Id $env:CLAUDE_PID -ErrorAction SilentlyContinue).Path }
 if (-not $claude) { $claude = (Get-ChildItem "$env:LOCALAPPDATA\Claude-Data\*\claude-code\*\*\claude.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }
 "claude: $claude"
-"winget: $((Get-Command winget -ErrorAction SilentlyContinue).Source)"
 if ($claude) { & $claude plugin list 2>$null | Select-String 'mime' }
 ```
 
@@ -66,12 +61,12 @@ if ($claude) { & $claude plugin list 2>$null | Select-String 'mime' }
   On anything else, stop and say: "Mime needs 64-bit Windows 10
   (2004 or newer) or Windows 11."
 - **claude:** this is Claude Code's own program. In the desktop app it is the
-  `claude.exe` the session runs in. You use it in step 6. If none is found,
-  step 6 has a ✋ fallback.
+  `claude.exe` the session runs in. You use it in step 5. If none is found,
+  step 5 has a ✋ fallback.
 - **Already installed:** if `mime` already shows in the plugin list,
   this is an update or repair. Run all steps anyway. They are safe to repeat.
 - **Installed under the old name:** Mime used to be called Second Screen.
-  If `second-screen` shows in the plugin list, step 6 removes it. The
+  If `second-screen` shows in the plugin list, step 5 removes it. The
   allow-list moves to the new folder by itself the first time Mime starts.
 
 ## Step 1 – One question for everything
@@ -79,7 +74,8 @@ if ($claude) { & $claude plugin list 2>$null | Select-String 'mime' }
 ✋ **HAND NEEDED.** Ask this, with a yes/no choice if your interface has one:
 
 > I'll set up Mime for you. I will:
-> 1. install **uv**, a free tool that installs Python for Mime (no admin rights), *(leave this line out if uv was found)*
+> 1. download **Mime**: one small program (`mime.exe`, about 1 MB, no admin
+>    rights), checked against its published fingerprint before it runs,
 > 2. install the **Mime plugin** for Claude Code,
 > 3. save the **apps you choose** as the ones I may use,
 > 4. add one rule to Claude Code's settings so that **Claude Code can't edit
@@ -91,58 +87,42 @@ if ($claude) { & $claude plugin list 2>$null | Select-String 'mime' }
 >
 > **Shall I go ahead?**
 
-## Step 2 – uv
+## Step 2 – Download Mime and run its setup check
 
-Skip if step 0 found uv. Otherwise:
-
-```powershell
-winget install --id astral-sh.uv -e --accept-source-agreements --accept-package-agreements --disable-interactivity
-$uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
-if (-not $uv) { $uv = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_*\uv.exe" | Select-Object -First 1).FullName }
-& $uv --version
-```
-
-(winget checks the download against the checksum in its own catalog.)
-
-**If winget is missing**, use uv's official installer instead. It is also
-free and needs no admin rights. Use **this exact version**, and run it only
-if its checksum matches the one GitHub publishes for it:
+Mime is one program, `mime.exe`, attached to each release on GitHub. Download
+**this exact version** and run it only if its fingerprint (SHA-256) matches:
 
 ```powershell
-$script = Join-Path $env:TEMP 'uv-installer-0.13.13.ps1'
-Invoke-WebRequest 'https://github.com/astral-sh/uv/releases/download/0.13.13/uv-installer.ps1' -OutFile $script
-if ((Get-FileHash $script -Algorithm SHA256).Hash.ToLower() -ne 'a89861bf9cda96ed5709985990089362eb20ecae9329d707611166d3409c55c1') {
-  Remove-Item $script; throw 'The uv installer does not match the expected file. Stopped.'
+$mimeVersion = '1.0.0-dev'
+$mimeSha256 = '0000000000000000000000000000000000000000000000000000000000000000'
+$folder = "$env:LOCALAPPDATA\mime\bin"; New-Item -ItemType Directory -Force $folder | Out-Null
+$exe = "$folder\mime-$mimeVersion.exe"
+if (-not (Test-Path $exe)) {
+  $ProgressPreference = 'SilentlyContinue'
+  Invoke-WebRequest "https://github.com/ethereal3373/mime/releases/download/v$mimeVersion/mime.exe" -OutFile "$exe.download"
+  Move-Item -Force "$exe.download" $exe
 }
-powershell -NoProfile -ExecutionPolicy ByPass -File $script
-Remove-Item $script
-$uv = "$env:USERPROFILE\.local\bin\uv.exe"; & $uv --version
+if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() -ne $mimeSha256) {
+  Remove-Item $exe; throw 'mime.exe does not match the expected file. Stopped.'
+}
+& $exe check
 ```
 
-If it stops with "does not match", tell the person and stop. Don't fall back
-to another download.
-
-## Step 3 – Setup check
-
-This runs Mime's own check straight from GitHub. Nothing gets
-installed for good.
-
-```powershell
-$uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
-if (-not $uv) { $uv = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_*\uv.exe", "$env:USERPROFILE\.local\bin\uv.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
-& $uv tool run --quiet --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.9.2.zip mime check
-```
+If it stops with "does not match", tell the person: "The download doesn't
+match the expected file, so I stopped. Please report this on the Mime GitHub
+page." Don't fall back to another download. The plugin later uses this same
+file, and checks its fingerprint again every time it starts it.
 
 Read the lines:
-- **Agent screen FAIL:** there is no virtual monitor yet. Go to step 4.
-  Otherwise skip step 4.
+- **Agent screen FAIL:** there is no virtual monitor yet. Go to step 3.
+  Otherwise skip step 3.
 - **Hotkeys FAIL:** another program uses Ctrl+Alt+F12. Tell the person:
   "Another program uses Ctrl+Alt+F12, which Mime needs as its stop
   key. Please close that program and tell me when it's done."
-- **Config NOTE** (no windows allowed): normal. Step 5 deals with it.
+- **Config NOTE** (no windows allowed): normal. Step 4 deals with it.
 - **Any other FAIL:** stop, and show the person that line and its "->" advice.
 
-## Step 4 – The virtual monitor (only if the check said Agent screen FAIL)
+## Step 3 – The virtual monitor (only if the check said Agent screen FAIL)
 
 ✋ **HAND NEEDED.** Ask:
 
@@ -200,11 +180,10 @@ Then **wait for the screen yourself**. This checks every 10 seconds for up to
 10 minutes:
 
 ```powershell
-$uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
-if (-not $uv) { $uv = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_*\uv.exe", "$env:USERPROFILE\.local\bin\uv.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+$exe = "$env:LOCALAPPDATA\mime\bin\mime-1.0.0-dev.exe"
 $ready = $false
 for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
-  $report = & $uv tool run --quiet --from https://github.com/ethereal3373/mime/archive/refs/tags/v0.9.2.zip mime check --json | Out-String | ConvertFrom-Json
+  $report = & $exe check --json | Out-String | ConvertFrom-Json
   $ready = [bool]($report.checks | Where-Object { $_.check -eq 'Agent screen' -and $_.status -eq 'OK' })
   if (-not $ready) { Start-Sleep 10 }
 }
@@ -220,7 +199,7 @@ virtual monitor, tell the person:
 When it is ready, tell them: "✓ Virtual monitor ready." The person may move
 it in Windows Settings → Display, but doesn't have to.
 
-## Step 5 – Which apps may I use?
+## Step 4 – Which apps may I use?
 
 ✋ **HAND NEEDED.** Ask:
 
@@ -279,10 +258,10 @@ $cfg.allow = $rules
 (Get-Content $cfgPath -Raw | ConvertFrom-Json).allow
 ```
 
-(The config file was created by the check in step 3. Write it with
+(The config file was created by the check in step 2. Write it with
 `WriteAllText` as above: Mime can't read a file with a BOM.)
 
-## Step 5b – Protect the allow-list
+## Step 4b – Protect the allow-list
 
 Add one **deny** rule to Claude Code's user settings. From then on, Claude
 Code's own file tools (in any session) refuse to edit anything in Mime
@@ -307,11 +286,9 @@ deny rules the person already had). Tell them: "✓ Allow-list protected."
 (Tested: this path form is the one Claude Code matches on Windows. A form
 starting with `//C:/` does not work.)
 
-## Step 6 – The plugin
+## Step 5 – The plugin
 
 ```powershell
-$uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
-if (-not $uv) { $uv = (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_*\uv.exe", "$env:USERPROFILE\.local\bin\uv.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
 $claude = (Get-Command claude -ErrorAction SilentlyContinue).Source
 if (-not $claude -and $env:CLAUDE_PID) { $claude = (Get-Process -Id $env:CLAUDE_PID -ErrorAction SilentlyContinue).Path }
 if (-not $claude) { $claude = (Get-ChildItem "$env:LOCALAPPDATA\Claude-Data\*\claude-code\*\*\claude.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }
@@ -319,18 +296,14 @@ Set-Location $env:TEMP
 if (& $claude plugin list 2>$null | Select-String 'second-screen@') { & $claude plugin uninstall second-screen@second-screen; & $claude plugin marketplace remove second-screen }
 & $claude plugin marketplace add ethereal3373/mime
 & $claude plugin marketplace update mime
-& $claude plugin install mime@mime --scope user --config "uv_path=$uv"
+& $claude plugin install mime@mime --scope user
 & $claude plugin update mime@mime
-$file = Join-Path $env:TEMP 'mime-plugin-config.json'
-[IO.File]::WriteAllText($file, (@{ uv_path = $uv } | ConvertTo-Json -Compress))
-cmd /c "`"$claude`" plugin configure mime@mime --values-stdin < `"$file`""
-Remove-Item $file
 & $claude plugin list | Select-String 'mime' -Context 0,3
 ```
 
-- **`uv_path`** tells the plugin exactly where uv is, so the server also
-  starts in Claude Code windows that were opened before uv was installed.
-  Re-running `configure` makes sure it is set, even on an update.
+- **How the plugin starts Mime:** through its small launcher
+  (`bin\mime.cmd`), which checks `mime.exe`'s fingerprint before every
+  start, and downloads it again only if it is missing.
 - **Messages like "already added" or "already installed"** are fine.
 - **The old name:** the `if` line removes the plugin's old version, called
   `second-screen`, if it is there. Without it, both would run.
@@ -343,10 +316,7 @@ Remove-Item $file
 > `/plugin install mime --marketplace ethereal3373/mime`
 > If it asks where to install, choose **user**. Tell me when it's done.
 
-Afterwards, still run the `configure` lines above if you can. If you can't,
-uv must be on PATH, which it is after the restart in step 7.
-
-## Step 7 – Restart Claude Code
+## Step 6 – Restart Claude Code
 
 Before asking, tell the person what Mime gives them (short), then:
 
@@ -357,7 +327,7 @@ Before asking, tell the person what Mime gives them (short), then:
 > 2. Open Claude again and come back to this conversation.
 > 3. Type **continue**.
 
-## Step 8 – Final check (after the restart)
+## Step 7 – Final check (after the restart)
 
 1. **Check that the tools exist.** You should have tools named
    `mcp__plugin_mime_mime__…` (you may have to load them
@@ -367,10 +337,12 @@ Before asking, tell the person what Mime gives them (short), then:
    - otherwise, ✋ ask the person: *"Please type `/mcp`, choose
      **plugin:mime:mime**, then **Reconnect**, and tell me
      when it's done."*
-2. **Run the setup check from step 3 again.** Server should say *"Already
-   running in a Claude Code session"*, and the result should be *ready*.
+2. **Run the setup check again:**
+   `& "$env:LOCALAPPDATA\mime\bin\mime-1.0.0-dev.exe" check`. Server should
+   say *"Already running in a Claude Code session"*, and the result should be
+   *ready*.
 3. **Call `list_windows`.** If it's empty, the allowed apps aren't open.
-   That's fine. On this first start, its note lists the apps from step 5 as
+   That's fine. On this first start, its note lists the apps from step 4 as
    "new since the last start", and the PC plays a short sound. That is
    expected: Mime points out every allow rule it hasn't seen
    before. Tell the person in one line: "Mime noticed the apps you
@@ -407,10 +379,14 @@ $claude = (Get-Command claude -ErrorAction SilentlyContinue).Source
 if (-not $claude -and $env:CLAUDE_PID) { $claude = (Get-Process -Id $env:CLAUDE_PID -ErrorAction SilentlyContinue).Path }
 if (-not $claude) { $claude = (Get-ChildItem "$env:LOCALAPPDATA\Claude-Data\*\claude-code\*\*\claude.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }
 Set-Location $env:TEMP
-& $claude plugin uninstall mime@mime --scope user -y      # the plugin and its Python environment
+& $claude plugin uninstall mime@mime --scope user -y      # the plugin
 & $claude plugin marketplace remove mime
-Remove-Item -Recurse -Force "$env:LOCALAPPDATA\mime"               # settings and the allow-list
-# the protective rule from step 5b
+# End the running Mime servers (a running program can't be deleted). Their
+# watchdogs first put back any window Mime had moved, then end by themselves.
+Get-CimInstance Win32_Process -Filter "Name LIKE 'mime-%'" | Where-Object { $_.CommandLine -match ' serve' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+Start-Sleep 5
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\mime"    # mime.exe, settings and the allow-list
+# the protective rule from step 4b
 $settingsPath = "$env:USERPROFILE\.claude\settings.json"
 $rule = 'Edit(~/AppData/Local/mime/**)'
 if (Test-Path $settingsPath) {
@@ -421,14 +397,6 @@ if (Test-Path $settingsPath) {
   }
   "deny rules left: $((Get-Content $settingsPath -Raw | ConvertFrom-Json).permissions.deny -join ', ')"
 }
-```
-
-**uv** (only if nothing else uses it):
-```powershell
-uv cache clean
-Remove-Item -Recurse -Force "$(uv python dir)" -ErrorAction SilentlyContinue
-winget uninstall --id astral-sh.uv -e
-Remove-Item -Recurse -Force "$env:APPDATA\uv", "$env:LOCALAPPDATA\uv" -ErrorAction SilentlyContinue
 ```
 
 **The display driver.** ✋ HAND NEEDED, because it needs admin rights. Show this:
@@ -449,6 +417,6 @@ More detail (command line, black-screen recovery):
 | Tools answer **BUSY** | Another Claude Code session is using Mime. Tell the person to close it, or use that session. |
 | Tools answer **STOPPED** | The stop key or STOP button was pressed. Restart Claude Code. |
 | `list_windows` is empty | No allowed app is open. Open one, or allow a window with Ctrl+Alt+F11. |
-| The plugin's server doesn't start | Run step 6 again (it sets `uv_path`), then reconnect as in step 8. |
+| The plugin's server doesn't start | Run step 2 again: it downloads and checks `mime.exe` (if the download is blocked, e.g. by a company network or an antivirus, tell the person). Then reconnect as in step 7. |
 | A screen stays black after a graphics-driver update | Uninstall the virtual driver (Safe Mode if needed), update, reinstall. See the driver doc. |
 | Anything else | Report it at https://github.com/ethereal3373/mime/issues with the setup check's output. It contains no window contents. |

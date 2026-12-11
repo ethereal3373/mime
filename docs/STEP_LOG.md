@@ -2438,3 +2438,70 @@ opened again (they were closed overnight).
 
 **Measured** (60 s idle after work): Rust 0% CPU, 9.0 MB (1.6 MB of its own);
 Python 0% CPU, 24.5 MB (15.3 MB). `mime.exe` is 919 KB.
+
+## Rust step 11: packaging (mime.exe attached to each release)
+
+Your choice: `mime.exe` is not kept in the repository. Each GitHub release
+gets the `mime.exe` that was built for it, and its SHA-256 fingerprint is
+written into the plugin. Nothing else is needed: no uv, no Python.
+
+- **`bin\mime.cmd`, the launcher.** The plugin starts it with
+  `cmd.exe /d /c` (`/d` skips any AutoRun commands, which could print into
+  Mime's conversation with Claude Code). The first time, it downloads the
+  release's `mime.exe` into `%LOCALAPPDATA%\mime\bin`. Before **every** start
+  it compares the file's fingerprint with the one written in it: a file that
+  doesn't match is deleted and never started. It calls Windows' own `curl.exe`
+  and `certutil.exe` by their full paths, so programs with those names in the
+  folder Claude Code was opened in are never used. It prints nothing on
+  Mime's own output, and passes on words (`mime.cmd check`) and the exit
+  code. Old downloaded versions are removed.
+- **`tools\release.py X.Y.Z`** builds `mime.exe` and writes its version and
+  fingerprint everywhere they must match: `rust/Cargo.toml`, `plugin.json`,
+  `marketplace.json`, the launcher and INSTALL.md. Then it prints the
+  commands to publish. It publishes nothing itself.
+- **The install guide** no longer installs uv. Step 2 downloads `mime.exe`,
+  checks its fingerprint and runs the setup check; the plugin later uses
+  that same file. The steps are renumbered (0-7). Uninstalling ends Mime's
+  servers first, since a running program can't be deleted. Their watchdogs
+  put back any moved window.
+- **README and DEVELOPMENT.md:** the requirements, the measured numbers,
+  the manual install and how to release.
+- **`.gitattributes`:** `mime.cmd` is stored with Windows line endings
+  exactly, because cmd.exe can misread a batch file without them.
+
+**Tests** (none of them needs hands-off; they touch no window):
+- new `tests/test_launcher.py`, 12 of 12. It uses a pretend release on this
+  PC and a stand-in AppData folder, both with a space in the path:
+  - first start downloads, and the server answers its 8 tools through the
+    launcher, as Claude Code starts it;
+  - only the server's messages on the normal output;
+  - old versions removed;
+  - next start without a download;
+  - ending cmd.exe also ends mime.exe;
+  - words and exit code passed on;
+  - a changed file deleted and not started;
+  - a wrong download deleted and not started;
+  - a failed download explained;
+  - fake `curl`/`certutil` in the opened folder never run (with a control
+    showing they would run if called by their bare names: this needs
+    `NoDefaultCurrentDirectoryInExePath` removed, which this environment
+    sets);
+  - the real launcher differs from the test copy only in version,
+    fingerprint and address.
+- `tests/test_folder_code.py` 4 of 4: it read the plugin's Python command,
+  which is gone; it now checks the Python server's own command.
+
+**Postponed to step 12** (hands-off, by your choice):
+- the full comparison run (`test_rust_server`);
+- the full test suite;
+- a real install from a real GitHub release. The launcher can only download
+  for real once a release with `mime.exe` exists.
+
+**Measured:**
+- The launcher adds about 0.09 s at start (answer after 99 ms instead of
+  12 ms).
+- The waiting `cmd.exe` uses 0% CPU and about 9 MB of memory (7.8 MB of its
+  own) for as long as Mime runs. Claude Code watches that process, so it
+  can't end early.
+- So a session's Mime is about 18 MB in all, against about 50 MB for the
+  Python version. `mime.exe` is unchanged: 0% CPU and 9.0 MB idle.

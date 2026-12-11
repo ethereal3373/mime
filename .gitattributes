@@ -1,0 +1,4 @@
+# Batch files need Windows line endings (CRLF) to work reliably in cmd.exe.
+# Stored exactly as they are, so every copy of the plugin gets CRLF, however
+# it is downloaded.
+*.cmd -text
