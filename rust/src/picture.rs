@@ -57,6 +57,35 @@ pub fn capture_pixels(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
     Some((pixels, width as u32, height as u32))
 }
 
+/// The window's pixels like capture_pixels, but never a half-drawn picture.
+/// Now and then PrintWindow returns a window only partly drawn (about 1 in 6
+/// for a text box with 200 lines, found in Rust step 12; the Python version
+/// has it too). So: pictures until two in a row are the same, at most
+/// SETTLE_TRIES; if none match, the one seen most often.
+pub fn steady_pixels(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
+    settle(|| capture_pixels(hwnd), SETTLE_TRIES)
+}
+
+/// How many pictures steady_pixels takes at most.
+const SETTLE_TRIES: usize = 5;
+
+/// Take things until two in a row are equal (that one), at most `tries`;
+/// otherwise the one seen most often (the later one when as often).
+/// None if taking failed.
+fn settle<T: PartialEq>(mut take: impl FnMut() -> Option<T>, tries: usize) -> Option<T> {
+    let mut seen: Vec<T> = Vec::new();
+    for _ in 0..tries {
+        let next = take()?;
+        if seen.last() == Some(&next) {
+            return Some(next);
+        }
+        seen.push(next);
+    }
+    let count = |item: &T| seen.iter().filter(|other| *other == item).count();
+    let best = (0..seen.len()).max_by_key(|&index| (count(&seen[index]), index))?;
+    Some(seen.swap_remove(best))
+}
+
 /// The PNG checksum (CRC-32), the same one Python's zlib.crc32 computes.
 fn crc32(parts: &[&[u8]]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
@@ -104,6 +133,19 @@ pub fn encode_png(bgra: &[u8], width: u32, height: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settle_waits_for_two_alike() {
+        // half-drawn (1, 2) first, then the whole picture (3) twice
+        let mut pictures = vec![1, 2, 3, 3, 9].into_iter();
+        assert_eq!(settle(|| pictures.next(), 5), Some(3));
+        let mut changing = vec![1, 2, 1, 3, 4].into_iter(); // never two alike: the most frequent
+        assert_eq!(settle(|| changing.next(), 5), Some(1));
+        let mut ties = vec![1, 2, 3].into_iter(); // all once: the latest
+        assert_eq!(settle(|| ties.next(), 3), Some(3));
+        let mut failing = vec![Some(1), None].into_iter();
+        assert_eq!(settle(|| failing.next().flatten(), 5), None);
+    }
 
     #[test]
     fn crc_matches_zlib() {

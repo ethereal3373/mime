@@ -2536,3 +2536,21 @@ Still to do in step 12, each with your OK:
 - the public 1.0.0 release with `mime.exe` attached;
 - a real install from it;
 - the Done test (it needs your typing).
+
+## Rust step 12 (part 2): screenshots are never half-drawn
+
+Your choice: fix it before 1.0.0, in the Rust version only. The Python
+version is being replaced and stays as it is.
+- **How:** `screenshot_window` now takes pictures until two in a row are
+  identical (at most 5). If none match, it keeps the one it saw most often.
+  `picture::steady_pixels` in `rust/src/picture.rs`.
+- **Measured:** 30 screenshots of a fresh text window, 0.3 s apart:
+  - Python: 9 half-drawn;
+  - Rust: 0 half-drawn.
+- **The cost:** the second picture, about 8 ms for a small window and 14 ms
+  for a 1440x765 Excel window (20 ms and 56 ms per screenshot in all).
+
+**Tests:**
+- `cargo test` 17 of 17 (new: the "two in a row" rule).
+- `test_rust_server` 167 of 167 (a hands-off run of about 3 minutes). New
+  check: 20 Rust screenshots, 0.3 s apart, all whole.

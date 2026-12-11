@@ -405,6 +405,23 @@ def action_checks(check):
         time.sleep(0.3)
     check(f"screenshot of the test window: the same picture from both (try {attempt + 1})",
           pictures["Python"] is not None and pictures["Python"] == pictures["Rust"])
+    # Rust never gives a half-drawn picture (it takes them until two in a row
+    # match; added in Rust step 12). 20 screenshots, 0.3 s apart, as an agent
+    # would take them; the Python version gives several half-drawn ones here.
+    process, window = open_test_window()
+    server = Running("Rust")
+    try:
+        shots = []
+        for _ in range(20):
+            shots.append(server.picture(int(window)))
+            time.sleep(0.3)
+    finally:
+        server.end()
+        process.kill()
+        time.sleep(0.3)
+    whole, count = max(((shot, shots.count(shot)) for shot in shots), key=lambda pair: pair[1])
+    check("Rust screenshots are never half-drawn (20 taken, 0.3 s apart)",
+          isinstance(whole, bytes) and count == 20, f"{20 - count} of 20 differ from the whole picture")
     def without_notes(answer):
         """The guard's notes are about the USER (cursor moved, another window in
         front), so they depend on what you do during the test: set aside."""

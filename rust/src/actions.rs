@@ -1,7 +1,7 @@
 //! actions.rs - what the agent can do (like mime/actions.py), using only the
 //! methods that passed the guard in Stage 1 (docs/stage-1-summary.md):
 //!
-//!   screenshot  PrintWindow, as PNG bytes (never saved to disk)
+//!   screenshot  PrintWindow, as PNG bytes (never saved to disk), never half-drawn
 //!   click       posted mouse-button messages to the control under the point
 //!   scroll      posted scroll-bar or mouse-wheel messages
 //!   type_text   EM_REPLACESEL into a text field (Windows copies the text in)
@@ -218,7 +218,7 @@ pub fn guarded<T>(safety: &Safety, hwnd: HWND, action: impl FnOnce() -> T) -> Re
 /// A picture of the window as PNG bytes, even if other windows cover it.
 pub fn screenshot(safety: &Safety, hwnd: HWND) -> Result<Vec<u8>, ActionError> {
     prepare(safety, hwnd, false)?;
-    let (pixels, width, height) = picture::capture_pixels(hwnd).ok_or_else(|| not_possible("PrintWindow failed for this window."))?;
+    let (pixels, width, height) = picture::steady_pixels(hwnd).ok_or_else(|| not_possible("PrintWindow failed for this window."))?;
     Ok(picture::encode_png(&pixels, width, height))
 }
 
