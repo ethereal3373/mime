@@ -364,7 +364,7 @@ def action_checks(check):
              ("press_keys", dict(keys=" + ")),
              ("type_text", dict(text="All new", replace_all=True)),
              ("type_text", dict(text="!", x=645, y=5))]
-    answers, outside, fresh, active_after, in_front, test_pictures, texts = {}, {}, {}, {}, {}, {}, {}
+    answers, outside, fresh, active_after, in_front, texts = {}, {}, {}, {}, {}, {}
     for who in ("Rust", "Python"):
         process, window = open_test_window()
         try:
@@ -372,7 +372,6 @@ def action_checks(check):
             with Guard(window) as outside[who]:
                 server = Running(who)
                 try:
-                    test_pictures[who] = server.picture(int(window))
                     answers[who] = [server.call(tool, window_id=int(window), **arguments)[:2]
                                     for tool, arguments in calls]
                 finally:
@@ -383,9 +382,29 @@ def action_checks(check):
         finally:
             process.kill()
             time.sleep(0.3)
-    python_png, rust_png = unpack_png(test_pictures["Python"]), unpack_png(test_pictures["Rust"])
-    check("screenshot of the test window: the same picture from both", python_png is not None
-          and python_png == rust_png)
+    # The same picture from both: of the SAME window, one right after the other.
+    # About 1 picture in 6 of this window comes out half-drawn, in BOTH versions
+    # (Windows' PrintWindow while the text box repaints; found in Rust step 12).
+    # So each version takes 3 and keeps the one seen most often; up to 5 tries.
+    # A real difference between the versions would never match.
+    process, window = open_test_window()
+    try:
+        for attempt in range(5):
+            pictures = {}
+            for who in ("Rust", "Python"):          # one server at a time (a second would be BUSY)
+                server = Running(who)
+                try:
+                    taken = [unpack_png(server.picture(int(window))) for _ in range(3)]
+                    pictures[who] = max(taken, key=taken.count)
+                finally:
+                    server.end()
+            if pictures["Python"] is not None and pictures["Python"] == pictures["Rust"]:
+                break
+    finally:
+        process.kill()
+        time.sleep(0.3)
+    check(f"screenshot of the test window: the same picture from both (try {attempt + 1})",
+          pictures["Python"] is not None and pictures["Python"] == pictures["Rust"])
     def without_notes(answer):
         """The guard's notes are about the USER (cursor moved, another window in
         front), so they depend on what you do during the test: set aside."""

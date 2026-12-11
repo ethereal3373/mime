@@ -2505,3 +2505,34 @@ written into the plugin. Nothing else is needed: no uv, no Python.
   can't end early.
 - So a session's Mime is about 18 MB in all, against about 50 MB for the
   Python version. `mime.exe` is unchanged: 0% CPU and 9.0 MB idle.
+
+## Rust step 12 (part 1): the full hands-off run and the numbers
+
+Two full runs of every test (`tools/run_all_tests.py`), with the Notepad,
+Word and Excel test windows open:
+- **First run:** 21 of 22 test files passed. One check in the Rust
+  comparison failed: "the same picture from both"
+  ([report](test-results/2026-12-11_1855.md)).
+- **Why:** about 1 picture in 6 of the test window comes out half-drawn, in
+  BOTH versions, even long after the window has finished drawing. It is how
+  Windows' `PrintWindow` (used by both) behaves while the text box repaints.
+  The check photographed two different new windows, so it failed whenever
+  one picture was a half-drawn one.
+- **Fixed in the test:** both versions now photograph the same window, 3
+  pictures each, and compare the picture each one saw most often. It passed
+  10 of 10 times. A real difference would never match.
+- **Not fixed in Mime:** an agent can sometimes get a half-drawn picture,
+  in the released Python version too. Left for you to decide.
+- **Second run:** 22 of 22 test files, 373 checks, all passing
+  ([report](test-results/2026-12-11_1903.md)).
+
+The numbers of both versions are in one table in
+[rust-plan.md](rust-plan.md#results-2026-12-11-before-100). Idle after work:
+- Rust: 0% CPU, 10.2 MB (1.7 MB of its own).
+- Python: 0% CPU, 25.2 MB (14.0 MB of its own).
+
+Still to do in step 12, each with your OK:
+- the merge into `main`;
+- the public 1.0.0 release with `mime.exe` attached;
+- a real install from it;
+- the Done test (it needs your typing).

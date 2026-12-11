@@ -120,3 +120,21 @@ The referee test: `.venv/Scripts/python.exe -m tests.test_rust_server`.
   licence for new versions; the old MIT releases stay MIT.
 - **The virtual display driver** (separate, MIT, signed) stays as it is:
   Mime only uses it.
+
+## Results (2026-12-11, before 1.0.0)
+
+The full test run: 22 test files, 373 checks, all passing
+([report](test-results/2026-12-11_1903.md)). 166 of those compare the Rust
+version with the Python version, answer by answer, and with the Python guard
+watching `mime.exe` (no fake input, never in front).
+
+| | Python (v0.9.2) | Rust (1.0.0) |
+|---|---|---|
+| What users install | uv, which installs Python and an environment | one `mime.exe` (919 KB), checked by its fingerprint |
+| Idle, after work (60 s) | 0% CPU, server 25.2 MB (14.0 MB its own) | 0% CPU, 10.2 MB (1.7 MB its own) |
+| A session in all, idle | about 50 MB (uv, Python, the server) | about 19 MB (`mime.exe` and the `cmd.exe` launcher, 9 MB) |
+| Preview shown, agent idle | 1.2% of one core, 41.3 MB | 1.3% of one core, 26.3 MB |
+| Preview minimized | 0% | 0% |
+| Watchdog (after a window was moved) | 17 MB | 6.8 MB |
+| Start (until the first answer) | about 0.25 s | about 0.1 s (0.012 s without the launcher) |
+| Fake input in the program | none | none (no SendInput, keybd_event or mouse_event in `mime.exe`) |

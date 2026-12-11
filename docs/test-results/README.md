@@ -19,3 +19,5 @@ Every full test run, newest last. Made with `tools/run_all_tests.py`.
 - [2026-12-10 18:31](2026-12-10_1831.md) - 18/20 tests passed - v0.9.1, rerun after moving the Office test window off the agent screen
 - [2026-12-10 18:34](2026-12-10_1834.md) - 20/20 tests passed - v0.9.1 release run (the front-window check now only fails if the TEST window is in front)
 - [2026-12-10 21:41](2026-12-10_2141.md) - 20/20 tests passed
+- [2026-12-11 18:55](2026-12-11_1855.md) - 21/22 tests passed - Rust step 12: the full run before 1.0.0 (Python and Rust versions)
+- [2026-12-11 19:03](2026-12-11_1903.md) - 22/22 tests passed - Rust step 12: the full run before 1.0.0, after making the picture comparison fair
