@@ -1,6 +1,7 @@
 //! main.rs - where mime.exe starts.
 //!
 //!   mime.exe serve       the MCP server (Claude Code starts it this way)
+//!   mime.exe check       the setup check (--json for programs)
 //!   mime.exe --version   prints the version
 //!
 //! The parts, each matching a file of the Python version in mime/:
@@ -8,9 +9,10 @@
 //!   safety.rs  which windows are allowed        paths.rs   where files live
 //!   win32.rs   the Windows functions Mime uses  hotkeys.rs the user's keys, "one server leads"
 //!   guard.rs   proves an action broke no rule    actions.rs what the agent can do
-//!   picture.rs a window's picture as PNG
+//!   picture.rs a window's picture as PNG       check.rs   the setup check
 
 mod actions;
+mod check;
 mod guard;
 mod mcp;
 mod monitors;
@@ -26,14 +28,21 @@ mod win32;
 /// The version written in Cargo.toml, copied in when the program is built.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-const USAGE: &str = "usage: mime serve | mime --version";
+const USAGE: &str = "usage: mime serve | mime check [--json] | mime --version";
 
 fn main() {
     // The words after the program's name, e.g. `mime.exe serve`.
     let words: Vec<String> = std::env::args().skip(1).collect();
 
     let code = match words.first().map(String::as_str) {
-        Some("serve") => server::main(),
+        Some("serve") => {
+            paths::adopt_legacy_folder(); // before anyone reads config.json or the state file
+            server::main()
+        }
+        Some("check") => {
+            paths::adopt_legacy_folder();
+            check::main(&words[1..])
+        }
         // started by the server itself with the first moved window (monitors.rs)
         Some("watchdog") => monitors::watchdog_main(&words[1..]),
         Some("--version") => {

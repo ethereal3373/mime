@@ -4,16 +4,46 @@
 //!   %LOCALAPPDATA%\mime\moved-windows.json   which windows are on the agent screen
 //!
 //! MIME_CONFIG (an environment variable) can point to another config file;
-//! the tests use that. Moving the old "second-screen" folder comes in step 10.
+//! the tests use that. Before the project was renamed (v0.8.0) the folder was
+//! called "second-screen": it is moved to "mime" once (adopt_legacy_folder).
 
 use std::path::PathBuf;
 
 /// Mime's own folder in the user's AppData.
 pub fn app_dir() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .unwrap_or_default();
-    PathBuf::from(base).join("mime")
+    base_dir().join("mime")
+}
+
+fn base_dir() -> PathBuf {
+    PathBuf::from(std::env::var_os("LOCALAPPDATA").or_else(|| std::env::var_os("USERPROFILE")).unwrap_or_default())
+}
+
+/// Move the old "second-screen" folder to "mime", once, so an upgraded user
+/// keeps their allow-list. Does nothing if "mime" already exists. If moving
+/// fails (e.g. an old server still holds a file open), it is copied instead;
+/// if that fails too, config_path() starts a new, empty allow-list.
+pub fn adopt_legacy_folder() {
+    let (legacy, folder) = (base_dir().join("second-screen"), app_dir());
+    if folder.exists() || !legacy.is_dir() {
+        return;
+    }
+    if std::fs::rename(&legacy, &folder).is_err() {
+        let _ = copy_folder(&legacy, &folder);
+    }
+}
+
+fn copy_folder(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_folder(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn state_file() -> PathBuf {

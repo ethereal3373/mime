@@ -140,7 +140,7 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>) -> bool 
     safety.when_stopped(|| {
         monitors::restore_all(&paths::state_file(), false);
     });
-    let new_rules = safety.new_rules_since_last_start();
+    let new_rules = safety.new_rules_since_last_start(true);
     if !new_rules.is_empty() {
         safety.beep_attention(); // the "attention" sound; takes no focus
         eprintln!("mime: allow rules new since the last start: {}", new_rules.join("; "));
@@ -151,7 +151,7 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>) -> bool 
     }
     lead.hotkeys = Some(Hotkeys::start(Arc::clone(safety)));
     eprintln!(
-        "mime: ready (Rust version, step 9 of docs/rust-plan.md). Hotkeys: {}. Config: {} ({} rule(s)).",
+        "mime: ready (Rust version, step 10 of docs/rust-plan.md). Hotkeys: {}. Config: {} ({} rule(s)).",
         safety.hotkey_status.lock().unwrap_or_else(|p| p.into_inner()),
         safety.config_path.display(),
         safety.rule_count()

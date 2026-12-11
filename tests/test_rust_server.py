@@ -46,7 +46,8 @@ kill (the watchdog) and at the next start after a crash. Word and Excel (Rust
 step 8) on the Office test windows: the same typing, keys, refusals and link
 checks, with the documents read back. The preview (Rust step 9): the same
 window, opened at the same moments, the yellow ring, Ctrl+Alt+F10, its STOP
-button. Needs: Rust (else
+button. `mime check` (Rust step 10): the same report in many situations, and
+the old "second-screen" settings folder moved the same way. Needs: Rust (else
 skipped) and the Notepad test window (scratch/test.txt).
 
 Run:  .venv\\Scripts\\python.exe -m tests.test_rust_server
@@ -296,7 +297,17 @@ def open_test_window():
         found = [h for h in win32.top_level_windows() if win32.class_name(h) == "MimeTestWindow"
                  and win32.thread_and_process(h)[1] == process.pid]
         if found:
-            time.sleep(0.5)                                  # let it finish opening
+            # Let it finish drawing: two pictures in a row the same (up to 3 s).
+            # (A fixed wait was sometimes too short on a busy PC.)
+            from mime.actions import capture_pixels
+            time.sleep(0.3)
+            previous = None
+            for _ in range(15):
+                picture = capture_pixels(found[0])[0]
+                if picture == previous:
+                    break
+                previous = picture
+                time.sleep(0.2)
             return process, found[0]
     process.kill()
     raise RuntimeError("the test window did not open")
@@ -867,6 +878,142 @@ def preview_checks(check):
               a and 0 <= different <= len(a) // 200, f"{different} different bytes of {len(a)}")
 
 
+def run_check(who, config=None, env=None, text=False):
+    """`mime check` of one version: (exit code, its JSON or text)."""
+    # The previous check's short test server may still be closing: wait for it,
+    # else this check would (rightly) report "already running".
+    wait_until(lambda: not server_running(), 10)
+    command = ([sys.executable, "-P", "-m", "mime.check"] if who == "Python" else [str(RUST_EXE), "check"])
+    environment = {**os.environ, **(env or {})}
+    environment.pop("MIME_CONFIG", None)
+    if config:
+        environment["MIME_CONFIG"] = str(config)
+    process = subprocess.run(command + ([] if text else ["--json"]), cwd=ROOT, capture_output=True,
+                             timeout=120, env={**environment, "PYTHONPATH": str(ROOT)})
+    output = process.stdout.decode("utf-8", "replace")
+    return process.returncode, (output if text else json.loads(output))
+
+
+def without_program_line(report):
+    """Everything but check 2 (Python's version / mime.exe's: different on purpose)."""
+    return {"ready": report["ready"], "checks": [c for c in report["checks"] if c["check"] not in ("Python", "Program")]}
+
+
+def check_checks(check):
+    """`mime check` (Rust step 10): the same report from both, in many situations;
+    and the old "second-screen" settings folder moved to "mime"."""
+    notepad_rule = {"program": "notepad.exe", "title_contains": "test.txt"}
+    situations = [
+        ("one rule", {"allow": [notepad_rule]}),
+        ("no rules", {"allow": []}),
+        ("a blocked program", {"allow": [{"program": "cmd.exe"}, notepad_rule]}),
+        ("a blocked program by full path", {"allow": [{"program": "%WINDIR%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"}]}),
+        ("a wrong preview option", {"allow": [notepad_rule], "preview": "always"}),
+        ("preview at_start", {"allow": [notepad_rule], "preview": "at_start"}),
+        ("a named agent monitor", {"allow": [notepad_rule], "agent_monitor": "\\\\.\\DISPLAY1"}),
+        ("an unknown agent monitor", {"allow": [notepad_rule], "agent_monitor": "\\\\.\\DISPLAY9"}),
+        ("accents in a rule", {"allow": [{"program": "notepad.exe", "title_contains": "città"}]}),
+    ]
+    for name, config in situations:
+        write_config(config)
+        answers = {}
+        for who in ("Python", "Rust"):
+            # Every rule counts as new for each. (The check's own short test server
+            # remembers the rules when it starts, in both versions.)
+            forget_seen_rules()
+            answers[who] = run_check(who, CONFIG)
+        (python_code, python), (rust_code, rust) = answers["Python"], answers["Rust"]
+        different = [(a, b) for a, b in zip(without_program_line(python)["checks"], without_program_line(rust)["checks"])
+                     if a != b]
+        check(f"mime check, {name}: the same report and exit code ({rust_code})",
+              python_code == rust_code and without_program_line(python) == without_program_line(rust),
+              f"exit codes {python_code} / {rust_code}; differing (Python, Rust): {different}"[:900])
+    # the remembered rules: no "new" note once they were seen
+    write_config({"allow": [notepad_rule]})
+    forget_seen_rules()
+    server = Running("Rust")
+    server.call("list_windows")           # the lead remembers the rules
+    server.end()
+    answers = {who: run_check(who, CONFIG) for who in ("Python", "Rust")}
+    check("mime check, rules already seen: the same report, no 'new' note",
+          without_program_line(answers["Python"][1]) == without_program_line(answers["Rust"][1])
+          and "new since" not in json.dumps(answers["Rust"][1]), str(answers)[:600])
+    # a broken settings file: the same verdicts (the JSON error words differ by design)
+    write_config("{not json")
+    answers = {who: run_check(who, CONFIG) for who in ("Python", "Rust")}
+    verdicts = {who: [(c["check"], c["status"], c["found"].split(":")[0]) for c in report["checks"]]
+                for who, (code, report) in answers.items()}
+    check("mime check, a broken config.json: the same verdicts (FAIL, the server can't start)",
+          [v for v in verdicts["Python"] if v[0] != "Python"] == [v for v in verdicts["Rust"] if v[0] != "Program"]
+          and answers["Rust"][0] == answers["Python"][0] == 1
+          and answers["Rust"][1]["checks"][5]["found"] == "The server stopped right after starting.",
+          f"{verdicts}"[:600])
+    # with a server running, and with the stop key held by another program
+    write_config({"allow": [notepad_rule]})
+    server = Running("Rust")
+    server.call("list_windows")
+    try:
+        answers = {who: run_check(who, CONFIG) for who in ("Python", "Rust")}
+    finally:
+        server.end()
+    check("mime check while a server runs: the same report (hotkeys held by Mime, not started twice)",
+          without_program_line(answers["Python"][1]) == without_program_line(answers["Rust"][1])
+          and answers["Rust"][1]["checks"][5]["found"].startswith("Already running"), str(answers)[:600])
+    stop_key = win32.user32.RegisterHotKey(None, 0xA123, 0x0001 | 0x0002 | 0x4000, 0x7B)   # Ctrl+Alt+F12
+    try:
+        answers = {who: run_check(who, CONFIG) for who in ("Python", "Rust")}
+    finally:
+        if stop_key:
+            win32.user32.UnregisterHotKey(None, 0xA123)
+    check("mime check, the stop key taken by another program: the same FAIL",
+          stop_key and without_program_line(answers["Python"][1]) == without_program_line(answers["Rust"][1])
+          and answers["Rust"][1]["checks"][4]["status"] == "FAIL" and answers["Rust"][0] == 1, str(answers)[:600])
+    # the plain-text report
+    texts = {who: run_check(who, CONFIG, text=True) for who in ("Python", "Rust")}
+    drop = lambda report: "\n".join(line for line in report.splitlines()
+                                     if not line.startswith(("OK   Python", "OK   Program")))
+    import difflib
+    differences = [line for line in difflib.ndiff(drop(texts["Python"][1]).splitlines(), drop(texts["Rust"][1]).splitlines())
+                   if line[:1] in "+-?"]
+    check("mime check, the plain-text report: the same words", not differences
+          and texts["Python"][0] == texts["Rust"][0], f"exit codes {texts['Python'][0]} / {texts['Rust'][0]}; "
+          + repr(differences)[:600])
+
+    # The old "second-screen" folder, in a stand-in AppData folder per version.
+    import shutil
+    for case in ("moved", "copied while a file is open", "left alone when 'mime' exists"):
+        outcome = {}
+        for who in ("Python", "Rust"):
+            base = SCRATCH / "legacy-test" / who
+            shutil.rmtree(base, ignore_errors=True)
+            legacy = base / "second-screen"
+            legacy.mkdir(parents=True)
+            (legacy / "config.json").write_text(json.dumps({"allow": [notepad_rule]}), encoding="utf-8")
+            (legacy / "moved-windows.json").write_text(json.dumps({"owner_pid": 0, "windows": []}), encoding="utf-8")
+            if case.startswith("left alone"):
+                (base / "mime").mkdir()
+                (base / "mime" / "config.json").write_text(json.dumps({"allow": []}), encoding="utf-8")
+            held = open(legacy / "moved-windows.json", "rb") if case.startswith("copied") else None
+            try:
+                code, report = run_check(who, env={"LOCALAPPDATA": str(base)})
+            finally:
+                if held:
+                    held.close()
+            new = base / "mime"
+            outcome[who] = (sorted(p.name for p in new.iterdir()) if new.exists() else None,
+                            legacy.exists(),
+                            json.loads((new / "config.json").read_text(encoding="utf-8"))["allow"] if new.exists() else None,
+                            report["checks"][2]["status"],
+                            report["checks"][2]["found"].replace(str(base), "<AppData>"))
+        expected_moved = {"moved": False, "copied while a file is open": True, "left alone when 'mime' exists": True}[case]
+        rust = outcome["Rust"]
+        check(f"old 'second-screen' folder, {case}: the same result from both",
+              outcome["Python"] == outcome["Rust"] and rust[1] == expected_moved
+              and rust[2] == ([] if case.startswith("left alone") else [notepad_rule]),
+              f"\n       Python: {outcome['Python']}\n       Rust:   {outcome['Rust']}")
+    shutil.rmtree(SCRATCH / "legacy-test", ignore_errors=True)
+
+
 def safety_checks(check):
     """The lead, BUSY, the stop key and the notice: the same behaviour from both."""
     notepad_rule = {"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]}
@@ -1021,6 +1168,7 @@ def main():
     moving_checks(check)
     office_checks(check)
     preview_checks(check)
+    check_checks(check)
 
     # The Python guard, from outside, watches mime.exe through a whole session.
     write_config({"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]})

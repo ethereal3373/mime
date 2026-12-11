@@ -2395,3 +2395,46 @@ picture per second): Rust 1.3% of one CPU core (0.07% of the whole CPU),
 26.3 MB (2.7 MB); Python 1.2% (0.06%), 41.3 MB (15.6 MB). Most of that is
 Windows copying the screen picture. With the preview minimized, both 0% CPU.
 `mime.exe` is 850 KB.
+
+## Rust step 10: mime check and the old settings folder
+
+`mime.exe check` (and `mime.exe check --json`) is the setup check, the same
+as the Python version's `mime check`, with the same words:
+- Windows (10 or 11, 64-bit, not as administrator), Config, Agent screen,
+  Hotkeys and Server, in the same order. The second line says "Program:
+  mime.exe ... (Rust version, needs no Python)" instead of the Python version.
+- It changes nothing: unlike the server, it only looks at which rules are new.
+  To test the server it starts one for a moment (not if one already runs).
+- `--json` prints exactly the same text as Python's (accents written as
+  \uXXXX), so the install guide can read either.
+
+The old settings folder: before the rename (v0.8.0) Mime's folder was
+`%LOCALAPPDATA%\second-screen`. Like the Python version, `mime.exe` moves it to
+`%LOCALAPPDATA%\mime` once, before anything reads the settings; if a file in it
+is held open it copies it instead; if `mime` already exists it leaves both
+alone.
+
+**Tests:** `test_rust_server` 166 of 166. New:
+- `mime check --json` from both, the same report and exit code, in 9
+  situations (one rule, none, a blocked program by name and by full path, a
+  wrong preview option, preview at_start, a named and an unknown agent
+  monitor, accents), with rules already seen, a broken config.json, while a
+  server runs, and with the stop key taken by another program; the plain-text
+  report has the same words;
+- the old folder, in a stand-in AppData folder for each version: moved;
+  copied while a file in it is open; left alone when `mime` exists. The same
+  result from both.
+
+Found and fixed: with a broken config.json, the Rust check said the agent
+screen was fine while Python's failed there too; now both fail.
+
+Fixed in the test itself, three timing problems that showed up on a busier
+PC (Word and Excel open): a fresh test window is now pictured only once it
+has finished drawing (two pictures in a row the same, instead of a fixed
+half second); each `mime check` waits until the previous check's short test
+server has ended; and the Notepad, Word and Excel test windows had to be
+opened again (they were closed overnight).
+`cargo test` 16 of 16.
+
+**Measured** (60 s idle after work): Rust 0% CPU, 9.0 MB (1.6 MB of its own);
+Python 0% CPU, 24.5 MB (15.3 MB). `mime.exe` is 919 KB.

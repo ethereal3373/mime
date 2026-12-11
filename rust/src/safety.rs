@@ -124,7 +124,7 @@ pub fn blocked_inner_program(hwnd: HWND) -> Option<String> {
     None
 }
 
-fn running_as_admin() -> bool {
+pub fn running_as_admin() -> bool {
     unsafe { IsUserAnAdmin() }.as_bool()
 }
 
@@ -467,7 +467,8 @@ impl Safety {
     /// The leading server calls this at start: if the list isn't empty it beeps
     /// and tells the agent to tell the user, so a rule that someone or something
     /// else added gets noticed. No remembered list yet counts as "all new".
-    pub fn new_rules_since_last_start(&self) -> Vec<String> {
+    /// remember=false only looks (for the setup check).
+    pub fn new_rules_since_last_start(&self, remember: bool) -> Vec<String> {
         let now: std::collections::BTreeSet<String> = self
             .rules
             .iter()
@@ -488,8 +489,10 @@ impl Safety {
             .map(|list| list.iter().filter_map(Value::as_str).map(String::from).collect())
             .unwrap_or_default();
         let remembered = serde_json::to_string_pretty(&serde_json::json!({"rules": now})).unwrap_or_default() + "\n";
-        if let Err(error) = std::fs::write(&path, remembered) {
-            eprintln!("mime: can't remember the rules: {error}");
+        if remember {
+            if let Err(error) = std::fs::write(&path, remembered) {
+                eprintln!("mime: can't remember the rules: {error}");
+            }
         }
         now.into_iter().filter(|rule| !seen.contains(rule)).collect()
     }
