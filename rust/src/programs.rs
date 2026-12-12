@@ -49,6 +49,14 @@ struct State {
     programs: Vec<Program>,
 }
 
+/// A program for the preview.
+pub struct Shown {
+    pub id: u64,
+    pub name: String,
+    pub desktop: Arc<Desktop>,
+    pub windows: Vec<i64>,
+}
+
 #[derive(Default)]
 pub struct Programs {
     state: Mutex<State>,
@@ -163,13 +171,32 @@ impl Programs {
 
     /// The desktop a window is on, if it is a visible window of a program that
     /// runs here. Anything else (the user's windows above all): None.
-    pub fn desktop_of(&self, hwnd: HWND) -> Option<Arc<Desktop>> {
+    /// Also says which program's it is.
+    pub fn desktop_of(&self, hwnd: HWND) -> Option<(Arc<Desktop>, u64)> {
+        let state = self.state();
+        let desktop = state.desktop.as_ref().filter(|desktop| desktop.windows().contains(&hwnd))?;
+        let pid = win32::process_id(hwnd);
+        let owner = state.programs.iter()
+            .find(|program| program.running.as_ref().is_some_and(|started| started.job.process_ids().contains(&pid)))?;
+        Some((Arc::clone(desktop), owner.id))
+    }
+
+    pub fn any_running(&self) -> bool {
+        self.state().programs.iter().any(|program| program.running.is_some())
+    }
+
+    /// What the preview can show: program `wanted`, or else the newest one that
+    /// has a window. Its windows are numbers (window_ids), front to back.
+    pub fn to_show(&self, wanted: u64) -> Option<Shown> {
         let state = self.state();
         let desktop = state.desktop.as_ref()?;
-        let running = state.programs.iter().filter_map(|program| program.running.as_ref());
-        let ours = desktop.windows().contains(&hwnd)
-            && running.into_iter().any(|started| started.job.process_ids().contains(&win32::process_id(hwnd)));
-        ours.then(|| Arc::clone(desktop))
+        let mut candidates: Vec<&Program> = state.programs.iter().rev().filter(|program| program.running.is_some()).collect();
+        candidates.sort_by_key(|program| program.id != wanted); // (the others stay newest first)
+        candidates.into_iter().find_map(|program| {
+            let windows: Vec<i64> = state.windows(program.id).into_iter().map(win32::id_of).collect();
+            (!windows.is_empty())
+                .then(|| Shown { id: program.id, name: program.name.clone(), desktop: Arc::clone(desktop), windows })
+        })
     }
 
     /// Wait until the program shows a window with a title or has ended, at most

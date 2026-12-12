@@ -357,6 +357,9 @@ impl Safety {
         if is_blocked_program(&program) || is_office_risky(hwnd) {
             return false; // never, whatever the user allowed
         }
+        if win32::class_name(hwnd) == "MimePreview" {
+            return false; // Mime's own window: its buttons are for the user only
+        }
         let mut allowed = false;
         {
             let mut by_hotkey = self.hotkey_allowed();

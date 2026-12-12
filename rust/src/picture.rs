@@ -4,10 +4,11 @@
 //! PrintWindow asks the window to draw itself into a picture of its own, so
 //! it works even when other windows cover it, and the screen isn't touched.
 
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC, DIB_RGB_COLORS,
-    DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC, CreateSolidBrush, DIB_RGB_COLORS,
+    DeleteDC, DeleteObject, FillRect, GetDC, GetDIBits, HALFTONE, ReleaseDC, SRCCOPY, SelectObject, SetBrushOrgEx,
+    SetStretchBltMode, StretchBlt,
 };
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 
@@ -15,6 +16,82 @@ use crate::win32;
 
 /// Needed for apps drawn with DirectX (Notepad on Windows 11, Office...).
 const PW_RENDERFULLCONTENT: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(2);
+
+/// How our pixels are laid out: 4 bytes each, the top row first.
+pub fn header_of(width: i32, height: i32) -> BITMAPINFO {
+    BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height, // negative = top row first
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// Some windows in one small picture, for the preview.
+pub struct Frame {
+    pub pixels: Vec<u8>,
+    pub width: i32,
+    pub height: i32,
+    /// The screen position of its top-left corner, and how much it was shrunk.
+    pub x: i32,
+    pub y: i32,
+    pub scale: f64,
+}
+
+/// The windows (front to back) as they lie over each other, e.g. a game and its
+/// error message, shrunk to fit. None if all of them are minimized.
+pub fn compose(windows: &[HWND], fit: (i32, i32), background: u32) -> Option<Frame> {
+    let windows: Vec<(HWND, (i32, i32, i32, i32))> = windows
+        .iter()
+        .filter(|&&hwnd| !win32::is_minimized(hwnd))
+        .map(|&hwnd| (hwnd, win32::window_rect(hwnd)))
+        .filter(|(_, (left, top, right, bottom))| right > left && bottom > top)
+        .collect();
+    let x = windows.iter().map(|(_, rect)| rect.0).min()?;
+    let y = windows.iter().map(|(_, rect)| rect.1).min()?;
+    let (full_width, full_height) =
+        (windows.iter().map(|(_, rect)| rect.2).max()? - x, windows.iter().map(|(_, rect)| rect.3).max()? - y);
+    let scale = (fit.0 as f64 / full_width as f64).min(fit.1 as f64 / full_height as f64).min(1.0);
+    let small = |length: i32| ((length as f64 * scale) as i32).max(1);
+    let (width, height) = (small(full_width), small(full_height));
+    let mut pixels = vec![0u8; width as usize * height as usize * 4];
+    unsafe {
+        let screen = GetDC(None);
+        let (result, memory) = (CreateCompatibleDC(Some(screen)), CreateCompatibleDC(Some(screen)));
+        let result_bitmap = CreateCompatibleBitmap(screen, width, height);
+        let old_result = SelectObject(result, result_bitmap.into());
+        let brush = CreateSolidBrush(COLORREF(background));
+        FillRect(result, &RECT { left: 0, top: 0, right: width, bottom: height }, brush);
+        let _ = DeleteObject(brush.into());
+        SetStretchBltMode(result, HALFTONE); // smooth when shrinking
+        let _ = SetBrushOrgEx(result, 0, 0, None);
+        for &(hwnd, (left, top, right, bottom)) in windows.iter().rev() {
+            let bitmap = CreateCompatibleBitmap(screen, right - left, bottom - top);
+            let old = SelectObject(memory, bitmap.into());
+            if PrintWindow(hwnd, memory, PW_RENDERFULLCONTENT).as_bool() {
+                let place = |length: i32| (length as f64 * scale) as i32;
+                let _ = StretchBlt(result, place(left - x), place(top - y), small(right - left), small(bottom - top),
+                                   Some(memory), 0, 0, right - left, bottom - top, SRCCOPY);
+            }
+            SelectObject(memory, old);
+            let _ = DeleteObject(bitmap.into());
+        }
+        SelectObject(result, old_result); // (GetDIBits wants the bitmap free)
+        GetDIBits(result, result_bitmap, 0, height as u32, Some(pixels.as_mut_ptr().cast()), &mut header_of(width, height),
+                  DIB_RGB_COLORS);
+        let _ = DeleteObject(result_bitmap.into());
+        let _ = DeleteDC(memory);
+        let _ = DeleteDC(result);
+        ReleaseDC(None, screen);
+    }
+    Some(Frame { pixels, width, height, x, y, scale })
+}
 
 /// The window's pixels: (blue, green, red, unused) 4 bytes each, row by row
 /// from the top, plus width and height. None if PrintWindow failed.
@@ -32,18 +109,7 @@ pub fn capture_pixels(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
         let old = SelectObject(memory, bitmap.into());
         let printed = PrintWindow(hwnd, memory, PW_RENDERFULLCONTENT).as_bool();
         if printed {
-            let mut header = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: width,
-                    biHeight: -height, // negative = top row first
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    biCompression: BI_RGB.0,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
+            let mut header = header_of(width, height);
             GetDIBits(memory, bitmap, 0, height as u32, Some(pixels.as_mut_ptr().cast()), &mut header, DIB_RGB_COLORS);
         }
         SelectObject(memory, old);

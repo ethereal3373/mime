@@ -210,6 +210,7 @@ fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety,
     })
     .map_err(|error| format!("The guard could not start ({error}), so nothing was started."))?;
     let id = result?;
+    preview::follow(id);
     report.add_targets(&processes);
     let violations = report.tool_violations();
     if !violations.is_empty() {
@@ -217,6 +218,9 @@ fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety,
         return Err(format!("The guard caught this action breaking the rules ({}). Everything is STOPPED.", violations.join("; ")));
     }
     let mut about = programs.describe(Some(id)).pop().unwrap_or_default();
+    if about["windows"].as_array().is_some_and(|windows| !windows.is_empty()) && !preview::is_open() {
+        about["tell_the_user"] = json!("They can watch it live: Ctrl+Alt+F10 opens Mime's preview window. (Say it once, not every time.)");
+    }
     about["guard"] = json!(report.summary());
     Ok(Answer::Data(about))
 }
@@ -266,8 +270,8 @@ fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, mar
     };
     let seconds = |default: f64| arguments.get("seconds").and_then(Value::as_f64).unwrap_or(default);
     // A window of a program on the invisible desktop: play.rs.
-    if let Some(desktop) = programs.desktop_of(hwnd) {
-        return match name {
+    if let Some((desktop, program)) = programs.desktop_of(hwnd) {
+        let answer = match name {
             "screenshot_window" => play::screenshot(safety, &desktop, hwnd),
             "click" => play::click(safety, &desktop, hwnd, (number("x", 0), number("y", 0)), text("button", "left") == "right",
                                    arguments.get("double").and_then(Value::as_bool).unwrap_or(false)),
@@ -281,8 +285,27 @@ fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, mar
             "drag" => play::drag(safety, &desktop, hwnd, (number("from_x", 0), number("from_y", 0)),
                                  (number("to_x", 0), number("to_y", 0)), text("button", "left") == "right", seconds(0.5)),
             _ => Err("This window is on the invisible desktop, which is never shown: it can't be moved to another screen.".into()),
+        };
+        if answer.is_ok() {
+            // for the preview: where, and what it did
+            let (left, top, _, _) = win32::window_rect(hwnd);
+            let spot = if name == "drag" { Some((number("to_x", 0), number("to_y", 0))) } else { point() };
+            let (x, y) = spot.map_or_else(|| preview::center_of(hwnd), |(x, y)| (left + x as i32, top + y as i32));
+            let what = match name {
+                "screenshot_window" => {
+                    preview::follow(program);
+                    return answer.map_err(ToolError);
+                }
+                "click" => format!("{} click", text("button", "left")),
+                "press_keys" => text("keys", ""),
+                "hold_keys" => format!("held {}", text("keys", "")),
+                "type_text" => "type".into(),
+                "move_mouse" => "mouse here".into(),
+                other => other.into(),
+            };
+            preview::record_hidden(program, &what, x, y);
         }
-        .map_err(ToolError);
+        return answer.map_err(ToolError);
     }
     if ["hold_keys", "move_mouse", "drag"].contains(&name) {
         return Err(ToolError(if safety.is_stopped() {
@@ -304,6 +327,9 @@ fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, mar
                 actions::move_back(safety, mover, hwnd).map(Answer::Text)
             } else {
                 let moved = actions::move_to_agent_screen(safety, mover, hwnd);
+                if moved.is_ok() {
+                    preview::follow(0); // the agent's screen again
+                }
                 if moved.is_ok() && preview_mode(safety) == "when_used" {
                     preview::show(); // so the user can watch the agent work
                 }
@@ -337,7 +363,8 @@ pub fn main() -> i32 {
             return 1;
         }
     };
-    preview::set_up(config.clone(), Arc::clone(&safety));
+    let programs = Arc::new(Programs::default());
+    preview::set_up(config.clone(), Arc::clone(&safety), Arc::clone(&programs));
     let server = Server {
         name: "mime".into(),
         version: env!("CARGO_PKG_VERSION").into(),
@@ -345,7 +372,6 @@ pub fn main() -> i32 {
         tools: serde_json::from_str(TOOLS).expect("the tool list above is valid JSON"),
     };
     let lead = Arc::new(Mutex::new(Lead::default()));
-    let programs = Arc::new(Programs::default());
     let on_start = {
         let (lead, marker, safety) = (Arc::clone(&lead), Arc::clone(&marker), Arc::clone(&safety));
         let programs = Arc::clone(&programs);
