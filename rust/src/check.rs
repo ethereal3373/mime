@@ -123,7 +123,7 @@ fn check_config() -> Outcome {
             );
         }
     };
-    let shown = path.display().to_string();
+    let shown = paths::real_place(&path);
     let (Some(config), empty) = (data.as_object(), Vec::new()) else {
         return ("FAIL", format!("{shown}: this is not a settings file (it must be {{...}})"),
                 "Fix the file, or delete it to get a new empty one.".into());

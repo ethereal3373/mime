@@ -53,6 +53,24 @@ pub fn state_file() -> PathBuf {
 /// The help text in a new config.json: the Python version's, plus the project lists.
 const CONFIG_HELP: &str = "Only YOU edit this file - the agent cannot. A window is allowed if its program matches AND its title contains the text (leave title_contains empty to allow every window of that program). Example rule: {\"program\": \"notepad.exe\", \"title_contains\": \"notes.txt\"}. program can also be a full path (only that exact file matches). Terminals, File Explorer, Claude Code and similar can never be allowed. You can also allow a window by pressing Ctrl+Alt+F11 while it is in front. preview: when_used (opens when the agent moves a window to its screen), at_start, or hotkey_only. Ctrl+Alt+F10 shows/hides the preview at any time. project_folders: full paths of projects whose programs the agent may start on an invisible desktop, e.g. [\"C:\\\\Users\\\\me\\\\my-game\"]. project_programs: full paths of programs from elsewhere that those projects need, e.g. a game engine or python.exe; for one built on Chrome write {\"program\": \"...\", \"chromium\": true}. Restart the tool after editing this file.";
 
+/// Where a file really is, for people to find it. The Claude desktop app has its
+/// own private copy of folders in AppData: there "%LOCALAPPDATA%\\mime" means
+/// a place inside "%LOCALAPPDATA%\\Packages\\Claude_...", which the user's own
+/// terminal, Explorer and Notepad only find by its full name.
+pub fn real_place(path: &std::path::Path) -> String {
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let text = real.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC\\") => rest.to_string(),
+        _ => path.display().to_string(),
+    }
+}
+
+/// The settings file, the way the user finds it (see real_place).
+pub fn settings_file() -> String {
+    config_path().map(|path| real_place(&path)).unwrap_or_else(|_| "config.json".into())
+}
+
 /// The config file to use: MIME_CONFIG if set, else the one in Mime's folder.
 /// If that one doesn't exist yet, a new one with an EMPTY allow-list is written.
 pub fn config_path() -> std::io::Result<PathBuf> {

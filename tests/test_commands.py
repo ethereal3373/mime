@@ -169,6 +169,14 @@ def main():
         text = told()
         check("at the start Claude is told what it may run hidden", P in text and str(godot) in text and "start_program" in text
               and len(text.encode()) < 2048, (len(text.encode()), text))
+        check("  ...and where the settings file really is", str(rust.CONFIG.resolve()) in text, text)
+        long = [PROJECT / (letter * 110) for letter in "abcde"]
+        for folder in long:
+            folder.mkdir()
+        rust.write_config({"allow": [], "project_folders": [str(folder) for folder in long], "project_programs": [PYTHON, str(godot)]})
+        text = told()
+        check("  ...also with many long folder names it stays short enough (2 KB)", len(text.encode()) < 2048 and "and 2 more" in text
+              and str(rust.CONFIG.resolve()) in text, (len(text.encode()), text))
         rust.write_config({"allow": []})
         text = told()
         check("  ...or that the user allowed no folder yet", "no project folder yet" in text, text)

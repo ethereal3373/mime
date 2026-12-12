@@ -56,7 +56,7 @@ first.";
 /// What Claude is told at the start of every session, with what the user allows
 /// now (Claude Code keeps at most 2 KB of this).
 fn instructions(projects: &projects::Projects) -> String {
-    format!("{INSTRUCTIONS}{BUILDING}\n{}", projects.summary())
+    format!("{INSTRUCTIONS}{BUILDING}\n{}\nMime's settings file, which only the user edits: {}", projects.summary(), paths::settings_file())
 }
 
 /// The tools exactly as the Python version lists them (tools/list):
@@ -188,7 +188,7 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>, programs
     eprintln!(
         concat!("mime ", env!("CARGO_PKG_VERSION"), ": ready. Hotkeys: {}. Config: {} ({} rule(s))."),
         safety.hotkey_status.lock().unwrap_or_else(|p| p.into_inner()),
-        safety.config_path.display(),
+        paths::real_place(&safety.config_path),
         safety.rule_count()
     );
     true
@@ -248,7 +248,7 @@ fn list_programs(safety: &Safety, programs: &Programs) -> Value {
     let note = if safety.is_stopped() {
         safety.stopped_refusal().to_string()
     } else if safety.projects.is_empty() {
-        projects::NO_FOLDER.to_string()
+        projects::no_folder()
     } else {
         "These run on the invisible desktop. All of them end when Claude Code closes.".to_string()
     };

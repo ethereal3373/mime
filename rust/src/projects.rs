@@ -26,7 +26,10 @@ use crate::safety;
 /// (terminals, File Explorer, Claude...) are never started.
 const INTERPRETERS: &[&str] = &["python.exe", "pythonw.exe", "py.exe", "pyw.exe"];
 
-pub const NO_FOLDER: &str = "No project folder is allowed yet. Ask the user to add this project's folder to \"project_folders\" in Mime's config.json and to restart Claude Code. You can't do that yourself.";
+pub fn no_folder() -> String {
+    format!("No project folder is allowed yet. Ask the user to add this project's folder to \"project_folders\" in Mime's settings file ({}) and to restart Claude Code. You can't do that yourself.",
+            crate::paths::settings_file())
+}
 
 #[derive(Default, Debug)]
 pub struct Projects {
@@ -158,8 +161,8 @@ impl Projects {
     /// One sentence for Claude: what may be started now. At most a few of each,
     /// so that it stays short.
     pub fn summary(&self) -> String {
-        const MOST: usize = 5;
-        const LONGEST: usize = 120;
+        const MOST: usize = 3;
+        const LONGEST: usize = 100;
         if self.folders.is_empty() {
             return "The user allowed no project folder yet: before you start such a program, ask them to add it (the skill says how).".into();
         }
@@ -190,7 +193,7 @@ impl Projects {
     /// May the agent start this program in this folder? The exact files, or why not.
     pub fn check(&self, program: &str, folder: &str) -> Result<Launch, String> {
         if self.folders.is_empty() {
-            return Err(NO_FOLDER.into());
+            return Err(no_folder());
         }
         if !Path::new(folder).is_absolute() {
             return Err("folder must be the full path of the project's folder.".into());
@@ -198,8 +201,8 @@ impl Projects {
         let folder = real_path(Path::new(folder))?;
         if !folder.is_dir() || !self.folders.iter().any(|allowed| is_within(&folder, allowed)) {
             return Err(format!(
-                "{} is not inside a project folder the user allowed. Only the user can add one (\"project_folders\" in Mime's config.json).",
-                folder.display()
+                "{} is not inside a project folder the user allowed. Only the user can add one (\"project_folders\" in Mime's settings file, {}).",
+                folder.display(), crate::paths::settings_file()
             ));
         }
         let program = real_path(&folder.join(program))?; // (a full path replaces the folder here)
@@ -215,8 +218,8 @@ impl Projects {
         let listed = self.programs.iter().find(|(allowed, _)| is_within(&program, allowed) && is_within(allowed, &program));
         if listed.is_none() && !self.folders.iter().any(|allowed| is_within(&program, allowed)) {
             return Err(format!(
-                "{} is outside the allowed project folders. Ask the user to add it to \"project_programs\" in Mime's config.json and to restart Claude Code. You can't do that yourself.",
-                program.display()
+                "{} is outside the allowed project folders. Ask the user to add it to \"project_programs\" in Mime's settings file ({}) and to restart Claude Code. You can't do that yourself.",
+                program.display(), crate::paths::settings_file()
             ));
         }
         Ok(Launch { program, folder, chromium: listed.is_some_and(|(_, chromium)| *chromium) })

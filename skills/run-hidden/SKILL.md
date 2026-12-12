@@ -44,8 +44,8 @@ That button is how they get to play it. You can't press it.
 
 ## When it says the folder or program isn't allowed
 
-Only the user decides what may be started. **Never edit Mime's `config.json`
-yourself.** Before the first start, ask them to add the lines, with the real paths
+Only the user decides what may be started. **Never edit Mime's settings file
+(`config.json`) yourself.** Before the first start, ask them to add the lines, with the real paths
 filled in, and then to restart Claude Code:
 
 ```json
@@ -53,7 +53,10 @@ filled in, and then to restart Claude Code:
 "project_programs": ["C:\\Godot\\Godot.exe"]
 ```
 
-- The config file is `%LOCALAPPDATA%\mime\config.json`.
+- Give them the **full path of the settings file that Mime names** in its start
+  message. Don't shorten it to `%LOCALAPPDATA%\mime`: in the Claude desktop app that
+  is a private copy, and their own terminal or Explorer would show another file.
+- If they like, open that file for them: `notepad "<full path>"`. They write and save.
 - A folder that holds all their projects works too (then new projects need no
   change), but not a whole drive or their user folder.
 - A program built on Chrome (Chrome, Edge, an Electron app) is listed as
