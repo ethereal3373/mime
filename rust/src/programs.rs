@@ -44,7 +44,8 @@ struct Program {
 #[derive(Default)]
 struct State {
     last_id: u64,
-    desktop: Option<Desktop>,
+    /// Shared with an action that is under way: it goes when both let go.
+    desktop: Option<Arc<Desktop>>,
     programs: Vec<Program>,
 }
 
@@ -78,7 +79,7 @@ impl Programs {
 
     fn start_now(self: &Arc<Self>, state: &mut State, launch: &Launch, arguments: &[String]) -> Result<u64, String> {
         if state.desktop.is_none() {
-            state.desktop = Some(Desktop::create()?);
+            state.desktop = Some(Arc::new(Desktop::create()?));
         }
         let desktop = state.desktop.as_ref().expect("made above");
         let (mut reader, writer) = std::io::pipe().map_err(|error| error.to_string())?;
@@ -158,6 +159,17 @@ impl Programs {
 
     pub fn process_ids(&self, id: u64) -> Vec<u32> {
         self.running(id).map(|started| started.job.process_ids()).unwrap_or_default()
+    }
+
+    /// The desktop a window is on, if it is a visible window of a program that
+    /// runs here. Anything else (the user's windows above all): None.
+    pub fn desktop_of(&self, hwnd: HWND) -> Option<Arc<Desktop>> {
+        let state = self.state();
+        let desktop = state.desktop.as_ref()?;
+        let running = state.programs.iter().filter_map(|program| program.running.as_ref());
+        let ours = desktop.windows().contains(&hwnd)
+            && running.into_iter().any(|started| started.job.process_ids().contains(&win32::process_id(hwnd)));
+        ours.then(|| Arc::clone(desktop))
     }
 
     /// Wait until the program shows a window with a title or has ended, at most
@@ -240,8 +252,12 @@ impl Programs {
                 });
                 match program.exit_code {
                     None => {
-                        let titles: Vec<String> = state.windows(program.id).into_iter().map(win32::window_text).collect();
-                        about["windows"] = json!(titles);
+                        let windows: Vec<Value> = state.windows(program.id).into_iter().map(|hwnd| {
+                            let (left, top, right, bottom) = win32::window_rect(hwnd);
+                            json!({"window_id": win32::id_of(hwnd), "title": win32::window_text(hwnd),
+                                   "width": right - left, "height": bottom - top})
+                        }).collect();
+                        about["windows"] = json!(windows);
                     }
                     Some(code) => {
                         about["exit_code"] = json!(code as i32);

@@ -47,7 +47,7 @@ use windows::Win32::System::JobObjects::{
 };
 use windows::Win32::System::StationsAndDesktops::{
     CloseDesktop, CloseWindowStation, CreateDesktopW, EnumDesktopWindows, GetProcessWindowStation, HDESK, HWINSTA,
-    OpenWindowStationW,
+    OpenWindowStationW, SetThreadDesktop,
 };
 use windows::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_SUSPENDED, CreateProcessAsUserW, CreateProcessW, DeleteProcThreadAttributeList,
@@ -217,7 +217,8 @@ pub struct Desktop {
     handle: HDESK,
     name: String,
 }
-unsafe impl Send for Desktop {}
+unsafe impl Send for Desktop {} // like Handle
+unsafe impl Sync for Desktop {}
 
 impl Desktop {
     pub fn create() -> Result<Desktop, String> {
@@ -237,6 +238,19 @@ impl Desktop {
         }
         .map_err(|error| failed("Windows could not make the invisible desktop", error))?;
         Ok(Desktop { handle, name })
+    }
+
+    /// Do something that Windows only allows ON that desktop (taking pictures,
+    /// sharing a program's key table). A short-lived helper thread goes there;
+    /// Mime's other threads, and what the user sees, stay where they are.
+    pub fn run<T: Send>(&self, action: impl FnOnce() -> T + Send) -> Result<T, String> {
+        std::thread::scope(|scope| {
+            let helper = scope.spawn(|| {
+                unsafe { SetThreadDesktop(self.handle) }.map_err(|error| failed("can't go to the invisible desktop", error))?;
+                Ok(action())
+            });
+            helper.join().unwrap_or_else(|_| Err("an action on the invisible desktop failed unexpectedly".into()))
+        })
     }
 
     /// The visible top-level windows there.

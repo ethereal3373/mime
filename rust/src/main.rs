@@ -25,6 +25,7 @@ mod hotkeys;
 mod paths;
 mod picture;
 mod preview;
+mod play;
 mod programs;
 mod projects;
 mod safety;

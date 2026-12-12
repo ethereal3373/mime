@@ -61,7 +61,7 @@ fn is_within(path: &Path, folder: &Path) -> bool {
     path.trim_end_matches('\\') == folder || path.starts_with(&format!("{folder}\\"))
 }
 
-fn never_started(program: &Path) -> bool {
+pub fn never_started(program: &Path) -> bool {
     let name = program.file_name().map(|name| name.to_string_lossy().to_lowercase()).unwrap_or_default();
     safety::is_blocked_program(&name) && !INTERPRETERS.contains(&name.as_str())
 }

@@ -115,6 +115,10 @@ def titles_on_my_desktop():
     return [win32.window_text(hwnd) for hwnd in win32.top_level_windows()]
 
 
+def titles(data):
+    return [window["title"] for window in data["windows"]]
+
+
 def config(**more):
     rust.write_config({"allow": [], "preview": "hotkey_only", "project_folders": [str(PROJECT)],
                        "project_programs": [PYTHON], **more})
@@ -196,14 +200,14 @@ def main():
         ok, data = start(mime, "window.py", "Mime test window")
         first = data.get("program_id") if ok else None
         check("a program with a window: running, the window is found",
-              ok and data["status"] == "running" and data["windows"] == ["Mime test window"], data)
+              ok and data["status"] == "running" and titles(data) == ["Mime test window"], data)
         check("  ...the guard says PASS", ok and data["guard"].startswith("guard: PASS"), data)
         check("  ...its output is there", ok and "window open" in data["output"], data)
         check("  ...its window is not on the user's desktop", "Mime test window" not in titles_on_my_desktop())
         check("  ...while it runs, the small permission is there", permission.read() != before)
         ok, data = start(mime, "parent.py")
         child = int(data["output"].split()[0]) if ok and data["output"].split() else 0
-        check("a program started by a program: its window is there too", ok and data["windows"] == ["Mime test child"], data)
+        check("a program started by a program: its window is there too", ok and titles(data) == ["Mime test child"], data)
         listed = mime.call("list_programs")[2]["programs"]
         check("list_programs shows all three", [p["status"] for p in listed] == ["ended", "running", "running"], listed)
         error, text, _ = mime.call("stop_program", program_id=data["program_id"])

@@ -21,6 +21,11 @@ pub fn id_of(hwnd: HWND) -> i64 {
     hwnd.0 as isize as i64
 }
 
+/// The other way round: Claude's number as a window's handle.
+pub fn window_of(id: i64) -> HWND {
+    HWND(id as isize as *mut std::ffi::c_void)
+}
+
 /// A window's title (or a control's text).
 pub fn window_text(hwnd: HWND) -> String {
     let mut buffer = [0u16; 512];

@@ -28,6 +28,8 @@ pub enum Answer {
     Text(String),
     /// A picture: PNG bytes (sent as base64 text, as MCP wants).
     Image(Vec<u8>),
+    /// A picture and a sentence about it.
+    ImageWithNote(Vec<u8>, String),
     /// Data, e.g. the list of windows (sent as JSON text AND as structured data).
     Data(Value),
 }
@@ -228,6 +230,8 @@ fn call(tools: &[Value], handler: &Handler, params: &Value) -> Value {
     }));
     match outcome {
         Ok(Ok(Answer::Image(png))) => json!({"content": [{"type": "image", "data": base64(&png), "mimeType": "image/png"}]}),
+        Ok(Ok(Answer::ImageWithNote(png, note))) => json!({"content": [
+            {"type": "image", "data": base64(&png), "mimeType": "image/png"}, {"type": "text", "text": note}]}),
         Ok(Ok(Answer::Text(text))) => json!({"content": [{"type": "text", "text": text}], "structuredContent": {"result": text}}),
         Ok(Ok(Answer::Data(data))) => json!({
             "content": [{"type": "text", "text": serde_json::to_string_pretty(&data).unwrap_or_default()}],
