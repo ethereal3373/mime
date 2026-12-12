@@ -1,0 +1,93 @@
+# Plan: a settings window, and "Resume" after a stop
+
+Written on 2026-12-12 for version 1.2.0. Nothing of this is built yet.
+
+**The goal:** nobody has to edit `config.json` by hand or restart Claude Code to allow
+an app or a project folder, and work can go on after the stop key. Only the user can
+press anything in this window, never the agent.
+
+## What it looks like
+
+The preview (Ctrl+Alt+F10) gets a **Settings** button. It opens this window:
+
+```
++-- Mime settings ------------------------------------------+
+| Apps Claude may use                                       |
+|   notepad.exe      only titles with "notes.txt"  [Remove] |
+|   winword.exe      every window                  [Remove] |
+|   [+ Allow an open window...]                             |
+|                                                           |
+| Project folders (Claude's programs run hidden)            |
+|   C:\Users\me\my-game                            [Remove] |
+|   [+ Add a folder...]                                     |
+|                                                           |
+| Programs those projects need                              |
+|   C:\Tools\Godot\Godot.exe                       [Remove] |
+|   [+ Add a program...]                                    |
+|                                                           |
+| Preview opens:  (o) when used  ( ) at start  ( ) by key   |
+| Running                                          [Resume] |
++-----------------------------------------------------------+
+```
+
+- **Changes count at once**, without a restart.
+- **No typing.** An app is picked from the windows that are open now: every window of
+  that program, or only windows with the same title. Folders and programs are picked
+  in the normal Windows dialog.
+- Programs that can never be allowed (terminals, File Explorer...) are not offered.
+
+## What I checked before writing this
+
+| Question | Answer |
+|---|---|
+| Can Mime tell the user's click from a faked one? | **Partly tested.** Windows can say where a click came from (`GetCurrentInputMessageSource`). Click and key messages sent by a program came back as "unknown", not "hardware". Clicks faked another way should come back as "injected"; that is from Microsoft's documentation, not tested. A real click is tested in step 1. |
+| Can settings change while Mime runs? | Not today: they are read once, at the start. Step 2 changes that. |
+| Can a stop be undone? | Not today: nothing clears it while Mime runs. |
+| Does a stop last until Claude Code restarts, as the guides say? | **Not always.** The stop is only kept in Mime's memory. Since 1.1.0, Claude Code starts Mime again by itself if Mime was ended, and a new Mime isn't stopped. Step 5 fixes that. |
+
+## Safety rules for this window
+
+1. **Only real clicks count.** Every button ignores a click that Windows doesn't mark as
+   coming from hardware. The preview's "Open on my screen" button gets the same check.
+   STOP keeps working with any click: stopping is always allowed.
+2. **The agent can't touch it.** The window goes on the "never" list, like the preview.
+   No tool opens it, changes a setting or resumes.
+3. **A dialog's answer isn't enough.** Another program could fill in the Windows folder
+   dialog. So Mime shows the chosen folder or program, and it only counts after a real
+   click on **Allow** in Mime's own window.
+4. **The file is not watched.** A change made in `config.json` by something else still
+   counts only when Mime starts or takes over from another session, with the same
+   warning for new rules as today.
+5. **Removing counts at once.** A hidden program from a removed folder is ended.
+6. **The file can't be left half written.** Mime writes a new file and then swaps it in.
+   Entries it doesn't know stay as they are.
+
+**What it can't protect against:** Claude's terminal commands could still change
+`config.json`, as today. The warning about new rules is there for that.
+
+**Focus:** the window itself doesn't take the keyboard. The Windows dialogs for folders
+and programs do, because the user just asked for them.
+
+**Who can't use it:** on-screen keyboards and some assistive tools make "injected"
+clicks, which the window would ignore. Editing the file by hand keeps working.
+
+## Steps
+
+Each step is tested, committed and pushed, then we stop for an OK.
+
+| Step | What | Is the PC free? |
+|---|---|---|
+| **1. Try the risky parts** | A small test window: does a real click count and a faked one not? Does the Windows dialog work from inside the Claude app, and does Mime's own focus check stay quiet? | Yes, plus a few clicks from the user |
+| **2. Settings that can change** | Rules and folders can change while Mime runs, and are saved safely. No window yet. | Yes |
+| **3. The window: see and remove** | The lists, Remove, and the preview choice. | Yes |
+| **4. The window: add** | Allow an open window, add a folder, add a program. | Yes, plus a short try by the user |
+| **5. Resume** | The Resume button. And a stop stays, even if Mime is ended and started again. | Yes |
+| **6. Finish** | Guides, the full hands-off test run, idle measurement, and 1.2.0 after a separate OK. | Hands-off for the test run only |
+
+## Decisions for the user
+
+1. **When may Resume be used?** Suggested: only after the user's own stop (key or button).
+   If Mime stopped itself because an action broke a rule, it stays stopped until
+   Claude Code restarts. The same if the stop key doesn't work.
+2. **How does the window open?** Suggested: only with the button in the preview. A
+   further shortcut key could clash with other programs.
