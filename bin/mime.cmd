@@ -15,8 +15,8 @@ rem Nothing may be printed on the normal output: that is where Mime talks to
 rem Claude Code. Messages go to the error output (>&2).
 
 setlocal
-set "VERSION=1.1.0"
-set "SHA256=1238abe67738bd16da9fd58b40c3f72a29674958ed18ffde4db71a79f5a1d0fa"
+set "VERSION=1.1.1"
+set "SHA256=952477de4e89c10544e71f6752ef127ca7670a4580741c2aa89cd62b1a17a8b7"
 set "URL=https://github.com/ethereal3373/mime/releases/download/v%VERSION%/mime.exe"
 
 set "FOLDER=%LOCALAPPDATA%\mime\bin"

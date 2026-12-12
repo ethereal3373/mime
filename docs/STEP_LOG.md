@@ -2938,3 +2938,5 @@ shared folders, so Windows quietly gives them their own. The app doesn't notice.
 
 **Also fixed:** the check before commands stopped `mime.exe --version`, which only
 prints a line. A program asked only for its version or help is now left alone.
+
+**Released as 1.1.1** (2026-12-12), after 183 checks on exactly the published `mime.exe`.
