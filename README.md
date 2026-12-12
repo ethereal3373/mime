@@ -30,6 +30,10 @@ you keep using yours.
 | **Your screen** | Taken over until the agent finishes | Untouched: the agent works on its own virtual monitor |
 | **Which apps** | Anything on screen | Only the windows you allow |
 
+And when Claude Code **builds a game or app for you**, it tests it on an invisible
+desktop: the window never opens on your screen (see
+[Games and apps Claude builds](#games-and-apps-claude-builds)).
+
 It is made for desktop apps, such as Notepad, forms and lists. For websites,
 use Claude in Chrome instead: here, browsers can only be looked at (see
 [What works, and what doesn't](#what-works-and-what-doesnt)).
@@ -63,6 +67,50 @@ Meanwhile, you keep working. In the project's "Done test", the user typed
 nonstop while Claude Code filled in and saved a file: all 193 key presses
 arrived where the user typed, there was no fake input, and the cursor and
 the front window were never touched.
+
+## Games and apps Claude builds
+
+When Claude Code writes a game, it has to start it to see whether it works. Normally
+that window pops up over your work and takes your keyboard, again and again. With
+Mime it doesn't:
+
+- **The program runs on an invisible desktop.** Its windows, pop-ups included, never
+  appear on your screens, and it can't take the front.
+- **You don't get in each other's way.** Your mouse and keyboard don't reach the
+  program, and it can't move or lock your mouse.
+- **Claude sees and plays it:** pictures, clicks, typing, holding keys ("w" for two
+  seconds), moving and dragging the mouse, all inside that program only.
+- **You can watch** with Ctrl+Alt+F10. The button **Open on my screen** starts a
+  copy for you to play.
+- **Claude does this by itself.** It is told at the start of each session, and a
+  check stops terminal commands that would open such a window on your screen.
+
+**You choose where this is allowed.** Add your project folders, and the engines they
+need, to `%LOCALAPPDATA%\mime\config.json`, then restart Claude Code:
+
+```json
+"project_folders": ["C:\\Users\\me\\projects"],
+"project_programs": ["C:\\Godot\\Godot.exe", "C:\\Python314\\python.exe"]
+```
+
+<details>
+<summary>What works, and what doesn't</summary>
+
+- **Tested with** Godot (Vulkan and Direct3D 12), Tkinter and Chrome.
+- **Pictures stay blank** for programs that draw with OpenGL. Claude then uses Vulkan
+  or Direct3D instead, if the program can.
+- **Looking around with a locked mouse**, as in first-person games, needs a test
+  switch in the game that leaves the mouse free.
+- **You hear the sound**, unless Claude starts the game muted, as it is told to.
+- **The clipboard is shared** with you.
+- **A program built on Chrome** (Electron apps too) needs its own entry:
+  `{"program": "C:\\...\\chrome.exe", "chromium": true}`.
+- **The check before commands** is a reminder, not a wall. It only looks at commands
+  in your project folders, and a script that starts another script can slip through.
+- **Everything ends** when Claude Code closes or you press the stop key. Only the
+  copy you opened yourself stays.
+
+</details>
 
 ## The keys
 
@@ -105,6 +153,7 @@ file):
 | ✅ **Word and Excel** | Click, scroll, ribbon buttons, screenshots and typing (in Word, Word types the text itself, see below). Ctrl shortcuts don't work: Claude clicks the Save or Undo button instead |
 | 📷 **Chromium and Electron apps** (Chrome, Edge, Discord…) | Screenshots and moving only: clicking and typing aren't possible in the background |
 | 🔒 **Programs that could start other programs** | Nothing, on purpose: terminals, File Explorer, Task Manager, Registry Editor, Settings, Claude Code itself, editors with a terminal or Run command, launchers, remote-help tools, password managers, Open/Save dialogs in any app, and Office's macro editor, classic dialogs (Macros, Font, Find and Replace…), Options and sign-in windows |
+| 🎮 **Games and apps Claude builds** | See, click, type, hold keys, move and drag the mouse, on an [invisible desktop](#games-and-apps-claude-builds) |
 | ❌ **Never possible** | Alt shortcuts, the Windows key, drag-and-drop between apps, minimized windows, and clicking links in Excel |
 
 - **No fallback:** when something isn't possible in the background, Claude
@@ -133,6 +182,9 @@ file):
   Mime has no tool to change that list. Claude Code's own file
   tools could edit the config file, so the install adds a Claude Code deny
   rule that blocks them, and the agent is told never to try.
+- **Only your project folders:** Mime starts programs only in folders you listed, and
+  programs from elsewhere only if you listed those too. Never terminals, and never
+  with more rights than you have.
 - **New-rule warning:** if a rule appears that wasn't there at the last
   start, Mime plays a warning sound, and the agent has to tell you
   before it continues.
@@ -237,14 +289,20 @@ More help is in [INSTALL.md](INSTALL.md#if-something-goes-wrong).
 
 ## How it works
 
-Mime is a small MCP server, written in Rust, with 8 tools: `list_windows`,
+Mime is a small MCP server, written in Rust, with 14 tools: `list_windows`,
 `screenshot_window`, `click`, `type_text`, `scroll`, `press_keys`,
-`move_to_agent_screen` and `move_back`.
+`move_to_agent_screen` and `move_back`, and for programs Claude builds
+`start_program`, `list_programs`, `stop_program`, `hold_keys`, `move_mouse` and
+`drag`.
 
 - **Input:** plain Windows messages, which reach a window without going
   through your mouse and keyboard.
 - **Screenshots:** `PrintWindow`, so they work even when other windows cover
   the window.
+- **Programs Claude builds:** they run on a second Windows desktop that is never
+  shown, in a group that ends together with Mime.
+- **The check before commands:** a Claude Code hook ([hooks/hooks.json](hooks/hooks.json)).
+  The running Mime answers it in about a millisecond.
 - **Not used:** UI Automation actions, `SendInput` and cursor moves. They
   were tested in Stage 1 and rejected, because they pull apps to the front
   or press real keys.

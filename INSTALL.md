@@ -5,7 +5,8 @@
 
 1. **answer one question** at the start (and a second one if a display driver
    is needed)
-2. **say which apps** Claude may use (for example "Notepad")
+2. **say which apps** Claude may use (for example "Notepad"), and where your own
+   projects are, if Claude builds games or apps for you
 3. **click "Yes"** on a Windows prompt and one button in an installer, *only
    if* a display driver is needed
 4. **restart Claude Code once** at the end
@@ -35,8 +36,8 @@ It takes about 5 minutes.
   stop and tell the person in one or two sentences what failed and what you
   suggest.
 - **Safety rules:**
-  - Write the allow-list **only in step 4**, and only with the apps the person
-    named.
+  - Write the allow-list and the project folders **only in steps 4 and 4a**, and
+    only with what the person named.
   - **Never** change Claude Code permission settings, except adding the
     one protective rule in step 4b (it only takes permissions away).
   - Use **only** the official sources named here.
@@ -77,7 +78,7 @@ if ($claude) { & $claude plugin list 2>$null | Select-String 'mime' }
 > 1. download **Mime**: one small program (`mime.exe`, about 1 MB, no admin
 >    rights), checked against its published fingerprint before it runs,
 > 2. install the **Mime plugin** for Claude Code,
-> 3. save the **apps you choose** as the ones I may use,
+> 3. save the **apps and project folders you choose** as the ones I may use,
 > 4. add one rule to Claude Code's settings so that **Claude Code can't edit
 >    that list later**. Only you can, by hand or with Ctrl+Alt+F11.
 >
@@ -245,7 +246,8 @@ Center, and Office's sign-in and account pop-ups are refused too, because
 macros can start programs and sign-ins belong to the person.
 
 Tell them which programs you will allow ("I'll allow: notepad.exe,
-mspaint.exe"), then save them. This is the **only** time you write this file:
+mspaint.exe"), then save them. This step and step 4a are the **only** times you
+write this file:
 
 ```powershell
 $apps = @('notepad.exe')          # <- the programs the person named
@@ -260,6 +262,45 @@ $cfg.allow = $rules
 
 (The config file was created by the check in step 2. Write it with
 `WriteAllText` as above: Mime can't read a file with a BOM.)
+
+## Step 4a – Do I build games or apps for you?
+
+✋ **HAND NEEDED.** Ask:
+
+> Do you let me build **games or apps with a window**? Then I can test them on an
+> invisible desktop, so they never open on your screen. For that I need to know:
+> 1. the **folder** your projects are in, for example `C:\Users\you\projects`
+> 2. what they run with, for example **Godot** or **Python**
+>
+> If not, just say **no**. You can add this later.
+
+On "no", go on with step 4b. Otherwise find the full paths:
+
+- **The folder:** it must exist. A whole drive, the person's user folder and Windows'
+  own folders are refused by Mime: ask for the projects' own folder.
+- **Python:** the real program, not the Microsoft Store's link:
+  `python -c "import sys; print(sys._base_executable)"`
+- **Godot or another engine:** ask where its `.exe` is, or look at a running one:
+  `Get-Process *godot* | Select-Object Path`
+- Programs inside the project folder need no entry.
+- **Chrome or Electron:** the entry is
+  `[pscustomobject]@{ program = 'C:\...\chrome.exe'; chromium = $true }`.
+
+Tell them what you will save, then save it:
+
+```powershell
+$folders = @('C:\Users\you\projects')      # <- the folder the person named
+$programs = @('C:\Godot\Godot.exe')         # <- what their projects run with
+$cfgPath = "$env:LOCALAPPDATA\mime\config.json"
+$cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
+$cfg | Add-Member -NotePropertyName project_folders -NotePropertyValue @(@($cfg.project_folders) + $folders | Where-Object { $_ } | Select-Object -Unique) -Force
+$cfg | Add-Member -NotePropertyName project_programs -NotePropertyValue @(@($cfg.project_programs) + $programs | Where-Object { $_ } | Select-Object -Unique) -Force
+[IO.File]::WriteAllText($cfgPath, ($cfg | ConvertTo-Json -Depth 5))
+& (Get-ChildItem "$env:LOCALAPPDATA\mime\bin\mime-*.exe" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName check
+```
+
+The check's Config line should count the folders and programs, without a NOTE about a
+folder or program that was ignored.
 
 ## Step 4b – Protect the allow-list
 
@@ -353,6 +394,8 @@ Before asking, tell the person what Mime gives them (short), then:
 >
 > **Try it:** open Notepad and say *"Use Mime to write a shopping list in Notepad"*. I'll do it on my own screen while you keep working.
 >
+> *(only if they named a project folder)* Games and apps I build there now open on an invisible desktop. Press **Ctrl+Alt+F10** to watch, and **Open on my screen** there to play.
+>
 > **Your keys:**
 > - **Ctrl+Alt+F12**: stop me at once (windows go back to you)
 > - **Ctrl+Alt+F10**: show/hide the preview of my screen (it has a red STOP button)
@@ -416,6 +459,7 @@ More detail (command line, black-screen recovery):
 |---|---|
 | Tools answer **BUSY** | Another Claude Code session is using Mime. Tell the person to close it, or use that session. |
 | Tools answer **STOPPED** | The stop key or STOP button was pressed. Restart Claude Code. |
+| `start_program` says the folder isn't allowed | The person adds it to `project_folders` in `%LOCALAPPDATA%\mime\config.json` and restarts Claude Code. |
 | `list_windows` is empty | No allowed app is open. Open one, or allow a window with Ctrl+Alt+F11. |
 | The plugin's server doesn't start | Run step 2 again: it downloads and checks `mime.exe` (if the download is blocked, e.g. by a company network or an antivirus, tell the person). Then reconnect as in step 7. |
 | A screen stays black after a graphics-driver update | Uninstall the virtual driver (Safe Mode if needed), update, reinstall. See the driver doc. |

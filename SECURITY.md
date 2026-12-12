@@ -30,11 +30,21 @@ start other programs** (terminals, File Explorer, Claude Code itself,
 password managers…). It has no network connections of its own, and it
 refuses to work as administrator.
 
+**Programs the agent builds:** Mime can start programs on an invisible desktop, but
+only in project folders you listed, and programs from elsewhere only if you listed
+them. Terminals and the like are never started, not even if listed. Such a program
+runs with your rights and can read and write your files, like any program you start:
+**the invisible desktop keeps it out of your way, it is not a sandbox.** It can't
+control your windows, or lock your mouse (programs marked `"chromium": true` have
+fewer of these limits, because Chrome doesn't start with them).
+
 It can't protect against:
 - **Programs that already run as you** (for example malware). They can do
   anything you can.
 - **An agent that you allowed to run any command or edit any file** in
   Claude Code. It can already do more than Mime can.
+- **A window that Claude opens another way.** The check before terminal commands is a
+  reminder for a willing agent, not a wall.
 
 The full review, with what was found and fixed:
 [docs/security-review.md](docs/security-review.md).
