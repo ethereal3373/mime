@@ -2897,3 +2897,9 @@ ignored, or gets in the way, so these are worth fixing.
 
 **Not shown:** the proof ran with one Claude model, for two small games, for less than
 two minutes in total.
+
+**The full hands-off run:** 29 of 29 test files passed, 548 checks
+([report](test-results/2026-12-12_1414.md)). New in it: `tests/test_open_real_game.py`.
+The preview's button opened a Tkinter window and a Godot game on the user's own
+screen: one window each, in front, showing the game. Claude couldn't see them, and
+they stayed open when the hidden one was stopped.

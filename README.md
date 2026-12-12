@@ -7,7 +7,7 @@
   <a href="#requirements"><img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6" alt="Windows 10 | 11"></a>
   <a href="INSTALL.md"><img src="https://img.shields.io/badge/Claude%20Code-plugin-D97757" alt="Claude Code plugin"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/MCP-server-555" alt="MCP server"></a>
-  <a href="docs/test-results/README.md"><img src="docs/assets/tests-badge.svg" alt="Tests: 195 checks passing"></a>
+  <a href="docs/test-results/README.md"><img src="docs/assets/tests-badge.svg" alt="Tests: 548 checks passing"></a>
 </p>
 
 <p align="center">
@@ -227,13 +227,13 @@ file):
   [VirtualDrivers/Virtual-Display-Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver),
   free, open source and signed. Installing it needs administrator rights
   once. Mime doesn't contain a driver of its own.
-- **Resource use:** 0 % CPU while idle, and about 18 MB of memory.
+- **Resource use:** 0 % CPU while idle, and about 19 MB of memory.
 
 <details>
 <summary>Details: memory and the preview</summary>
 
-- **Idle:** 0 % CPU and about 18 MB of memory per Claude Code session:
-  `mime.exe` about 9 MB (under 2 MB of its own), and the small `cmd.exe`
+- **Idle:** 0 % CPU and about 19 MB of memory per Claude Code session:
+  `mime.exe` about 10 MB, and the small `cmd.exe`
   that started it and checked its fingerprint, about 9 MB. The watchdog
   adds about 7 MB, but only after a window was moved to the agent screen.
 - **Start:** the server answers in about 0.1 s.
