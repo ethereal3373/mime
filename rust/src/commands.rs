@@ -266,7 +266,10 @@ impl Look<'_> {
                 return (!quiet).then(|| self.start_it(&file_name(path), Some(path), arguments, &[], ""));
             }
         }
-        // A program by its path, e.g. ./build/game.exe
+        // A program by its path, e.g. ./build/game.exe (asked for its version, it only prints)
+        if arguments.len() == 1 && has(&["--version", "--help", "-h", "/?"]) {
+            return None;
+        }
         let path = match listed {
             Some((path, _)) => path,
             None => [self.place(first), self.place(&format!("{first}.exe"))].into_iter()

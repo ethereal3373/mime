@@ -64,7 +64,7 @@ def commands(godot, chrome):
         ("Bash", "python tool.py"), ("Bash", "python -m pytest"), ("Bash", "python -m py_compile main.py game.py"), ("Bash", 'python -c "import tkinter"'),
         ("Bash", "python missing.py"), ("Bash", "cat main.py"), ("Bash", "SDL_VIDEODRIVER=dummy python main.py"),
         ("PowerShell", "$env:SDL_VIDEODRIVER='dummy'; python main.py"), ("Bash", "pip install pygame"),
-        ("Bash", "./console.exe"), ("Bash", "cd rustgame && cargo build"), ("Bash", "cd rusttool && cargo run"), ("Bash", "cd cstool && dotnet run"),
+        ("Bash", "./console.exe"), ("Bash", "./hidden.exe --version | head -1"), ("PowerShell", ".\\hidden.exe --help"), ("Bash", "cd rustgame && cargo build"), ("Bash", "cd rusttool && cargo run"), ("Bash", "cd cstool && dotnet run"),
         ("Bash", "cd cs && dotnet build"), ("Bash", "cd app && npm install electron"), ("Bash", "cd web && npm run dev"), ("Bash", "cd app && npm run build"),
         ("Bash", "python main.py  # mime: ok"), ("Bash", f'cd "{os.environ["SystemRoot"]}" && notepad.exe'), ("Bash", ""), ("Bash", "'\"$(("),
     ]

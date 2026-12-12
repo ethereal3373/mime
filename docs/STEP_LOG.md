@@ -2935,3 +2935,6 @@ The install step and its uninstall were tried on a throwaway settings file.
 
 *Private copy:* apps from the Microsoft Store and similar installers may not change
 shared folders, so Windows quietly gives them their own. The app doesn't notice.
+
+**Also fixed:** the check before commands stopped `mime.exe --version`, which only
+prints a line. A program asked only for its version or help is now left alone.
