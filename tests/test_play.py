@@ -14,6 +14,7 @@ Run:  .venv\\Scripts\\python.exe -m tests.test_play
 import json
 import shutil
 import struct
+import subprocess
 import sys
 import time
 import zlib
@@ -64,6 +65,24 @@ def unpack(png):
         at += size + 12
     rows = zlib.decompress(data)
     return width, height, lambda x, y: tuple(rows[y * (width * 3 + 1) + 1 + x * 3:][:3])
+
+
+# Tries to fake a mouse move over no distance and the release of F24 (a key normal
+# keyboards don't have), both harmless.
+FAKER = '''import ctypes, sys, time, tkinter
+from ctypes import wintypes
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+class Input(ctypes.Structure):
+    _fields_ = [("type", wintypes.DWORD), ("pad", wintypes.DWORD), ("data", ctypes.c_ubyte * 32)]
+mouse, key = Input(type=0), Input(type=1)
+mouse.data[12] = 1                       # move, by 0 and 0
+key.data[0], key.data[4] = 0x87, 2       # F24, up
+if "hidden" in sys.argv:
+    root = tkinter.Tk(); root.title("Mime test"); root.update()
+print("accepted", sum(user32.SendInput(1, ctypes.byref(one), 40) for one in (mouse, key) for _ in range(5)), ctypes.get_last_error(), flush=True)
+if "hidden" in sys.argv:
+    root.mainloop()
+'''
 
 
 def count_colour(png, wanted):
@@ -177,6 +196,23 @@ def main():
                                  ("Alt", {"keys": "alt+f4", "seconds": 1}), ("a time that is no number", {"keys": "a", "seconds": "long"})):
             error, text, _ = mime.call("hold_keys", window_id=window, **arguments)
             check(f"hold_keys refuses {wrong}", error, text)
+
+        # Other programs of the user's may fake input (mouse software does): not Claude's doing.
+        (PROJECT / "faker.py").write_text(FAKER, encoding="utf-8")
+        faker = start("-u", "faker.py", "hidden")
+        rust.wait_until(lambda: said(faker["program_id"]), 5)
+        check("a hidden program can't fake mouse or keyboard input: Windows refuses", said(faker["program_id"]) == ["accepted 0 5"],
+              said(faker["program_id"]))
+        mime.call("stop_program", program_id=faker["program_id"])
+        other = subprocess.Popen([PYTHON, "-c", "import time; time.sleep(1)\n" + FAKER], stdout=subprocess.PIPE, text=True)
+        lines, text, ok = act("hold_keys", keys="right", seconds=3)
+        sent = other.communicate()[0].split()
+        check("  ...another program on the PC can", sent[:2] == ["accepted", "10"], sent)
+        # (Windows drops a move over no distance, so only the keys are seen; the mouse: cargo test.)
+        check("  ...Mime then goes on, and says so in its answer", ok and "note: 5 fake keyboard event(s) came from another"
+              in text and "guard: PASS" in text, text)
+        lines, text, ok = act("hold_keys", keys="right", seconds=0.3)
+        check("  ...and the next action works as always", ok and "no fake input" in text and "down Right 0" in lines, text)
 
         entry = {"x": left + 50, "y": top + 222}
         for what, text_in, more in (("a sentence, with letters like è and €", "Ciao è 5 €, (ok)?", {}), ("replace_all", "new text", {"replace_all": True})):

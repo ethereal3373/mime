@@ -114,9 +114,29 @@ pub struct Report {
     injected_keys: u32,
     foreground_changes: Vec<(isize, u32)>,
     cursor_moved: bool,
+    /// The action was aimed at a program on the invisible desktop.
+    hidden: bool,
 }
 
 impl Report {
+    /// For programs on the invisible desktop: Windows refuses fake input from
+    /// there (tests/test_play.py checks it), and Mime has no code for it. So
+    /// any that is seen comes from another program of the user's (mouse
+    /// software, remote control...): reported, but not a rule break. Coming
+    /// to the front still is one.
+    pub fn of_hidden_program(mut self) -> Report {
+        self.hidden = true;
+        self
+    }
+
+    /// Fake input events seen, e.g. "2 fake mouse event(s)".
+    fn fake_input(&self) -> Vec<String> {
+        [(self.injected_mouse, "mouse"), (self.injected_keys, "keyboard")].into_iter()
+            .filter(|(count, _)| *count > 0)
+            .map(|(count, kind)| format!("{count} fake {kind} event(s)"))
+            .collect()
+    }
+
     /// Programs that only existed once the action ran (start_program).
     pub fn add_targets(&mut self, pids: &[u32]) {
         self.targets.extend(pids);
@@ -124,13 +144,7 @@ impl Report {
 
     /// Rule breaks the tool certainly caused.
     pub fn tool_violations(&self) -> Vec<String> {
-        let mut found = Vec::new();
-        if self.injected_mouse > 0 {
-            found.push(format!("{} fake mouse event(s)", self.injected_mouse));
-        }
-        if self.injected_keys > 0 {
-            found.push(format!("{} fake keyboard event(s)", self.injected_keys));
-        }
+        let mut found = if self.hidden { Vec::new() } else { self.fake_input() };
         let own = self.foreground_changes.iter().filter(|(_, pid)| self.targets.contains(pid)).count();
         if own > 0 {
             found.push(format!("the target's program came to the front {own} time(s)"));
@@ -154,8 +168,13 @@ impl Report {
             others.sort();
             found.push(format!("another program came to the front ({})", others.join(", ")));
         }
+        if self.hidden && !self.fake_input().is_empty() {
+            found.push(format!("{} came from another program on the user's PC, e.g. mouse software: a hidden program can't make them",
+                               self.fake_input().join(" and ")));
+        }
         if self.cursor_moved {
-            found.push("the cursor moved (no fake mouse events, so it was the user)".into());
+            let who = if self.injected_mouse == 0 { "no fake mouse events, so it was the user" } else { "by the user or that program" };
+            found.push(format!("the cursor moved ({who})"));
         }
         found
     }
@@ -166,7 +185,11 @@ impl Report {
         if !violations.is_empty() {
             return format!("guard: FAIL - {}", violations.join("; "));
         }
-        let mut text = String::from("guard: PASS (no fake input, target did not come to the front)");
+        let mut text = String::from(if self.fake_input().is_empty() {
+            "guard: PASS (no fake input, target did not come to the front)"
+        } else {
+            "guard: PASS (target did not come to the front)"
+        });
         let notes = self.maybe_user();
         if !notes.is_empty() {
             text.push_str(&format!(" - note: {}", notes.join("; ")));
@@ -202,6 +225,7 @@ pub fn watch<T>(target_pid: u32, action: impl FnOnce() -> T) -> Result<(T, Repor
         injected_keys: INJECTED_KEYS.load(Ordering::SeqCst),
         foreground_changes: std::mem::take(&mut *FOREGROUND_CHANGES.lock().unwrap_or_else(|p| p.into_inner())),
         cursor_moved: before != after,
+        hidden: false,
     };
     Ok((result, report))
 }
@@ -240,10 +264,22 @@ pub(crate) mod tests {
     #[test]
     fn the_targets_program_in_front_is_a_violation() {
         let report = Report { targets: vec![42], injected_mouse: 0, injected_keys: 0,
-                              foreground_changes: vec![(1, 42), (2, 42)], cursor_moved: false };
+                              foreground_changes: vec![(1, 42), (2, 42)], cursor_moved: false, hidden: false };
         assert_eq!(report.summary(), "guard: FAIL - the target's program came to the front 2 time(s)");
         let user = Report { targets: vec![42], injected_mouse: 0, injected_keys: 0,
-                            foreground_changes: vec![], cursor_moved: true };
+                            foreground_changes: vec![], cursor_moved: true, hidden: false };
         assert_eq!(user.summary(), "guard: PASS (no fake input, target did not come to the front) - note: the cursor moved (no fake mouse events, so it was the user)");
+    }
+
+    #[test]
+    fn hidden_programs_are_not_blamed_for_fake_input() {
+        let seen = |front: Vec<(isize, u32)>| Report { targets: vec![42], injected_mouse: 2, injected_keys: 0,
+                                                       foreground_changes: front, cursor_moved: true, hidden: false };
+        assert_eq!(seen(vec![]).tool_violations(), ["2 fake mouse event(s)"], "the user's own apps: as strict as before");
+        let hidden = seen(vec![]).of_hidden_program();
+        assert!(hidden.tool_violations().is_empty());
+        assert!(hidden.summary().starts_with("guard: PASS (target did not") && hidden.summary().contains("2 fake mouse event(s) came from another"));
+        assert!(!hidden.summary().contains("no fake"));
+        assert_eq!(seen(vec![(1, 42)]).of_hidden_program().summary(), "guard: FAIL - the target's program came to the front 1 time(s)");
     }
 }

@@ -109,7 +109,9 @@ fn list_windows(safety: &Safety, notice: &[String]) -> Value {
             })
         })
         .collect();
-    let mut note = String::from(if safety.is_stopped() {
+    let mut note = String::from(if safety.is_stopped_by_guard() {
+        safety::GUARD_REFUSAL
+    } else if safety.is_stopped() {
         "STOPPED by the user - no actions possible."
     } else if safety.elevated {
         safety::ADMIN_REFUSAL
@@ -197,7 +199,7 @@ const BUSY: &str = "BUSY: Mime is in use by another Claude Code session. Finish 
 /// start_program, inside the guard like every action.
 fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety, programs: &Arc<Programs>) -> Result<Answer, String> {
     if safety.is_stopped() {
-        return Err(safety::STOPPED_REFUSAL.into());
+        return Err(safety.stopped_refusal().into());
     }
     if safety.elevated {
         return Err(safety::ADMIN_REFUSAL.into());
@@ -214,7 +216,7 @@ fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety,
     let launch = safety.projects.check(text("program"), text("folder"))?;
     mover.ensure_watchdog(); // it cleans up after a crash, so it runs before anything is started
     const NOBODY_YET: u32 = u32::MAX; // the program doesn't exist yet
-    let ((result, processes), mut report) = guard::watch(NOBODY_YET, || {
+    let ((result, processes), report) = guard::watch(NOBODY_YET, || {
         let result = programs.start(&launch, &words, &play_words, || safety.is_stopped());
         let mut processes = Vec::new();
         if let Ok(id) = result {
@@ -226,10 +228,11 @@ fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety,
     .map_err(|error| format!("The guard could not start ({error}), so nothing was started."))?;
     let id = result?;
     preview::follow(id);
+    let mut report = report.of_hidden_program();
     report.add_targets(&processes);
     let violations = report.tool_violations();
     if !violations.is_empty() {
-        safety.stop("because the guard caught a rule break"); // this also ends the program
+        safety.stop_by_guard(); // this also ends the program
         return Err(format!("The guard caught this action breaking the rules ({}). Everything is STOPPED.", violations.join("; ")));
     }
     let mut about = programs.describe(Some(id)).pop().unwrap_or_default();
@@ -243,7 +246,7 @@ fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety,
 /// list_programs. Without an allowed folder, the note says how to get one.
 fn list_programs(safety: &Safety, programs: &Programs) -> Value {
     let note = if safety.is_stopped() {
-        safety::STOPPED_REFUSAL.to_string()
+        safety.stopped_refusal().to_string()
     } else if safety.projects.is_empty() {
         projects::NO_FOLDER.to_string()
     } else {
@@ -324,7 +327,7 @@ fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, mar
     }
     if ["hold_keys", "move_mouse", "drag"].contains(&name) {
         return Err(ToolError(if safety.is_stopped() {
-            safety::STOPPED_REFUSAL.into()
+            safety.stopped_refusal().into()
         } else {
             format!("Not allowed: {name} works only in windows of programs you started with start_program. list_programs shows them.")
         }));

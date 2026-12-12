@@ -29,7 +29,7 @@ use crate::win32;
 /// user can't do it, and nobody sees it.
 fn prepare(safety: &Safety, hwnd: HWND) -> Result<(), String> {
     if safety.is_stopped() {
-        return Err(safety::STOPPED_REFUSAL.into());
+        return Err(safety.stopped_refusal().into());
     }
     if safety.elevated {
         return Err(safety::ADMIN_REFUSAL.into());
@@ -166,9 +166,10 @@ fn guarded(safety: &Safety, desktop: &Desktop, hwnd: HWND, action: impl FnOnce(H
         })
     })
         .map_err(|error| format!("The guard could not start ({error}), so nothing was done."))?;
+    let report = report.of_hidden_program();
     let violations = report.tool_violations();
     if !violations.is_empty() {
-        safety.stop("because the guard caught a rule break"); // this also ends the program
+        safety.stop_by_guard(); // this also ends the program
         return Err(format!("STOPPED: The guard caught this action breaking the rules ({}). Everything is STOPPED.", violations.join("; ")));
     }
     Ok(Answer::Text(format!("{} {}", result??, report.summary())))
@@ -180,7 +181,7 @@ fn hold(safety: &Safety, hwnd: HWND, time: Duration, mut meanwhile: impl FnMut(D
     let started = Instant::now();
     while started.elapsed() < time {
         if safety.is_stopped() {
-            return Err(safety::STOPPED_REFUSAL.into());
+            return Err(safety.stopped_refusal().into());
         }
         if !win32::is_window(hwnd) {
             return Err("The window closed while the key or button was held. list_programs shows why.".into());

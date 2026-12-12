@@ -206,7 +206,7 @@ pub fn guarded<T>(safety: &Safety, hwnd: HWND, action: impl FnOnce() -> T) -> Re
         .map_err(|error| ActionError::Other(format!("The guard could not start ({error}), so this action was not checked.")))?;
     let violations = report.tool_violations();
     if !violations.is_empty() {
-        safety.stop("because the guard caught a rule break");
+        safety.stop_by_guard();
         return Err(ActionError::Violation(format!(
             "The guard caught this action breaking the rules ({}). Everything is STOPPED.",
             violations.join("; ")

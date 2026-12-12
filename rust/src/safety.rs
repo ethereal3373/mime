@@ -74,6 +74,9 @@ pub const OFFICE_REFUSAL: &str = "This is one of Office's own windows that Mime 
 
 pub const STOPPED_REFUSAL: &str = "STOPPED by the user (stop key Ctrl+Alt+F12 or the preview's STOP button). Restart the tool to continue.";
 
+/// The user pressed nothing: an action broke a rule (its own answer says which).
+pub const GUARD_REFUSAL: &str = "STOPPED by Mime's own guard, not by the user: an earlier action broke one of its rules (its answer says which). Tell the user. Restart the tool to continue.";
+
 /// The short sounds Windows plays (MessageBeep). They never take the focus.
 const BEEP_OK: u32 = 0x00;
 const BEEP_STOP: u32 = 0x10;
@@ -248,6 +251,7 @@ pub struct Safety {
     pub elevated: bool,
     /// Set by the stop key; never cleared while Mime runs.
     stopped: AtomicBool,
+    by_guard: AtomicBool,
     /// Windows allowed with Ctrl+Alt+F11: window number -> (process id, program).
     hotkey_allowed: Mutex<HashMap<isize, (u32, String)>>,
     /// What happened when the hotkeys were registered (for the log).
@@ -269,6 +273,7 @@ impl Safety {
             projects: Projects::default(),
             elevated,
             stopped: AtomicBool::new(false),
+            by_guard: AtomicBool::new(false),
             hotkey_allowed: Mutex::new(HashMap::new()),
             hotkey_status: Mutex::new("not started".into()),
             on_stop: Mutex::new(Vec::new()),
@@ -381,7 +386,7 @@ impl Safety {
     /// May the agent act on this window now? If not, says why.
     pub fn check(&self, hwnd: HWND) -> Result<(), Refusal> {
         if self.is_stopped() {
-            return Err(Refusal::Stopped(STOPPED_REFUSAL.into()));
+            return Err(Refusal::Stopped(self.stopped_refusal().into()));
         }
         if self.elevated {
             return Err(Refusal::NotAllowed(ADMIN_REFUSAL.into()));
@@ -420,6 +425,21 @@ impl Safety {
         for action in self.on_stop.lock().unwrap_or_else(|p| p.into_inner()).iter() {
             action();
         }
+    }
+
+    /// Stop because an action broke a rule.
+    pub fn stop_by_guard(&self) {
+        self.by_guard.store(true, Ordering::SeqCst);
+        self.stop("because the guard caught a rule break");
+    }
+
+    pub fn is_stopped_by_guard(&self) -> bool {
+        self.by_guard.load(Ordering::SeqCst)
+    }
+
+    /// What every action answers once Mime is stopped.
+    pub fn stopped_refusal(&self) -> &'static str {
+        if self.is_stopped_by_guard() { GUARD_REFUSAL } else { STOPPED_REFUSAL }
     }
 
     /// Run `action` whenever Mime is stopped (the stop key or a rule break).
