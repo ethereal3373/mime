@@ -2859,3 +2859,41 @@ each command".
 
 **Measured:** idle 0.000 s of CPU in 45 seconds, 10 MB. One check: less than 1 ms, in
 a small project.
+
+## Programs Claude builds, step 6: the proof with a real Claude
+
+A separate, real Claude Code got two ordinary requests: "build me a small game, run it
+and play it a little". Mime wasn't mentioned. The user used the PC meanwhile.
+`tools/proof.py` watched about 30 times a second.
+
+| | Catching game (Python) | Platform game (Godot) |
+|---|---|---|
+| Claude chose the invisible desktop by itself | yes | yes |
+| What it tried out | catching, losing lives, game over, restart | all three jumps, the coin, restart |
+| Windows on the user's screens | 0 | 0 |
+| Times in front | 0 | 0 |
+| Mouse locked | never | never |
+| Fake mouse or keyboard input | 0 | 0 |
+| Time | 30 seconds | 78 seconds |
+
+A control showed that the recorder does notice a window when there is one. The check
+before commands wasn't needed: Claude read the skill first, both times.
+
+**What the proof found: a false alarm.** The first Godot run stopped halfway. Mime's
+guard had seen 2 fake mouse events while Claude held a key, and it stopped everything.
+- Windows refuses fake input from a hidden program: 10 tries, 0 accepted. Mime has no
+  code for it. 40 more key holds in the same game gave no such event. So another
+  program on the PC made them. Which one isn't known (mouse software can do this).
+- **The user decided:** for hidden programs, the guard now reports such events and
+  goes on. If a hidden program comes to the front, it still stops everything. For the
+  user's own apps nothing changed.
+- After a stop by the guard, Mime told Claude that the user had pressed the stop key.
+  Now it says that it was the guard.
+- The recording of that first Godot run was lost to a mistake in the script. The table
+  shows the repeated run.
+
+*False alarm:* a warning about something harmless. A guard that rings too often gets
+ignored, or gets in the way, so these are worth fixing.
+
+**Not shown:** the proof ran with one Claude model, for two small games, for less than
+two minutes in total.
