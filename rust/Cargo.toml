@@ -28,6 +28,7 @@ windows = { version = "0.101.0", features = [
     "Win32_Foundation",              # basic types: window handles, true/false
     "Win32_UI_WindowsAndMessaging",  # listing windows, titles, sizes
     "Win32_System_Threading",        # which program a window belongs to; the "one server" lock
+    "Win32_UI_HiDpi",                # real pixels on screens with scaling (125 %, 150 %...)
     "Win32_UI_Shell",                # "is Mime running as administrator?"
     "Win32_UI_Input_KeyboardAndMouse", # the hotkeys (RegisterHotKey: no key logging)
     "Win32_System_Diagnostics_Debug",  # MessageBeep: the short confirmation sounds

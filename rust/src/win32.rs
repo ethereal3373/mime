@@ -16,6 +16,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, PWSTR};
 
+/// Real pixel coordinates even on monitors with scaling (125 %, 150 %...), as
+/// in the Python version. Without it Windows gives Mime shrunken sizes there.
+pub fn use_real_pixels() {
+    use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
+    let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+}
+
 /// A window's handle as a plain number, the way Claude sees it.
 pub fn id_of(hwnd: HWND) -> i64 {
     hwnd.0 as isize as i64

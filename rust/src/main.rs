@@ -41,6 +41,7 @@ fn main() {
     // The words after the program's name, e.g. `mime.exe serve`.
     let words: Vec<String> = std::env::args().skip(1).collect();
 
+    win32::use_real_pixels(); // before any window code
     let code = match words.first().map(String::as_str) {
         Some("serve") => {
             paths::adopt_legacy_folder(); // before anyone reads config.json or the state file
