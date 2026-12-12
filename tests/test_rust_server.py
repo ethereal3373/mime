@@ -1190,6 +1190,7 @@ def main():
             for answer in python_answer + rust_answer:
                 if isinstance(answer, dict):
                     answer.get("result", {}).get("serverInfo", {}).pop("version", None)
+                    answer.get("result", {}).pop("instructions", None)   # compared above
         check(f"raw: {line[:70]}", python_answer == rust_answer,
               f"Python {python_answer} / Rust {rust_answer}"[:300])
 

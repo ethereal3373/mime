@@ -94,6 +94,10 @@ main screen for a minute), `tests.test_play` (seeing and playing them) and
 `tests.test_play_games` (a Godot game and Chrome, if installed; set
 `MIME_TEST_GODOT` to Godot's `.exe`).
 
+Also while you use the PC: `tests.test_commands` (the check before Claude's
+commands) and `tests.test_claude_code` (the plugin inside the real Claude Code, with
+a stand-in for the model: no account needed; set `MIME_TEST_CLAUDE` to `claude.exe`).
+
 Idle CPU and memory of the server: `.venv\Scripts\python.exe tools\measure_server.py --seconds 60`.
 Everything at once (start-up, idle use of every process, each action, the
 watchdog, the preview), started the way the plugin starts it, with the

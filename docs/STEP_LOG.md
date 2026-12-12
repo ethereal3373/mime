@@ -2815,3 +2815,47 @@ where Claude acted. With several programs it shows the one Claude used last.
 **Measured:** preview closed 0% CPU, 12 MB, also while a game runs hidden. Preview
 showing a 3D game at 144 fps: 1 to 6% of one core, 16 to 28 MB. Over 70 seconds
 memory and handles didn't grow.
+
+## Programs Claude builds, step 5: Claude uses it by itself
+
+Until now you would have had to ask Claude to start a game through Mime. Now Claude
+is told on its own, in three places. Still only in the repository; the released
+version is 1.0.0.
+
+1. **At the start of each session** Claude reads: never start a program with a window
+   through the terminal, use `start_program`. It also reads which folders you
+   allowed, or that you allowed none yet and it should ask you.
+2. **A new skill, `run-hidden`:** how to start, see, play and stop such a program, and
+   what doesn't work there, so that Claude doesn't look for a bug in your game.
+3. **An automatic check** before each Bash or PowerShell command. If the command would
+   open a window on your screen, it doesn't run, and Claude reads what to do instead.
+
+**About the check** (`hooks/hooks.json`, `rust/src/commands.rs`):
+- It works only in the project folders you allowed. Elsewhere it says nothing.
+- It reads the command and looks into the project's files, e.g. whether the script
+  imports pygame. It knows Godot, Python, C#, Rust, Electron, web pages and `.exe`
+  files. It runs, sends and keeps nothing.
+- **It is a reminder, not a wall.** Claude can repeat the command with `# mime: ok` at
+  the end if it opens no window, or if you asked for it on your screen. Some ways
+  around it remain, such as a script that starts another script that starts a game.
+- The Mime that is already running answers, so no extra program starts each time.
+  If Mime can't start, all commands run as always.
+
+*Hook:* something Claude Code asks or runs by itself at a fixed moment, here "before
+each command".
+
+**Tests**, all while the PC was in use:
+- New `tests/test_commands.py`: 36 commands that open a window are caught, 29 that
+  don't are left alone. The first run found two gaps, both fixed.
+- New `tests/test_claude_code.py`, 12 of 12: the real Claude Code program with this
+  plugin. A small stand-in on this PC plays the model, so no account is needed. The
+  instructions arrive, both shells are checked, and the test's window only ever ran
+  on the invisible desktop.
+- `test_programs` 43, `test_launcher` 12, `cargo test` 25: all passed. The comparison
+  with the Python version fails only where the Notepad test window is missing. It now
+  allows for the longer start message.
+- **Not tested:** whether the real Claude, left alone, chooses `start_program` by
+  itself. The separate Claude Code used for tests isn't logged in. Step 6 shows it.
+
+**Measured:** idle 0.000 s of CPU in 45 seconds, 10 MB. One check: less than 1 ms, in
+a small project.
