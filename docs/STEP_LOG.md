@@ -2638,3 +2638,20 @@ scripts were written; Mime itself is unchanged. All results and limits are in
   Windows "is this key down now?" can't be given keys.
 - **Not run yet:** part 2, hands-off, with games that lock the mouse or go
   fullscreen.
+
+## Programs Claude builds, step 1 (part 2): a hidden game can lock your mouse
+
+The hands-off test. Mime itself is still unchanged.
+
+- **Found: a game on the invisible desktop can lock your mouse in a box**, and
+  the lock can stay on after the game has ended. Moving the mouse, changing the
+  resolution and taking the front were all refused; fullscreen changed nothing.
+- **Prevented for the program Mime starts:** it gets a weaker handle to the
+  "window station", and Windows refuses the lock. Godot runs normally that way.
+- **The gap:** a program started by that program can still lock the mouse, if it
+  was started without passing handles on. Python's `subprocess` does that.
+- **During the search, the mouse lock was also tried while the PC was in use**
+  (a box one pixel smaller than the screens, and one the size of the main
+  monitor). That was a mistake for the second one: with several monitors it can
+  be felt. Later tries had a guard that frees the mouse at once.
+- Details and the ways to close the gap: [hidden-desktop-spike.md](hidden-desktop-spike.md).

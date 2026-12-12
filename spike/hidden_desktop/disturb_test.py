@@ -40,10 +40,10 @@ def watched(name, job, *arguments):
     print(f"{name}: changes on your desktop: {changes} -> {'OK' if not any(changes.values()) else 'DISTURBED'}", flush=True)
 
 
-def rude(protect):
+def rude(protect, weaker=True):
     result = SCRATCH / "disturb.json"
     result.unlink(missing_ok=True)
-    desktop = HiddenDesktop("MimeSpikeRude", protect)
+    desktop = HiddenDesktop("MimeSpikeRude", protect, weaker)
     try:
         desktop.start([sys.executable, HERE / "disturb.py", result])
         end = time.time() + 15
@@ -55,7 +55,7 @@ def rude(protect):
 
 
 def godot(*words):
-    log = SCRATCH / "godot-disturb.txt"
+    log = SCRATCH / f"godot-disturb-{'-'.join(words)}.txt"
     log.unlink(missing_ok=True)
     desktop = HiddenDesktop("MimeSpikeFull")
     try:
@@ -78,9 +78,12 @@ def godot(*words):
 START = state()["screen"]
 try:
     watched("nothing running", time.sleep, 3)
-    watched("rude program, protected job", rude, True)
-    watched("rude program, plain job", rude, False)
-    watched("Godot locking the mouse", godot, "capture")
+    if "--only-fullscreen" not in sys.argv:
+        watched("rude program, no mouse protection", rude, True, False)
+        watched("rude program, protected", rude, True)
+        watched("rude program, protected, plain job", rude, False)
+        watched("Godot locking the mouse", godot, "capture")
+    watched("Godot fullscreen", godot, "fullscreen")
     watched("Godot fullscreen + locked mouse", godot, "capture", "fullscreen")
 finally:
     user32.ClipCursor(None)                             # put everything back, whatever happened

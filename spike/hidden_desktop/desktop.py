@@ -15,6 +15,7 @@ import zlib
 from ctypes import wintypes as W
 
 user32, kernel32, gdi32 = (ctypes.WinDLL(n, use_last_error=True) for n in ("user32", "kernel32", "gdi32"))
+advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
 
 
 def declare(function, result, *arguments):
@@ -23,6 +24,8 @@ def declare(function, result, *arguments):
 
 ENUM = ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
 declare(user32.CreateDesktopW, W.HANDLE, W.LPCWSTR, W.LPVOID, W.LPVOID, W.DWORD, W.DWORD, W.LPVOID)
+declare(user32.OpenWindowStationW, W.HANDLE, W.LPCWSTR, W.BOOL, W.DWORD)
+declare(user32.CloseWindowStation, W.BOOL, W.HANDLE)
 declare(user32.SetThreadDesktop, W.BOOL, W.HANDLE)
 declare(user32.CloseDesktop, W.BOOL, W.HANDLE)
 declare(user32.EnumDesktopWindows, W.BOOL, W.HANDLE, ENUM, W.LPARAM)
@@ -34,6 +37,13 @@ declare(user32.PrintWindow, W.BOOL, W.HWND, W.HDC, W.UINT)
 declare(user32.GetDC, W.HDC, W.HWND)
 declare(user32.GetWindowDC, W.HDC, W.HWND)
 declare(user32.ReleaseDC, ctypes.c_int, W.HWND, W.HDC)
+declare(kernel32.GetCurrentProcess, W.HANDLE)
+declare(advapi32.OpenProcessToken, W.BOOL, W.HANDLE, W.DWORD, W.LPVOID)
+declare(advapi32.GetTokenInformation, W.BOOL, W.HANDLE, ctypes.c_int, W.LPVOID, W.DWORD, W.LPVOID)
+declare(advapi32.CreateRestrictedToken, W.BOOL, W.HANDLE, W.DWORD, W.DWORD, W.LPVOID, W.DWORD, W.LPVOID, W.DWORD, W.LPVOID, W.LPVOID)
+declare(advapi32.ConvertSidToStringSidW, W.BOOL, W.LPVOID, W.LPVOID)
+declare(advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW, W.BOOL, W.LPCWSTR, W.DWORD, W.LPVOID, W.LPVOID)
+declare(advapi32.CreateProcessAsUserW, W.BOOL, W.HANDLE, W.LPCWSTR, W.LPVOID, W.LPVOID, W.LPVOID, W.BOOL, W.DWORD, W.LPVOID, W.LPCWSTR, W.LPVOID, W.LPVOID)
 declare(gdi32.CreateCompatibleDC, W.HDC, W.HDC)
 declare(gdi32.CreateCompatibleBitmap, W.HANDLE, W.HDC, ctypes.c_int, ctypes.c_int)
 declare(gdi32.SelectObject, W.HANDLE, W.HDC, W.HANDLE)
@@ -66,11 +76,69 @@ class LIMITS(ctypes.Structure):     # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
                 ("scheduling", W.DWORD), ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4)]
 
 
+class SID_AND_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [("sid", W.LPVOID), ("attributes", W.DWORD)]
+
+
+class SECURITY_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [("size", W.DWORD), ("descriptor", W.LPVOID), ("inherit", W.BOOL)]
+
+
+def token_without_session():
+    """(token, security text for the desktop). The token is ours minus the
+    "sign-in session" badge. Windows hands out the right to lock the mouse, and
+    to open the user's normal desktop, to that badge; every program started
+    with this token, and everything THEY start, has neither. Needs no admin.
+    NOT WORKING YET: Windows ends such programs at startup (0xC0000142), because
+    the shared window station gives their user account almost no rights."""
+    ours, less, size = W.HANDLE(), W.HANDLE(), W.DWORD()
+    if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0xB, ctypes.byref(ours)):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+    def ask(kind):
+        advapi32.GetTokenInformation(ours, kind, None, 0, ctypes.byref(size))
+        data = ctypes.create_string_buffer(size.value)
+        if not advapi32.GetTokenInformation(ours, kind, data, size, ctypes.byref(size)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return data
+
+    def text(sid):
+        result = W.LPWSTR()
+        advapi32.ConvertSidToStringSidW(sid, ctypes.byref(result))
+        return result.value
+    user, groups = ask(1), ask(2)
+    count = W.DWORD.from_buffer(groups).value
+    session = [g for g in (SID_AND_ATTRIBUTES * count).from_buffer(groups, 8) if g.attributes & 0xC0000000 == 0xC0000000]
+    badge = SID_AND_ATTRIBUTES(session[0].sid, 0)
+    if not advapi32.CreateRestrictedToken(ours, 0, 1, ctypes.byref(badge), 0, None, 0, None, ctypes.byref(less)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    kernel32.CloseHandle(ours)
+    me = text(SID_AND_ATTRIBUTES.from_buffer(user).sid)
+    return less, f"D:(A;;GA;;;{me})(A;;GA;;;SY)(A;;GA;;;{text(badge.sid)})"
+
+
 class HiddenDesktop:
-    def __init__(self, name="MimeSpike", protect=True):
-        """protect=False: needed by Chrome, whose own sandbox fails inside a job with these limits."""
-        self.name = name
-        self.handle = user32.CreateDesktopW(name, None, None, 0, 0x10000000, None)
+    def __init__(self, name="MimeSpike", protect=True, weaker=True, clipboard=True, badge=True):
+        """protect=False: needed by Chrome, whose own sandbox fails inside a job with these limits.
+
+        weaker=True: programs get a handle to the "window station" (what all
+        desktops share) without the right to change it. ClipCursor, which locks
+        the mouse in a box, needs that right, so Windows refuses it.
+        clipboard=False also takes away the right to use the clipboard."""
+        # every right of a window station (0x37F), except "write attributes" (0x10), plus "read control"
+        rights = 0x2037F & ~0x10 & ~(0 if clipboard else 0x04)
+        self.station = user32.OpenWindowStationW("WinSta0", True, rights) if weaker else None
+        if weaker and not self.station:
+            raise ctypes.WinError(ctypes.get_last_error())
+        self.name, self.token, security = name, None, None
+        if not badge:                                       # programs don't start this way yet: see token_without_session
+            self.token, rules = token_without_session()
+            security = SECURITY_ATTRIBUTES(size=ctypes.sizeof(SECURITY_ATTRIBUTES))
+            descriptor = W.LPVOID()
+            if not advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(rules, 1, ctypes.byref(descriptor), None):
+                raise ctypes.WinError(ctypes.get_last_error())
+            security.descriptor = descriptor
+        self.handle = user32.CreateDesktopW(name, None, None, 0, 0x10000000, ctypes.byref(security) if security else None)
         if not self.handle or not user32.SetThreadDesktop(self.handle):
             raise ctypes.WinError(ctypes.get_last_error())
         self.job = kernel32.CreateJobObjectW(None, None)
@@ -86,8 +154,9 @@ class HiddenDesktop:
         info, made = STARTUPINFO(cb=ctypes.sizeof(STARTUPINFO), desktop=self.name), PROCESS_INFORMATION()
         line = ctypes.create_unicode_buffer(subprocess.list2cmdline([str(a) for a in arguments]))
         # suspended + no console window; it only runs once it is inside the job
-        if not kernel32.CreateProcessW(None, line, None, None, False, 0x4 | 0x08000000, None,
-                                       str(folder) if folder else None, ctypes.byref(info), ctypes.byref(made)):
+        rest = (line, None, None, bool(self.station), 0x4 | 0x08000000, None,
+                str(folder) if folder else None, ctypes.byref(info), ctypes.byref(made))
+        if not (advapi32.CreateProcessAsUserW(self.token, None, *rest) if self.token else kernel32.CreateProcessW(None, *rest)):
             raise ctypes.WinError(ctypes.get_last_error())
         joined = kernel32.AssignProcessToJobObject(self.job, made.process)
         if joined:
@@ -138,6 +207,10 @@ class HiddenDesktop:
         left = self.running()
         kernel32.CloseHandle(self.job)
         user32.CloseDesktop(self.handle)
+        if self.station:
+            user32.CloseWindowStation(self.station)
+        if self.token:
+            kernel32.CloseHandle(self.token)
         return left
 
 
