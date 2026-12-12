@@ -27,6 +27,7 @@ from tests.test_programs import PROJECT, PYTHON
 
 # A window with a blue field, a text field and a button. Says what it gets.
 GAME = '''import tkinter as tk
+from tkinter import filedialog
 root = tk.Tk(); root.title("Mime play test"); root.geometry("400x300+50+50")
 say = lambda *words: print(*words, flush=True)
 field = tk.Canvas(root, bg="#0000ff", highlightthickness=0); field.place(x=0, y=0, width=400, height=200)
@@ -42,6 +43,10 @@ field.bind("<ButtonRelease-1>", lambda e: say("released", e.x, e.y))
 field.bind("<MouseWheel>", lambda e: say("wheel", e.delta))
 field.bind("<KeyPress>", lambda e: say("down", e.keysym, e.state & 5))
 field.bind("<KeyRelease>", lambda e: say("up", e.keysym))
+root.bind("<F2>", lambda e: root.iconify())
+root.bind("<F3>", lambda e: root.after(10, filedialog.asksaveasfilename))
+root.bind("<Unmap>", lambda e: e.widget == root and say("minimized"))
+root.bind("<Map>", lambda e: e.widget == root and say("open again"))
 field.focus_set()
 say("ready")
 root.mainloop()
@@ -105,11 +110,12 @@ def main():
         width, height, _ = unpack(picture)
         check("  ...in its real size", (width, height) == (game["windows"][0]["width"], game["windows"][0]["height"]), (width, height))
         check("  ...with the blue field in it", count_colour(picture, (0, 0, 255)) > 1000, count_colour(picture, (0, 0, 255)))
-        win32.user32.ShowWindowAsync(window, 6)                         # minimize it
+        mime.call("press_keys", window_id=window, keys="f2")             # the program minimizes itself
         time.sleep(0.5)
+        hidden = said(number)[-1]
         picture = mime.picture(window)
-        check("a minimized hidden window is opened again and seen",
-              isinstance(picture, bytes) and count_colour(picture, (0, 0, 255)) > 1000, str(picture)[:200])
+        check("a minimized hidden window is opened again and seen", hidden == "minimized" and said(number)[-1] == "open again"
+              and isinstance(picture, bytes) and count_colour(picture, (0, 0, 255)) > 1000, (hidden, said(number)))
         error, text, _ = mime.call("move_to_agent_screen", window_id=window)
         check("it can't be moved to another screen: a clear answer", error and "never shown" in text, text)
         error, text, _ = mime.call("screenshot_window", window_id=int(win32.user32.FindWindowW("Shell_TrayWnd", None)))
@@ -180,6 +186,14 @@ def main():
 
         error, text, _ = mime.call("hold_keys", window_id=int(win32.user32.FindWindowW("Shell_TrayWnd", None)), keys="a", seconds=1)
         check("hold_keys in one of the user's windows: refused", error and "only in windows of programs" in text, text)
+
+        mime.call("press_keys", window_id=window, keys="f3", x=left + 5, y=top + 5)
+        windows = lambda: next(p for p in mime.call("list_programs")[2]["programs"] if p["program_id"] == number)["windows"]
+        rust.wait_until(lambda: len(windows()) == 2, 5)
+        time.sleep(1)
+        dialog = [w["window_id"] for w in windows() if w["window_id"] != window]
+        error, text, _ = mime.call("screenshot_window", window_id=dialog[0] if dialog else 0)
+        check("a Save dialog on the invisible desktop is refused too", dialog and error and "Save dialog" in text, (windows(), text))
 
         # --- two programs, and the stop key while a key is held ----------------------------------
         second = start("game.py")

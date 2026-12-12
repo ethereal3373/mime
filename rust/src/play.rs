@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyboardState, MAPVK_VK_TO_VSC, MapVirtualKeyW, SetActiveWindow, SetKeyboardState,
+    GetKeyboardState, MAPVK_VK_TO_VSC, MapVirtualKeyW, SetActiveWindow, SetFocus, SetKeyboardState,
 };
 use windows::Win32::UI::WindowsAndMessaging::{MSG, PM_NOREMOVE, PeekMessageW, SW_SHOWNOACTIVATE, ShowWindowAsync};
 
@@ -114,11 +114,7 @@ impl KeyTable {
         if !unsafe { AttachThreadInput(ours, theirs, true) }.as_bool() {
             return Err("Windows did not let Mime share the program's key table (it may just have closed).".into());
         }
-        let table = KeyTable { ours, theirs };
-        if win32::active_window_of_thread(theirs).is_none() {
-            let _ = unsafe { SetActiveWindow(hwnd) }; // so one of its controls gets the keys
-        }
-        Ok(table)
+        Ok(KeyTable { ours, theirs })
     }
 
     fn set(&self, key: u8, down: bool) {
@@ -136,13 +132,39 @@ impl Drop for KeyTable {
     }
 }
 
+/// Make the window the active one inside its own program, so one of its controls
+/// gets the keys. Needed for a second program, and after a minimized window was
+/// opened again. (If one of its own dialogs is active, that stays so.)
+fn activate(hwnd: HWND) -> Result<(), String> {
+    let thread = win32::thread_id(hwnd);
+    let active = win32::active_window_of_thread(thread).is_some_and(|w| w == hwnd || win32::root_owner(w) == hwnd);
+    if active && win32::focus_of_thread(thread).is_some() {
+        return Ok(());
+    }
+    {
+        let _table = KeyTable::share(hwnd)?;
+        let _ = unsafe { SetActiveWindow(hwnd) };
+        if win32::focus_of_thread(thread).is_none() {
+            let _ = unsafe { SetFocus(Some(hwnd)) };
+        }
+    }
+    sleep(Duration::from_millis(50)); // some programs now choose the control themselves
+    Ok(())
+}
+
 /// Run `action` on the invisible desktop, inside the guard. The answer ends
 /// with the guard's line, like every action's.
 fn guarded(safety: &Safety, desktop: &Desktop, hwnd: HWND, action: impl FnOnce(HWND) -> Result<String, String> + Send)
            -> Result<Answer, String> {
     prepare(safety, hwnd)?;
     let id = win32::id_of(hwnd); // (a plain number may go to another thread)
-    let (result, report) = guard::watch(win32::process_id(hwnd), || desktop.run(move || action(win32::window_of(id))))
+    let (result, report) = guard::watch(win32::process_id(hwnd), || {
+        desktop.run(move || {
+            let hwnd = win32::window_of(id);
+            activate(hwnd)?;
+            action(hwnd)
+        })
+    })
         .map_err(|error| format!("The guard could not start ({error}), so nothing was done."))?;
     let violations = report.tool_violations();
     if !violations.is_empty() {

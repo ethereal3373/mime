@@ -253,7 +253,8 @@ impl Desktop {
         })
     }
 
-    /// The visible top-level windows there.
+    /// The visible top-level windows there, except the small input indicator that
+    /// Windows itself adds to programs on a separate desktop ("UAC Input Indicator").
     pub fn windows(&self) -> Vec<HWND> {
         unsafe extern "system" fn collect(hwnd: HWND, list: LPARAM) -> BOOL {
             unsafe { &mut *(list.0 as *mut Vec<HWND>) }.push(hwnd);
@@ -261,7 +262,7 @@ impl Desktop {
         }
         let mut found: Vec<HWND> = Vec::new();
         let _ = unsafe { EnumDesktopWindows(Some(self.handle), Some(collect), LPARAM(&mut found as *mut _ as isize)) };
-        found.retain(|&hwnd| win32::is_visible(hwnd));
+        found.retain(|&hwnd| win32::is_visible(hwnd) && !win32::class_name(hwnd).starts_with("UAC"));
         found
     }
 }
