@@ -86,7 +86,7 @@ Mime it doesn't:
   check stops terminal commands that would open such a window on your screen.
 
 **You choose where this is allowed.** Add your project folders, and the engines they
-need, to `%LOCALAPPDATA%\mime\config.json`, then restart Claude Code:
+need, to [Mime's settings file](#where-the-settings-are), then restart Claude Code:
 
 ```json
 "project_folders": ["C:\\Users\\me\\projects"],
@@ -130,7 +130,7 @@ The preview opens by itself when Claude moves a window to its screen:
 <details>
 <summary>Allow an app permanently</summary>
 
-Add a rule to `%LOCALAPPDATA%\mime\config.json` (only you edit this
+Add a rule to [Mime's settings file](#where-the-settings-are) (only you edit this
 file):
 
 ```json
@@ -144,6 +144,19 @@ file):
   with every update.
 
 </details>
+
+### Where the settings are
+
+The easiest way: ask Claude *"open Mime's settings file for me"*. It knows the right
+file, and you make the changes. By hand:
+
+| You use | The file |
+|---|---|
+| **The Claude desktop app** | `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\mime\config.json` |
+| **Claude Code in a terminal** | `%LOCALAPPDATA%\mime\config.json` |
+
+Windows gives the desktop app a private copy of such folders. So a file you see in
+`%LOCALAPPDATA%\mime` may not be the one Mime reads. Restart Claude Code after a change.
 
 ## What works, and what doesn't
 
@@ -180,8 +193,8 @@ file):
 
 - **Allow-list:** the agent sees and uses only the windows you allowed, and
   Mime has no tool to change that list. Claude Code's own file
-  tools could edit the config file, so the install adds a Claude Code deny
-  rule that blocks them, and the agent is told never to try.
+  tools could edit the config file, so the install adds Claude Code deny
+  rules that block them, and the agent is told never to try.
 - **Only your project folders:** Mime starts programs only in folders you listed, and
   programs from elsewhere only if you listed those too. Never terminals, and never
   with more rights than you have.
@@ -258,7 +271,8 @@ file):
    `/plugin install mime --marketplace ethereal3373/mime`.
 3. Restart Claude Code, then allow a window with Ctrl+Alt+F11.
 4. Check everything. Every line should say OK (or NOTE) and end with
-   "RESULT: ready". (The plugin downloaded `mime.exe` at its first start.)
+   "RESULT: ready". (The plugin downloaded `mime.exe` at its first start.) In the
+   desktop app, ask Claude to run it: only the app finds its private copy there.
    ```powershell
    & (Get-ChildItem "$env:LOCALAPPDATA\mime\bin\mime-*.exe" | Select-Object -First 1).FullName check
    ```
@@ -269,9 +283,11 @@ file):
 
 1. In Claude Code, type `/plugin uninstall mime`, then
    `/plugin marketplace remove mime`.
-2. Restart Claude Code, then delete `%LOCALAPPDATA%\mime`: your settings
-   and the downloaded `mime.exe`.
-3. Remove the rule `Edit(~/AppData/Local/mime/**)` from
+2. Restart Claude Code, then delete the `mime` folder your
+   [settings](#where-the-settings-are) are in: your settings and the downloaded
+   `mime.exe`.
+3. Remove the rules `Edit(~/AppData/Local/mime/**)` and
+   `Edit(~/AppData/Local/Packages/Claude_*/LocalCache/Local/mime/**)` from
    `permissions.deny` in `%USERPROFILE%\.claude\settings.json`.
 4. To remove the driver too, see
    [INSTALL.md → Uninstall](INSTALL.md#uninstall).

@@ -14,11 +14,13 @@ Run:  .venv\\Scripts\\python.exe -m tests.test_claude_code
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from mime.check import server_running
 from tests import test_programs as base
@@ -155,9 +157,30 @@ def main():
     manifest.write_text(json.dumps(plugin), encoding="utf-8")
     StandIn.plan, StandIn.requests, StandIn.answers = PLAN[2:4], [], {}
     run = session()
-    stand_in.shutdown()
     check("if Mime can't start, commands run as always", len(StandIn.answers) == 2 and run.returncode == 0
           and not any(error for error, _ in StandIn.answers.values()), (StandIn.answers, run.stdout[-500:]))
+
+    # The deny rules from INSTALL.md (step 4b), tried on a pretend app's private folder.
+    rules = re.findall(r"'(Edit\([^']+\))'", (rust.ROOT / "INSTALL.md").read_text(encoding="utf-8").split("## Step 4b")[1].split("## Step 5")[0])
+    private = Path.home() / "AppData" / "Local" / "Packages" / "Claude_mimetest"
+    files = {name: private / "LocalCache" / "Local" / name / "config.json" for name in ("mime", "other")}
+    try:
+        for file in files.values():
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("{}")
+        StandIn.plan = [(f"{step}_{name}", step, {"file_path": str(file), **more}) for name, file in files.items() for step, more in (
+            ("Read", {}), ("Edit", {"old_string": "{}", "new_string": "changed"}), ("Write", {"content": "changed"}))]
+        StandIn.requests, StandIn.answers = [], {}
+        words[-1] += ",Read,Edit,Write"
+        words.extend(["--add-dir", str(private), "--settings", json.dumps({"permissions": {"deny": rules}})])
+        session()
+        refused = {name: error for name, (error, _) in StandIn.answers.items()}
+        check("INSTALL's two rules keep Claude's file tools off the app's private copy", len(rules) == 2 and files["mime"].read_text() == "{}"
+              and refused.get("toolu_Edit_mime") and refused.get("toolu_Write_mime"), (rules, StandIn.answers))
+        check("  ...and only off that", files["other"].read_text() == "changed", StandIn.answers)
+    finally:
+        shutil.rmtree(private, ignore_errors=True)
+    stand_in.shutdown()
     shutil.rmtree(PROJECT, ignore_errors=True)
     shutil.rmtree(PLUGIN, ignore_errors=True)
     return 0 if all(results) else 1

@@ -39,7 +39,7 @@ It takes about 5 minutes.
   - Write the allow-list and the project folders **only in steps 4 and 4a**, and
     only with what the person named.
   - **Never** change Claude Code permission settings, except adding the
-    one protective rule in step 4b (it only takes permissions away).
+    two protective rules in step 4b (they only take permissions away).
   - Use **only** the official sources named here.
 
 Run each block in **one** PowerShell call. Variables like `$claude` don't
@@ -79,7 +79,7 @@ if ($claude) { & $claude plugin list 2>$null | Select-String 'mime' }
 >    rights), checked against its published fingerprint before it runs,
 > 2. install the **Mime plugin** for Claude Code,
 > 3. save the **apps and project folders you choose** as the ones I may use,
-> 4. add one rule to Claude Code's settings so that **Claude Code can't edit
+> 4. add two rules to Claude Code's settings so that **Claude Code can't edit
 >    that list later**. Only you can, by hand or with Ctrl+Alt+F11.
 >
 > Everything can be removed again: the steps are in the "Uninstall" section of
@@ -304,27 +304,27 @@ folder or program that was ignored.
 
 ## Step 4b – Protect the allow-list
 
-Add one **deny** rule to Claude Code's user settings. From then on, Claude
-Code's own file tools (in any session) refuse to edit anything in Mime
-'s settings folder. The person can still edit it by hand. Keep
+Add two **deny** rules to Claude Code's user settings. From then on, Claude
+Code's own file tools (in any session) refuse to edit anything in Mime's
+settings folder. (Two, because the Claude desktop app keeps its own private copy of
+that folder, under `Packages\Claude_...`.) The person can still edit it by hand. Keep
 everything else in the file as it is:
 
 ```powershell
 $settingsPath = "$env:USERPROFILE\.claude\settings.json"
-$rule = 'Edit(~/AppData/Local/mime/**)'
+$rules = 'Edit(~/AppData/Local/mime/**)', 'Edit(~/AppData/Local/Packages/Claude_*/LocalCache/Local/mime/**)'
 if (Test-Path $settingsPath) { $s = Get-Content $settingsPath -Raw | ConvertFrom-Json } else { $s = New-Object psobject }
 if (-not $s.permissions) { $s | Add-Member -NotePropertyName permissions -NotePropertyValue (New-Object psobject) }
 $deny = @($s.permissions.deny | Where-Object { $_ })
-if ($deny -notcontains $rule) { $deny += $rule }
+foreach ($rule in $rules) { if ($deny -notcontains $rule) { $deny += $rule } }
 $s.permissions | Add-Member -NotePropertyName deny -NotePropertyValue $deny -Force
 [IO.File]::WriteAllText($settingsPath, ($s | ConvertTo-Json -Depth 20))
 (Get-Content $settingsPath -Raw | ConvertFrom-Json).permissions.deny
 ```
 
-The last line should list `Edit(~/AppData/Local/mime/**)` (and any
-deny rules the person already had). Tell them: "✓ Allow-list protected."
+The last lines should list both rules (and any deny rules the person already had). Tell them: "✓ Allow-list protected."
 
-(Tested: this path form is the one Claude Code matches on Windows. A form
+(Tested: these path forms are the ones Claude Code matches on Windows. A form
 starting with `//C:/` does not work.)
 
 ## Step 5 – The plugin
@@ -429,13 +429,13 @@ Set-Location $env:TEMP
 Get-CimInstance Win32_Process -Filter "Name LIKE 'mime-%'" | Where-Object { $_.CommandLine -match ' serve' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-Sleep 5
 Remove-Item -Recurse -Force "$env:LOCALAPPDATA\mime"    # mime.exe, settings and the allow-list
-# the protective rule from step 4b
+# the protective rules from step 4b
 $settingsPath = "$env:USERPROFILE\.claude\settings.json"
-$rule = 'Edit(~/AppData/Local/mime/**)'
+$rules = 'Edit(~/AppData/Local/mime/**)', 'Edit(~/AppData/Local/Packages/Claude_*/LocalCache/Local/mime/**)'
 if (Test-Path $settingsPath) {
   $s = Get-Content $settingsPath -Raw | ConvertFrom-Json
   if ($s.permissions -and $s.permissions.deny) {
-    $s.permissions | Add-Member -NotePropertyName deny -NotePropertyValue @($s.permissions.deny | Where-Object { $_ -ne $rule }) -Force
+    $s.permissions | Add-Member -NotePropertyName deny -NotePropertyValue @($s.permissions.deny | Where-Object { $rules -notcontains $_ }) -Force
     [IO.File]::WriteAllText($settingsPath, ($s | ConvertTo-Json -Depth 20))
   }
   "deny rules left: $((Get-Content $settingsPath -Raw | ConvertFrom-Json).permissions.deny -join ', ')"
@@ -459,7 +459,7 @@ More detail (command line, black-screen recovery):
 |---|---|
 | Tools answer **BUSY** | Another Claude Code session is using Mime. Tell the person to close it, or use that session. |
 | Tools answer **STOPPED** | The stop key or STOP button was pressed. Restart Claude Code. |
-| `start_program` says the folder isn't allowed | The person adds it to `project_folders` in `%LOCALAPPDATA%\mime\config.json` and restarts Claude Code. |
+| `start_program` says the folder isn't allowed | The person adds it to `project_folders` in Mime's settings file and restarts Claude Code. Give them the full path that Mime names (in its start message, and in the setup check's Config line): in the desktop app it is a private copy that their own terminal and Explorer don't find under `%LOCALAPPDATA%\mime`. |
 | `list_windows` is empty | No allowed app is open. Open one, or allow a window with Ctrl+Alt+F11. |
 | The plugin's server doesn't start | Run step 2 again: it downloads and checks `mime.exe` (if the download is blocked, e.g. by a company network or an antivirus, tell the person). Then reconnect as in step 7. |
 | A screen stays black after a graphics-driver update | Uninstall the virtual driver (Safe Mode if needed), update, reinstall. See the driver doc. |

@@ -2907,3 +2907,31 @@ they stayed open when the hidden one was stopped.
 **Released as 1.1.0** (2026-12-12). The six most important test files ran once more on
 exactly the published `mime.exe`. Idle: 0% CPU, 10 MB. The goal of these six steps is
 reached: what Claude builds no longer opens on the user's screen.
+
+## Version 1.1.1: the settings file people couldn't find
+
+**What went wrong.** After the 1.1.0 release the user ran my command to allow their
+projects folder. Nothing changed, because there are **two** settings files:
+- Windows gives the Claude desktop app a private copy of folders in AppData. Mime
+  runs inside that app, so it reads the private copy.
+- The user's own terminal sees the normal folder. The command changed that one.
+
+The guides told everybody to edit the normal one, so any user of the desktop app could
+end up in the same place.
+
+**What is fixed.**
+- **Mime names the file it really reads**, with its full path: at the start of each
+  session, in the setup check, and when a folder isn't allowed. It asks Windows for the
+  real place, so this is right in the app and in a terminal.
+- **The README has both places**, and the easiest way: ask Claude to open the file.
+- **A second protection rule.** The install adds a rule that keeps Claude's file tools
+  away from Mime's settings. It didn't cover the private copy's full name: in the test,
+  Claude Code could change a file there. Now there is a rule for both places.
+
+**Tests.** `test_claude_code` (14 checks) reads the two rules from INSTALL.md and tries
+them in the real Claude Code, on a pretend folder. `test_commands` (16) checks that the
+start message names the real file and stays under 2 KB, also with many long folder names.
+The install step and its uninstall were tried on a throwaway settings file.
+
+*Private copy:* apps from the Microsoft Store and similar installers may not change
+shared folders, so Windows quietly gives them their own. The app doesn't notice.
