@@ -89,7 +89,8 @@ shields.io badges):
 
 `.venv\Scripts\python.exe -m tests.test_programs` (programs on the invisible
 desktop) can run while you use the PC. It needs only a built `mime.exe`.
-The same goes for `tests.test_play` (seeing and playing them) and
+The same goes for `tests.test_watch` (the preview; it opens in the corner of your
+main screen for a minute), `tests.test_play` (seeing and playing them) and
 `tests.test_play_games` (a Godot game and Chrome, if installed; set
 `MIME_TEST_GODOT` to Godot's `.exe`).
 

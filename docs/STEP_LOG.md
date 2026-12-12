@@ -2775,3 +2775,43 @@ refused.
 
 **Measured:** idle 0% CPU, 9 MB (1.7 MB private). While holding a key 0.3% of one
 core, 11 MB. One picture takes about 17 ms. With two games running: 0%, 11 MB.
+
+## Programs Claude builds, step 4: watch, and open on your own screen
+
+You can now see what Claude does on the invisible desktop, and play the program
+yourself. Still only in the repository; the released version is 1.0.0.
+
+**Watch:** Ctrl+Alt+F10 opens the preview, as before. While Claude works with a
+hidden program, it shows that program live, with its pop-ups and the yellow ring
+where Claude acted. With several programs it shows the one Claude used last.
+- It **doesn't open by itself** for these programs: a window that pops up would
+  bother you. Claude is told to mention the key once.
+- With `"preview": "at_start"` it opens at the start, as before.
+- A program that hangs can't block the preview, so its STOP button always works.
+
+**Open on my screen:** a blue button in the preview, next to STOP.
+- A window can't move from one desktop to another, so this starts **a new copy**,
+  from the beginning, next to the hidden one.
+- **Only you can press it.** Claude has no tool for it, and can't click in the
+  preview: Mime now refuses its own window, even if it was allowed by mistake.
+- The copy is yours. Claude can't see it, and the stop key, `stop_program` and
+  closing Claude Code leave it open. It also runs without Mime's protections, as if
+  you had double-clicked it, so it can lock your mouse, as games do.
+- Claude can give the copy other arguments (`play_arguments`), so that you don't
+  get its test switches.
+- Programs built on Chrome: the hidden one ends first. Otherwise the copy would
+  only tell the hidden one to open another window.
+
+**Tests**, all while the PC was in use:
+- New `tests/test_watch.py`, 26 of 26: the preview follows Claude's work, STOP
+  works while a program hangs, the preview never takes the front, and one copy
+  opens on the normal desktop, also after an impatient second click.
+- `test_programs` 43, `test_play` 35, `test_play_games` 22, `test_launcher` 12,
+  `cargo test` 23: all passed. The comparison with the Python version: 70 of 76, as
+  before (the other 6 need the Notepad test window).
+- **Not tested:** a real game opening on the user's screen. The test's copy opens no
+  window, to not disturb anyone. It belongs in the hands-off run.
+
+**Measured:** preview closed 0% CPU, 12 MB, also while a game runs hidden. Preview
+showing a 3D game at 144 fps: 1 to 6% of one core, 16 to 28 MB. Over 70 seconds
+memory and handles didn't grow.
