@@ -201,6 +201,7 @@ def main():
          "--output-format", "stream-json", "--verbose", "--max-budget-usd", "5", "--allowedTools", allowed],
         cwd=project, env=env)
     (HOME / f"{name}.jsonl").write_text(output, encoding="utf-8")
+    (HOME / f"{name}-result.json").write_text(json.dumps(seen, indent=1), encoding="utf-8")      # kept, whatever happens below
 
     steps, refused, last = [], 0, errors[-500:]
     for line in output.splitlines():
@@ -210,7 +211,8 @@ def main():
             continue
         if message["type"] == "result":
             last = message.get("result") or message.get("subtype")
-        content = message.get("message", {}).get("content", [])
+        said = message.get("message")
+        content = said.get("content", []) if isinstance(said, dict) else []
         for block in content if isinstance(content, list) else []:
             if block["type"] == "tool_use":
                 steps.append(block["name"].replace("mcp__plugin_mime_mime__", "Mime: "))
