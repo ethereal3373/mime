@@ -26,6 +26,24 @@ from tests.test_server_preview import client_size
 # F4: the program hangs, like a program with a bug.
 HANGS = GAME.replace('field.focus_set()\nsay("ready")', 'root.bind("<F4>", lambda e: (say("hangs"), __import__("time").sleep(600)))\n'
                                                        'field.focus_set()\nsay("ready")')
+# What the user's own copy does here: no window (it would be in your way), it
+# only writes down where it runs, and ends when the file "end" appears.
+COPY = """
+import ctypes, json, os, sys, time
+if "--mine" in sys.argv:
+    user32 = ctypes.WinDLL("user32"); user32.GetThreadDesktop.restype = user32.OpenDesktopW.restype = ctypes.c_void_p
+    name = ctypes.create_unicode_buffer(99)
+    desktop = user32.GetThreadDesktop(ctypes.windll.kernel32.GetCurrentThreadId())
+    user32.GetUserObjectInformationW(ctypes.c_void_p(desktop), 2, name, 198, None)
+    with open("copies.txt", "a", encoding="utf-8") as file:
+        file.write(json.dumps({"pid": os.getpid(), "desktop": name.value, "folder": os.getcwd(), "arguments": sys.argv[1:],
+                               "normal": bool(user32.OpenDesktopW("Default", 0, False, 1))}) + "\\n")
+    for _ in range(600):
+        if os.path.exists("end"): break
+        time.sleep(0.1)
+    sys.exit()
+"""
+OPEN_WIDTH = 150                              # as in preview.rs
 BLUE, RED, YELLOW = (0, 0, 255), (255, 0, 0), (255, 215, 0)
 
 
@@ -52,6 +70,14 @@ def click_at(hwnd, x, y):
     win32.post_message(hwnd, win32.WM_LBUTTONDOWN, 1, win32.make_lparam(x, y))
 
 
+def save_preview(hwnd):
+    """With --picture: keep how the preview looks in scratch/ (only Mime's own window)."""
+    if "--picture" in sys.argv:
+        from mime.actions import encode_png
+        pixels, width, height = capture_pixels(hwnd)
+        (rust.ROOT / "scratch" / "preview.png").write_bytes(encode_png(pixels, width, height))
+
+
 def main():
     if not rust.RUST_EXE.exists():
         print("OK   skipped: rust/target/release/mime.exe is not built (cargo build --release in rust/)")
@@ -67,14 +93,14 @@ def main():
 
     shutil.rmtree(PROJECT, ignore_errors=True)
     PROJECT.mkdir(parents=True)
-    (PROJECT / "game.py").write_text(HANGS, encoding="utf-8")
+    (PROJECT / "game.py").write_text(COPY + HANGS, encoding="utf-8")
     before, watch = base.permission.read(), base.Watch()
     base.config(preview="when_used")
     mime = rust.Running("Rust")
     mimes = [mime]
     try:
-        def start():
-            error, text, data = mime.call("start_program", program=PYTHON, folder=str(PROJECT), arguments=["game.py"])
+        def start(**more):
+            error, text, data = mime.call("start_program", program=PYTHON, folder=str(PROJECT), arguments=["game.py"], **more)
             assert not error, text
             return data["program_id"], data["windows"][0]["window_id"], data
 
@@ -109,6 +135,37 @@ def main():
         title = win32.window_text(hwnd)
         check("no program left: the agent's screen again", "invisible desktop" not in title and count(hwnd, BLUE) == 0, title)
 
+        # --- "Open on my screen" --------------------------------------------------------------
+        def press_open(hwnd):
+            width, height = client_size(hwnd)
+            click_at(hwnd, width - 6 - BUTTON_WIDTH - 6 - OPEN_WIDTH // 2, height - BAR_HEIGHT // 2)
+
+        def copies():
+            file = PROJECT / "copies.txt"
+            return [json.loads(line) for line in file.read_text(encoding="utf-8").splitlines()] if file.exists() else []
+
+        press_open(hwnd)
+        time.sleep(1)
+        check("without a hidden program there is no button to open one", copies() == [])
+        mine = ["game.py", "--mine", "two words"]
+        number, window, data = start(play_arguments=mine)
+        time.sleep(1)
+        press_open(hwnd)
+        press_open(hwnd)                                    # an impatient second click
+        rust.wait_until(copies, 10)
+        time.sleep(1.5)
+        mine_now = copies()
+        check("'Open on my screen' starts a copy on the user's own desktop", len(mine_now) >= 1 and mine_now[0]["desktop"] == "Default"
+              and mine_now[0]["normal"], mine_now)
+        check("  ...only one, also after two clicks", len(mine_now) == 1, mine_now)
+        check("  ...in the project's folder, with the arguments meant for the user", mine_now[0]["folder"].lower() == str(PROJECT).lower()
+              and mine_now[0]["arguments"] == mine[1:], mine_now)
+        listed = mime.call("list_programs")[2]["programs"]
+        check("  ...the hidden one goes on, and Claude doesn't get the copy", listed[-1]["status"] == "running" and len(listed) == 3, listed)
+        save_preview(hwnd)
+        mime.call("stop_program", program_id=number)
+        check("stopping the hidden one leaves the user's copy open", base.alive(mine_now[0]["pid"]))
+
         # --- a program that hangs --------------------------------------------------------------
         _, window, _ = start()
         mime.next_id += 1
@@ -131,16 +188,34 @@ def main():
               and listed["programs"][-1]["status"] == "ended" and time.time() - started < 5, (listed, time.time() - started))
         time.sleep(0.5)
         check("  ...and the preview still works", "invisible desktop" not in win32.window_text(hwnd) and win32.user32.IsWindowVisible(hwnd))
+        check("  ...and the stop button leaves the user's copy open", base.alive(mine_now[0]["pid"]))
         mime.end()
         check("when Claude Code closes, the preview is gone", not win32.user32.IsWindow(hwnd))
+        check("  ...and the user's copy still runs", base.alive(mine_now[0]["pid"]))
+
+        # --- a program built on Chrome: the hidden one ends first (Python plays its part here) ----
+        base.config(preview="at_start", project_programs=[{"program": PYTHON, "chromium": True}])
+        mime = rust.Running("Rust")
+        mimes.append(mime)
+        start(play_arguments=mine)
+        time.sleep(1.5)
+        shown = previews(mime)
+        check("preview at_start: it is open and shows the program", shown and "invisible desktop" in win32.window_text(shown[0]))
+        press_open(shown[0])
+        rust.wait_until(lambda: len(copies()) == 2, 10)
+        ended = mime.call("list_programs")[2]["programs"][-1]
+        check("'Open on my screen' for a program built on Chrome: the hidden one ends first, and Claude sees why",
+              len(copies()) == 2 and ended["status"] == "ended" and "opened it on their own screen" in ended["ended_by"], (copies(), ended))
+        mime.end()
     finally:
+        (PROJECT / "end").write_text("")                  # the copies end
         for server in mimes:
             if server.process.poll() is None:
                 server.process.kill()
         time.sleep(1)
         watch.done.set()
     names = {win32.process_name(pid).lower() for pid in watch.fronts}
-    check("the whole time: the preview was never in front", mime.process.pid not in watch.fronts and "mime.exe" not in names, names)
+    check("the whole time: the preview was never in front", mime.process.pid not in watch.fronts and "mime.exe" not in names and "python.exe" not in names, names)
     check("at the end the permissions are exactly as at the start", base.permission.read() == before)
     shutil.rmtree(PROJECT, ignore_errors=True)
     return 0 if all(results) else 1

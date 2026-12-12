@@ -9,7 +9,8 @@
 //! While the agent works with a program on the invisible desktop, the preview
 //! shows that program's windows instead (always 5 times per second). Another
 //! thread takes those pictures: a program that hangs can't block the preview,
-//! so the STOP button always works.
+//! so the STOP button always works. A button "Open on my screen" then starts a
+//! copy of the program for the user to play. Only the user can press it.
 //!
 //! It is careful with your work:
 //!   - it opens WITHOUT taking the keyboard focus from your app;
@@ -56,6 +57,8 @@ use crate::win32;
 
 const BAR_HEIGHT: i32 = 40; // the strip at the bottom: status text + stop button
 const BUTTON_WIDTH: i32 = 190;
+const OPEN_WIDTH: i32 = 150; // "Open on my screen"
+const SAID_SECONDS: f64 = 5.0; // how long its answer stays; meanwhile it can't be pressed again
 const CURSOR_SECONDS: f64 = 4.0; // how long the agent's cursor stays visible after an action
 const ACTIVE_SECONDS: f64 = 10.0; // after an action: refresh fast for this long
 const FAST_INTERVAL_MS: u32 = 200; // 5 pictures per second while the agent works
@@ -68,6 +71,7 @@ const PICTURE_READY: u32 = 0x8000; // WM_APP: the other thread has a new picture
 const BACKGROUND: u32 = 0x0020_2020;
 const RED: u32 = 0x0030_30D0;
 const GREY: u32 = 0x0050_5050;
+const BLUE: u32 = 0x00A0_6020;
 const WHITE: u32 = 0x00FF_FFFF;
 const YELLOW: u32 = 0x0000_D7FF;
 const LIGHT_GREY: u32 = 0x00DD_DDDD;
@@ -202,7 +206,10 @@ struct State {
     timer_ms: Option<u32>,
     paused: bool,
     button: RECT,
-    brushes: [(u32, HBRUSH); 3],
+    /// "Open on my screen" (empty while no program is shown), and what came of it.
+    open_button: RECT,
+    said: Arc<Mutex<Option<(String, Instant)>>>,
+    brushes: [(u32, HBRUSH); 4],
     pen: HPEN,
     font: HFONT,
 }
@@ -257,7 +264,9 @@ fn run(config_path: PathBuf, safety: Arc<Safety>, programs: Arc<Programs>, ready
                 timer_ms: None,
                 paused: false,
                 button: RECT::default(),
-                brushes: [BACKGROUND, RED, GREY].map(|color| (color, CreateSolidBrush(COLORREF(color)))),
+                open_button: RECT::default(),
+                said: Arc::default(),
+                brushes: [BACKGROUND, RED, GREY, BLUE].map(|color| (color, CreateSolidBrush(COLORREF(color)))),
                 pen: CreatePen(PS_SOLID, 3, COLORREF(YELLOW)),
                 font: CreateFontW(-15, 0, 0, 0, 600, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                                   CLEARTYPE_QUALITY, 0, w!("Segoe UI")),
@@ -360,6 +369,32 @@ fn look_at_hidden(hwnd: HWND) {
     }
 }
 
+/// The user pressed "Open on my screen". Another thread does it, so that the
+/// preview never waits.
+fn open_for_user(state: &State) {
+    let Some(view) = &state.hidden else { return };
+    if state.safety.is_stopped() || recently_said(state).is_some() {
+        return;
+    }
+    let say = |said: &Mutex<Option<(String, Instant)>>, text: String| {
+        *said.lock().unwrap_or_else(|p| p.into_inner()) = Some((text, Instant::now()));
+    };
+    say(&state.said, "Opening a copy for you...".into());
+    let (programs, said, program) = (Arc::clone(&state.programs), Arc::clone(&state.said), view.program);
+    let _ = std::thread::Builder::new().name("open for user".into()).spawn(move || {
+        let text = match programs.open_for_user(program) {
+            Ok(()) => "Opened: this copy is yours".into(),
+            Err(error) => error,
+        };
+        say(&said, text);
+    });
+}
+
+fn recently_said(state: &State) -> Option<String> {
+    let said = state.said.lock().unwrap_or_else(|p| p.into_inner());
+    said.as_ref().filter(|(_, when)| when.elapsed().as_secs_f64() < SAID_SECONDS).map(|(text, _)| text.clone())
+}
+
 fn show_title(hwnd: HWND) {
     let text = with_state(|state| match &state.hidden {
         Some(view) => format!("Mime - {} on the invisible desktop", view.name),
@@ -402,12 +437,14 @@ unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPA
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize), // a click must not take the focus
         WM_LBUTTONDOWN => {
             let (x, y) = ((lparam.0 & 0xFFFF) as i32, ((lparam.0 >> 16) & 0xFFFF) as i32);
-            let pressed = with_state(|state| {
-                let b = state.button;
-                (b.left <= x && x < b.right && b.top <= y && y < b.bottom && !state.safety.is_stopped())
-                    .then(|| Arc::clone(&state.safety))
-            })
-            .flatten();
+            let on = |b: RECT| b.left <= x && x < b.right && b.top <= y && y < b.bottom;
+            with_state(|state| {
+                if on(state.open_button) {
+                    open_for_user(state);
+                }
+            });
+            let pressed =
+                with_state(|state| (on(state.button) && !state.safety.is_stopped()).then(|| Arc::clone(&state.safety))).flatten();
             if let Some(safety) = pressed {
                 safety.stop("with the preview's STOP button");
                 let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
@@ -512,7 +549,7 @@ fn paint(hwnd: HWND) {
                           DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             }
         }
-        draw_bar(state, buffer_dc, width, height, brush(RED), brush(GREY));
+        draw_bar(state, buffer_dc, width, height, brush(RED), brush(GREY), brush(BLUE));
         let _ = BitBlt(window_dc, 0, 0, width, height, Some(buffer_dc), 0, 0, SRCCOPY);
         SelectObject(buffer_dc, old_font);
         SelectObject(buffer_dc, old_bitmap);
@@ -547,7 +584,7 @@ fn draw_ring(state: &State, dc: HDC, what: &str, x: i32, y: i32) {
     draw_text(dc, what, label, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 
-fn draw_bar(state: &mut State, dc: HDC, width: i32, height: i32, red: HBRUSH, grey: HBRUSH) {
+fn draw_bar(state: &mut State, dc: HDC, width: i32, height: i32, red: HBRUSH, grey: HBRUSH, blue: HBRUSH) {
     let stopped = state.safety.is_stopped();
     let top = height - BAR_HEIGHT;
     let button = RECT { left: width - BUTTON_WIDTH - 6, top: top + 5, right: width - 6, bottom: height - 5 };
@@ -558,15 +595,28 @@ fn draw_bar(state: &mut State, dc: HDC, width: i32, height: i32, red: HBRUSH, gr
     }
     draw_text(dc, if stopped { "STOPPED" } else { "STOP  (Ctrl+Alt+F12)" }, button,
               DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    let said = recently_said(state);
+    state.open_button = RECT::default();
+    let mut status_right = button.left - 10;
+    if state.hidden.is_some() && !stopped {
+        let open = RECT { left: button.left - OPEN_WIDTH - 6, right: button.left - 6, ..button };
+        state.open_button = open;
+        status_right = open.left - 10;
+        unsafe { FillRect(dc, &open, if said.is_some() { grey } else { blue }) };
+        draw_text(dc, "Open on my screen", open, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
     let status = if stopped {
         "STOPPED - the agent can do nothing until the tool restarts".to_string()
+    } else if let Some(text) = said {
+        text
     } else {
         match agent_point() {
+            Some((what, .., true)) => format!("Last action: {what}"), // (less room: two buttons)
             Some((what, ..)) => format!("Running - last action: {what}"),
             None => "Running - agent idle".into(),
         }
     };
-    let text = RECT { left: 10, top, right: button.left - 10, bottom: height };
+    let text = RECT { left: 10, top, right: status_right, bottom: height };
     draw_text(dc, &status, text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 

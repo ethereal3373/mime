@@ -37,7 +37,7 @@ pub struct Projects {
 }
 
 /// A checked request: these exact files, with all links followed.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Launch {
     pub program: PathBuf,
     pub folder: PathBuf,

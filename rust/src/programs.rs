@@ -33,6 +33,9 @@ struct Program {
     name: String,
     folder: String,
     chromium: bool,
+    /// For the user's own copy ("Open on my screen").
+    launch: Launch,
+    play_arguments: Vec<String>,
     started: Instant,
     /// None once the program and everything it started have ended.
     running: Option<Arc<Started>>,
@@ -70,7 +73,8 @@ impl Programs {
     /// Start a program; gives its number. `is_stopped` is asked while nothing
     /// else can start or stop programs, so none slips through as the user stops
     /// Mime.
-    pub fn start(self: &Arc<Self>, launch: &Launch, arguments: &[String], is_stopped: impl Fn() -> bool) -> Result<u64, String> {
+    pub fn start(self: &Arc<Self>, launch: &Launch, arguments: &[String], play_arguments: &[String],
+                 is_stopped: impl Fn() -> bool) -> Result<u64, String> {
         let mut state = self.state();
         if is_stopped() {
             return Err(safety::STOPPED_REFUSAL.into());
@@ -78,14 +82,15 @@ impl Programs {
         if state.programs.iter().filter(|program| program.running.is_some()).count() >= MOST_RUNNING {
             return Err(format!("{MOST_RUNNING} programs are already running. Stop one first (stop_program)."));
         }
-        let result = self.start_now(&mut state, launch, arguments);
+        let result = self.start_now(&mut state, launch, arguments, play_arguments);
         if result.is_err() {
             state.tidy_up(); // if nothing runs: no desktop and no permission left behind
         }
         result
     }
 
-    fn start_now(self: &Arc<Self>, state: &mut State, launch: &Launch, arguments: &[String]) -> Result<u64, String> {
+    fn start_now(self: &Arc<Self>, state: &mut State, launch: &Launch, arguments: &[String], play_arguments: &[String])
+                 -> Result<u64, String> {
         if state.desktop.is_none() {
             state.desktop = Some(Arc::new(Desktop::create()?));
         }
@@ -135,6 +140,8 @@ impl Programs {
             name: launch.program.file_name().unwrap_or_default().to_string_lossy().into_owned(),
             folder: launch.folder.display().to_string(),
             chromium: launch.chromium,
+            launch: launch.clone(),
+            play_arguments: play_arguments.to_vec(),
             started: Instant::now(),
             running: Some(started),
             exit_code: None,
@@ -209,6 +216,23 @@ impl Programs {
         }
     }
 
+    /// The user pressed "Open on my screen": start a copy of their own there. A
+    /// window can't move from one desktop to another, so it starts from the
+    /// beginning, next to the hidden one. Only the preview calls this; there is no
+    /// tool for it.
+    pub fn open_for_user(&self, id: u64) -> Result<(), String> {
+        let (launch, arguments) = {
+            let state = self.state();
+            let program = state.programs.iter().find(|program| program.id == id).ok_or("The program is gone.")?;
+            (program.launch.clone(), program.play_arguments.clone())
+        };
+        if launch.chromium {
+            // Such a program would only tell the hidden one to open another window.
+            self.end(id, "the user, who opened it on their own screen")?;
+        }
+        hidden::open_for_user(&launch.program, &arguments, &launch.folder)
+    }
+
     /// True once program `id` (or every program) has ended.
     fn wait_for_end(&self, id: Option<u64>, limit: Duration) -> bool {
         let until = Instant::now() + limit;
@@ -224,6 +248,10 @@ impl Programs {
     /// Ask the program's windows to close, give it 2 seconds, then end it and
     /// everything it started.
     pub fn stop(&self, id: u64) -> Result<String, String> {
+        self.end(id, "stop_program")
+    }
+
+    fn end(&self, id: u64, by: &'static str) -> Result<String, String> {
         let had_windows = {
             let mut state = self.state();
             let windows = state.windows(id);
@@ -232,7 +260,7 @@ impl Programs {
             if program.running.is_none() {
                 return Ok("It had already ended.".into());
             }
-            program.ended_by = "stop_program";
+            program.ended_by = by;
             for hwnd in &windows {
                 let _ = win32::post_message(*hwnd, WM_CLOSE, 0, 0);
             }

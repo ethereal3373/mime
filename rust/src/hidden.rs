@@ -50,7 +50,7 @@ use windows::Win32::System::StationsAndDesktops::{
     OpenWindowStationW, SetThreadDesktop,
 };
 use windows::Win32::System::Threading::{
-    CREATE_NO_WINDOW, CREATE_SUSPENDED, CreateProcessAsUserW, CreateProcessW, DeleteProcThreadAttributeList,
+    CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW, CREATE_SUSPENDED, CreateProcessAsUserW, CreateProcessW, DeleteProcThreadAttributeList,
     EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess, GetExitCodeProcess, InitializeProcThreadAttributeList,
     LPPROC_THREAD_ATTRIBUTE_LIST, OpenProcessToken, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION,
     ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW, TerminateProcess, UpdateProcThreadAttribute,
@@ -417,6 +417,36 @@ impl Started {
     }
 }
 
+fn command_line(program: &Path, arguments: &[String]) -> Vec<u16> {
+    let mut line = quoted(&program.to_string_lossy());
+    for argument in arguments {
+        line.push(' ');
+        line.push_str(&quoted(argument));
+    }
+    line.encode_utf16().chain([0]).collect()
+}
+
+/// Start a program the normal way, on the user's own desktop: as if the user had
+/// double-clicked it. Only for the preview's button. It is the user's program
+/// then: no limits, and Mime doesn't end it.
+pub fn open_for_user(program: &Path, arguments: &[String], folder: &Path) -> Result<(), String> {
+    let (name, folder) = (HSTRING::from(program.as_os_str()), HSTRING::from(folder.as_os_str()));
+    let info = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+    // It should outlive Claude Code, so it leaves Claude Code's job, if there is
+    // one that lets it. It inherits none of Mime's handles.
+    let start = |flags| {
+        let (mut line, mut made) = (command_line(program, arguments), PROCESS_INFORMATION::default());
+        unsafe {
+            CreateProcessW(&name, Some(PWSTR(line.as_mut_ptr())), None, None, false, flags, None, &folder, &info, &mut made)
+        }
+        .map(|_| (Handle(made.hProcess), Handle(made.hThread))) // (closed right away: not needed)
+    };
+    start(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB)
+        .or_else(|_| start(CREATE_NO_WINDOW))
+        .map(|_| ())
+        .map_err(|error| failed("Windows could not start the program", error))
+}
+
 /// What to start, all checked already (projects.rs).
 pub struct Order<'a> {
     pub program: &'a Path,
@@ -433,12 +463,7 @@ pub struct Order<'a> {
 pub fn start(desktop: &Desktop, order: &Order) -> Result<Started, String> {
     let problem = |error| failed("Windows could not start the program", error);
     let job = Job::create(order.chromium)?;
-    let mut line = quoted(&order.program.to_string_lossy());
-    for argument in order.arguments {
-        line.push(' ');
-        line.push_str(&quoted(argument));
-    }
-    let mut line: Vec<u16> = line.encode_utf16().chain([0]).collect();
+    let mut line = command_line(order.program, order.arguments);
     let mut desktop_name: Vec<u16> = desktop.name.encode_utf16().chain([0]).collect();
 
     let mut handles = vec![order.input, order.output];
