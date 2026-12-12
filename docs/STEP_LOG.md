@@ -2617,3 +2617,24 @@ Notepad to the agent screen, typed the text, saved it and moved it back.
   front' notice only"), never hidden. Tested with the checker window hidden: a
   pretend notice that isn't real passes and is listed; a real one fails.
 - **DEVELOPMENT.md:** open Notepad yourself, a while before the Done test.
+
+## Programs Claude builds, step 1 (part 1): trying to break the invisible desktop
+
+New goal: a game Claude Code is building must not open on your screens, and
+your mouse and keyboard must have no effect on it. Today Mime can't do that: it
+can't start programs, only move a window after it has opened.
+
+The idea tested is a second Windows desktop that is never shown. Only spike
+scripts were written; Mime itself is unchanged. All results and limits are in
+[hidden-desktop-spike.md](hidden-desktop-spike.md).
+
+- **Your input doesn't reach it:** 182 key presses, 83 mouse buttons and
+  thousands of mouse moves were counted on the normal desktop, 0 on the
+  invisible one.
+- **It can't take the front:** it tried every 1.5 seconds for 7 minutes.
+- **Seen and played there:** a 3D Godot game (Vulkan, Direct3D 12), a Tkinter
+  window, a C# window, a WebGL page in Chrome.
+- **Doesn't work:** pictures of OpenGL games are blank, and games that only ask
+  Windows "is this key down now?" can't be given keys.
+- **Not run yet:** part 2, hands-off, with games that lock the mouse or go
+  fullscreen.

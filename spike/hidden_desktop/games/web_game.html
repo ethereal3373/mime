@@ -1,0 +1,8 @@
+<!doctype html><title>Spike web game</title><body style="margin:0"><canvas id=c width=500 height=300></canvas><script>
+// Spike game (browser, WebGL): the colour pulses; D and clicks are counted in the title.
+const gl = c.getContext("webgl"); let keys = 0, clicks = 0, frames = 0;
+addEventListener("keydown", e => { if (e.code == "KeyD" || e.key == "d") keys++ }); addEventListener("mousedown", () => clicks++);
+function draw(t) { frames++; gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 500, 300); gl.clearColor(0, 0.2, 0.4 + 0.3 * Math.sin(t / 400), 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.scissor(100 + keys * 20, 100, 80, 80); gl.clearColor(clicks ? 1 : 0, clicks ? 0 : 1, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  document.title = `Spike web game keys=${keys} clicks=${clicks} running=${frames > 100}`; requestAnimationFrame(draw) }
+requestAnimationFrame(draw)</script>
