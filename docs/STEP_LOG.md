@@ -2723,3 +2723,55 @@ while programs run; after a crash the watchdog removes it.
 
 **Measured:** idle 0% CPU, 9 MB (1.6 MB private). With two games running 0 to
 0.1% of one core, 11 MB. While programs run, the watchdog (about 7 MB) runs too.
+
+## Programs Claude builds, step 3: see and play
+
+Claude can now see and play the programs on the invisible desktop. Still only in
+the repository; the released version is 1.0.0.
+
+**The tools you know work there too:** `screenshot_window`, `click`, `type_text`,
+`press_keys` and `scroll`, with the `window_id` that `start_program` and
+`list_programs` now give. Chrome windows can be clicked and typed in there, which
+isn't possible on your own screens.
+
+**Three new tools, only for those programs** (14 in all, Rust version only):
+- `hold_keys`: one or more keys together, up to 10 seconds ("right+space").
+- `move_mouse`: tells the program where the mouse is. Yours doesn't move.
+- `drag`: press a button, move, let go.
+
+The rules stay: every action runs inside the guard, the stop key ends even a long
+hold at once, there is no real mouse or keyboard input, and terminals and
+Open/Save dialogs are refused. In your own windows the three new tools are
+refused.
+
+**Tests**, all while the PC was in use:
+- `tests/test_play.py`, 35 of 35, run twice in a row: a program prints what it
+  receives, and that is compared with what was sent.
+- `tests/test_play_games.py`, 22 of 22, run twice in a row: a 3D Godot game with
+  Vulkan and Direct3D 12 at 144 fps (seen, a key held 1.5 seconds, clicked), and a
+  page in Chrome (keys, clicks, a drag, the wheel, typing).
+- `test_programs` 43 of 43, `test_launcher` 12 of 12, `cargo test` 23 of 23.
+- The comparison with the Python version, without its hands-off parts: 70 of 76,
+  the same as in step 2 (the other 6 need the Notepad test window).
+
+**Found and fixed on the way**
+- **Screens with scaling, also in 1.0.0:** the Rust version never told Windows it
+  can handle scaled screens (125 %, 150 %), as the Python version does. There,
+  pictures and click positions could be off. Found by reading the code. All
+  monitors here are at 100 %, so the fix is **not tested on a scaled screen**.
+- A program that had been minimized and reopened no longer got any keys.
+- A double click came too fast for some programs.
+- Windows adds its own small "input indicator" windows on a separate desktop.
+  They are now left out of the list.
+
+**What doesn't work**
+- OpenGL windows give blank pictures. Mime now says so with the picture, and says
+  what to do (start with Vulkan or Direct3D).
+- Programs that ask Windows where the mouse is get no answer on an invisible
+  desktop. So a hover effect can vanish at once, and Tkinter sometimes reports a
+  stray point during a drag. Mime tells Claude, so it doesn't look for a bug.
+- From step 1, unchanged: games that only ask `GetAsyncKeyState` can't be given
+  keys, and games that lock the mouse don't notice `move_mouse`.
+
+**Measured:** idle 0% CPU, 9 MB (1.7 MB private). While holding a key 0.3% of one
+core, 11 MB. One picture takes about 17 ms. With two games running: 0%, 11 MB.

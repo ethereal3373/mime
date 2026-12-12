@@ -50,6 +50,7 @@ server with the official client, so the two stay compatible
 | `mime/paths.py` | where the config and state files live |
 | `rust/src/projects.rs` | only in the Rust version: which folders and programs the user lets the agent start from |
 | `rust/src/programs.rs` | `start_program`, `list_programs`, `stop_program` |
+| `rust/src/play.rs` | pictures, clicks, keys and the mouse in those programs |
 | `rust/src/hidden.rs` | the invisible desktop those programs run on, and their limits |
 | `.claude-plugin/`, `skills/` | the Claude Code plugin, the marketplace and the usage skill |
 | `tests/` | tests that drive real windows (see below) |
@@ -88,6 +89,9 @@ shields.io badges):
 
 `.venv\Scripts\python.exe -m tests.test_programs` (programs on the invisible
 desktop) can run while you use the PC. It needs only a built `mime.exe`.
+The same goes for `tests.test_play` (seeing and playing them) and
+`tests.test_play_games` (a Godot game and Chrome, if installed; set
+`MIME_TEST_GODOT` to Godot's `.exe`).
 
 Idle CPU and memory of the server: `.venv\Scripts\python.exe tools\measure_server.py --seconds 60`.
 Everything at once (start-up, idle use of every process, each action, the
