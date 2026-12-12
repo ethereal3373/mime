@@ -2655,3 +2655,18 @@ The hands-off test. Mime itself is still unchanged.
   monitor). That was a mistake for the second one: with several monitors it can
   be felt. Later tries had a guard that frees the mouse at once.
 - Details and the ways to close the gap: [hidden-desktop-spike.md](hidden-desktop-spike.md).
+
+## Programs Claude builds, step 1 (part 3): the mouse lock is prevented
+
+With your OK, a small temporary permission was tested. Mime is still unchanged.
+
+- **The gap is closed:** programs started without the "sign-in session" badge
+  can't lock the mouse, and neither can anything they start (5 of 5 ways
+  refused). They can't open your normal desktop either.
+- **Real programs still work that way:** Godot, Tkinter and C# could be seen and
+  used as before. A Godot game that locks the mouse left yours free.
+- **What it needs:** one small entry in your session's permissions while Mime
+  runs programs. No admin rights; it was removed after each test.
+- **Chrome is the exception:** it doesn't start without the badge, so it gets the
+  weaker protection from part 2.
+- Step 1 of 6 is done. Details: [hidden-desktop-spike.md](hidden-desktop-spike.md).

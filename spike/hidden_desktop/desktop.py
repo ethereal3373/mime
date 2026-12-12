@@ -8,6 +8,7 @@ the screen resolution or switch desktops (Windows' own job limits).
 Use it from a thread without windows: the thread joins the invisible desktop.
 """
 import ctypes
+import itertools
 import struct
 import subprocess
 import time
@@ -89,8 +90,8 @@ def token_without_session():
     "sign-in session" badge. Windows hands out the right to lock the mouse, and
     to open the user's normal desktop, to that badge; every program started
     with this token, and everything THEY start, has neither. Needs no admin.
-    NOT WORKING YET: Windows ends such programs at startup (0xC0000142), because
-    the shared window station gives their user account almost no rights."""
+    Such programs only start while permission.py's entry is in place: without
+    it Windows ends them at once (0xC0000142)."""
     ours, less, size = W.HANDLE(), W.HANDLE(), W.DWORD()
     if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0xB, ctypes.byref(ours)):
         raise ctypes.WinError(ctypes.get_last_error())
@@ -117,6 +118,9 @@ def token_without_session():
     return less, f"D:(A;;GA;;;{me})(A;;GA;;;SY)(A;;GA;;;{text(badge.sid)})"
 
 
+NUMBERS = itertools.count(1)
+
+
 class HiddenDesktop:
     def __init__(self, name="MimeSpike", protect=True, weaker=True, clipboard=True, badge=True):
         """protect=False: needed by Chrome, whose own sandbox fails inside a job with these limits.
@@ -130,8 +134,11 @@ class HiddenDesktop:
         self.station = user32.OpenWindowStationW("WinSta0", True, rights) if weaker else None
         if weaker and not self.station:
             raise ctypes.WinError(ctypes.get_last_error())
+        # A new name every time: a desktop lives on while a thread uses it, and
+        # asking for the same name again would join the OLD one, with its rules.
+        name = f"{name}-{kernel32.GetCurrentProcessId()}-{next(NUMBERS)}"
         self.name, self.token, security = name, None, None
-        if not badge:                                       # programs don't start this way yet: see token_without_session
+        if not badge:                                       # badge=False: see token_without_session
             self.token, rules = token_without_session()
             security = SECURITY_ATTRIBUTES(size=ctypes.sizeof(SECURITY_ATTRIBUTES))
             descriptor = W.LPVOID()

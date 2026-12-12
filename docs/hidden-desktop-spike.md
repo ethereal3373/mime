@@ -9,9 +9,9 @@ The idea: Windows can hold a second "desktop" that is never shown
 step 1 of 6: trying to break the idea before building anything. No Mime code
 was changed. The scripts are in `spike/hidden_desktop/`.
 
-**State: the idea holds, with one gap to close.** A hidden game can lock your
-mouse (part 2 below). That can be prevented for the program Mime starts, but not
-yet for every program that one starts.
+**State: step 1 done, the idea holds.** A hidden game could lock your mouse,
+and that can now be prevented, also for programs the game starts. Chrome needs a
+weaker form of the protection. OpenGL pictures stay blank.
 
 ## Does your input reach it, and can it take the front?
 
@@ -67,19 +67,40 @@ it ran at 144 fps, could be photographed, and the mouse stayed free.
 | a program that shares its handles | refused |
 | **a program that doesn't (Python's `subprocess`, as it normally works)** | **works** |
 
-### Closing the gap: what was tried
+### Closing the gap: start programs without the "sign-in session" badge
 
-- **A window station of its own:** the lock is refused for every program, and
-  keys and clicks work, but pictures are blank, so Claude couldn't see the game.
-- **Starting the game without the "sign-in session" badge**, which is what gives
-  programs this right: everything it starts would lack it too. But Windows ends
-  such programs at startup (0xC0000142), because the shared window station gives
-  the bare user account almost no rights. It might work if Mime added a limited
-  permission for your account to that window station, until you sign out. **Not
-  tried: it changes Windows' own permissions, so it needs your OK.**
-- **A guard:** check the lock every few milliseconds while a game runs, and
-  release it. Simple, but the mouse can still jump once, and it must not release
-  the lock of a game you are playing yourself.
+Windows gives the right to lock the mouse, and the right to open your normal
+desktop, to a badge that every program of your sign-in session carries. A program
+started without it lacks both, and so does everything it starts. By itself such
+a program doesn't start (0xC0000142), because your bare account has almost no
+rights on the shared window station. So Mime would add one small entry for your
+account while it runs programs (`permission.py`):
+
+- **What it gives:** sign out (which every normal program has, and the job limits
+  block), read the screen, read the permissions. **Not** locking the mouse.
+- **Less isn't enough:** without "read the screen", plain windows come out blank.
+- No admin rights. The old list was put back after every test and was identical.
+  If Mime crashed before doing that, the entry would stay until you sign out.
+
+Results with it, all while the PC was in use:
+
+| | Result |
+|---|---|
+| Lock the mouse: started by Mime, by `cmd`, by a program that shares handles, by one that doesn't, two levels down | **refused, all five** |
+| Godot locking the mouse, started by Mime or by a Python script | mouse free, 144 fps, pictures fine |
+| Open your normal desktop | refused |
+| Tkinter, C#, Godot (Vulkan, Direct3D 12): pictures, keys, clicks | work as before |
+| **Chrome** | **doesn't start**, unless its own sandbox is switched off, which is a bad idea |
+
+For Mime later: every invisible desktop needs a new name. Reusing one joined the
+old desktop with its old permissions, and the programs didn't start.
+
+Chrome does start with the weaker handle, which stops the lock for Chrome itself.
+
+Other ways tried or considered: a window station of its own (locks refused for
+every program, but pictures are blank), and a guard that releases the lock every
+few milliseconds (the mouse can still jump once). The guard could be a second
+line of defence.
 
 ## Which programs work there?
 
@@ -131,10 +152,12 @@ it ran at 144 fps, could be photographed, and the mouse stayed free.
 
 ```powershell
 .venv\Scripts\python.exe spike\hidden_desktop\input_test.py 50
-.venv\Scripts\python.exe spike\hidden_desktop\programs_test.py
-.venv\Scripts\python.exe spike\hidden_desktop\godot_test.py <path to Godot.exe>
+.venv\Scripts\python.exe spike\hidden_desktop\programs_test.py --no-badge
+.venv\Scripts\python.exe spike\hidden_desktop\godot_test.py <path to Godot.exe> --no-badge
 .venv\Scripts\python.exe spike\hidden_desktop\cage_test.py
 ```
+
+Without `--no-badge`, the programs start with the weaker handle only.
 
 `disturb_test.py` is hands-off only. It changed after its run: it now also tries the
 protected start, and that version hasn't been run.

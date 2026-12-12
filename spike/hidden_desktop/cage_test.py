@@ -14,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from desktop import HiddenDesktop, user32  # noqa: E402
+from permission import allowed  # noqa: E402
 
 OUT = HERE.parent.parent / "scratch" / "cage.txt"
 SCRIPT = OUT.with_name("cage_try.py")
@@ -35,9 +36,9 @@ def cage():
     return box.left, box.top, box.right, box.bottom
 
 
-def attempt(name, before, weaker):
+def attempt(name, before, weaker, badge=True):
     OUT.unlink(missing_ok=True)
-    changed, desktop = False, HiddenDesktop("MimeSpikeCage", weaker=weaker)
+    changed, desktop = False, HiddenDesktop("MimeSpikeCage", weaker=weaker, badge=badge)
     try:
         desktop.start([*before, sys.executable, SCRIPT, OUT])
         end = time.time() + 3
@@ -54,10 +55,22 @@ def attempt(name, before, weaker):
 SCRIPT.write_text(TRY)
 if cage() != FREE:
     sys.exit("another program is using the mouse lock right now")
-for case in (("no protection", [], False), ("protected", [], True),
-             ("protected, started by cmd", ["cmd.exe", "/d", "/c", "start", "", "/b"], True),
-             ("protected, started by a program that shares handles", [sys.executable, "-c", PASS_ON.format(False)], True),
-             ("protected, started by a program that doesn't", [sys.executable, "-c", PASS_ON.format(True)], True)):
-    thread = threading.Thread(target=attempt, args=case)
-    thread.start()
-    thread.join()
+SHARES, DOESNT = ([sys.executable, "-c", PASS_ON.format(close)] for close in (False, True))
+CMD = ["cmd.exe", "/d", "/c", "start", "", "/b"]
+
+
+def all_of(cases):
+    for case in cases:
+        thread = threading.Thread(target=attempt, args=case)
+        thread.start()
+        thread.join()
+
+
+all_of((("no protection", [], False), ("weaker handle", [], True), ("weaker handle, started by cmd", CMD, True),
+        ("weaker handle, started by one that shares handles", SHARES, True),
+        ("weaker handle, started by one that doesn't", DOESNT, True)))
+with allowed():
+    all_of((("no badge", [], False, False), ("no badge, started by cmd", CMD, False, False),
+            ("no badge, started by one that shares handles", SHARES, False, False),
+            ("no badge, started by one that doesn't", DOESNT, False, False),
+            ("no badge, two levels down", DOESNT + DOESNT, False, False)))

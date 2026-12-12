@@ -1,8 +1,9 @@
 """programs_test.py - spike: do different kinds of programs run, draw and
 react on the invisible desktop? Everything is closed at the end.
 
-    .venv\\Scripts\\python.exe spike\\hidden_desktop\\programs_test.py
+    .venv\\Scripts\\python.exe spike\\hidden_desktop\\programs_test.py [--no-badge]
 """
+import contextlib
 import ctypes
 import subprocess
 import sys
@@ -14,7 +15,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from desktop import HiddenDesktop, colours, kernel32, picture, save_png, user32  # noqa: E402
+from permission import allowed  # noqa: E402
 
+BADGE = "--no-badge" not in sys.argv        # --no-badge: the strongest protection, see permission.py
 GAMES, SCRATCH = HERE / "games", HERE.parent.parent / "scratch"
 CSC = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 BROWSER = next((p for p in (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -80,7 +83,7 @@ def ctypes_hwnd(hwnd):
 def main():
     exe = SCRATCH / "PollGame.exe"
     subprocess.run([CSC, "/nologo", "/target:winexe", f"/out:{exe}", str(GAMES / "PollGame.cs")], check=True, creationflags=0x08000000)
-    desktop = HiddenDesktop("MimeSpikePrograms")
+    desktop = HiddenDesktop("MimeSpikePrograms", weaker=BADGE, badge=BADGE)
     try:
         # through cmd's "start": a program started by a program started by a program
         try_program(desktop, "tk", [sys.executable, GAMES / "tk_game.py"], "Spike Tk game", 0x27, 0x4D, 1, child="TkChild")
@@ -98,7 +101,7 @@ def main():
 
 def web():
     """Chrome, in a job without the extra limits."""
-    desktop = HiddenDesktop("MimeSpikeWeb", protect=False)
+    desktop = HiddenDesktop("MimeSpikeWeb", protect=False, weaker=BADGE, badge=BADGE)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
         try:
             try_program(desktop, "web", [BROWSER, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--mute-audio",
@@ -109,7 +112,8 @@ def web():
             time.sleep(1)
 
 
-for job in (main, web):
-    thread = threading.Thread(target=job)
-    thread.start()
-    thread.join()
+with contextlib.nullcontext() if BADGE else allowed():
+    for job in (main, web):
+        thread = threading.Thread(target=job)
+        thread.start()
+        thread.join()

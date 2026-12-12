@@ -3,8 +3,9 @@
 For each way of drawing: can the window be photographed, and do a held key and
 a click arrive? "colours" is taken over 10 pictures; 1 means blank.
 
-    .venv\\Scripts\\python.exe spike\\hidden_desktop\\godot_test.py <path to Godot.exe>
+    .venv\\Scripts\\python.exe spike\\hidden_desktop\\godot_test.py <path to Godot.exe> [--no-badge]
 """
+import contextlib
 import sys
 import threading
 import time
@@ -13,14 +14,16 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from desktop import HiddenDesktop, colours, picture, save_png, user32  # noqa: E402
+from permission import allowed  # noqa: E402
 
+BADGE = "--no-badge" not in sys.argv        # --no-badge: the strongest protection, see permission.py
 SCRATCH = HERE.parent.parent / "scratch"
 
 
 def play(driver):
     log = SCRATCH / f"godot-{driver}.txt"
     log.unlink(missing_ok=True)
-    desktop = HiddenDesktop("MimeSpikeGodot")
+    desktop = HiddenDesktop("MimeSpikeGodot", weaker=BADGE, badge=BADGE)
     try:
         desktop.start([sys.argv[1], "--path", HERE / "games" / "godot", "--rendering-driver", driver,
                        "--audio-driver", "Dummy", "--log-file", log])
@@ -47,7 +50,8 @@ def play(driver):
         print("   game says:", lines[-1] if lines else "nothing", "| left after closing:", left)
 
 
-for name in ("vulkan", "d3d12", "opengl3", "opengl3_angle"):
-    thread = threading.Thread(target=play, args=(name,))
-    thread.start()
-    thread.join()
+with contextlib.nullcontext() if BADGE else allowed():
+    for name in ("vulkan", "d3d12", "opengl3", "opengl3_angle"):
+        thread = threading.Thread(target=play, args=(name,))
+        thread.start()
+        thread.join()
