@@ -5,7 +5,7 @@
   "plugins": [
     {
       "name": "mime",
-      "source": { "source": "url", "url": "https://github.com/ethereal3373/mime.git", "ref": "v1.0.0" },
+      "source": { "source": "url", "url": "https://github.com/ethereal3373/mime.git", "ref": "v1.1.0" },
       "description": "Claude uses allowed Windows apps on its own virtual monitor, in the background, while you keep working."
     }
   ]

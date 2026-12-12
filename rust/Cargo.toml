@@ -4,7 +4,7 @@
 
 [package]
 name = "mime"
-version = "1.0.0"          # becomes 1.0.0 when it replaces the Python version
+version = "1.1.0"
 edition = "2024"
 description = "Lets an AI agent operate allowed Windows apps in the background."
 license = "MIT"

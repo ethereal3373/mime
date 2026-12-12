@@ -2903,3 +2903,7 @@ two minutes in total.
 The preview's button opened a Tkinter window and a Godot game on the user's own
 screen: one window each, in front, showing the game. Claude couldn't see them, and
 they stayed open when the hidden one was stopped.
+
+**Released as 1.1.0** (2026-12-12). The six most important test files ran once more on
+exactly the published `mime.exe`. Idle: 0% CPU, 10 MB. The goal of these six steps is
+reached: what Claude builds no longer opens on the user's screen.
