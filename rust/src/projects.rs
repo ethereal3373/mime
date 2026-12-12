@@ -136,8 +136,48 @@ impl Projects {
         self.folders.is_empty()
     }
 
+    /// Is this place (it need not exist) a project folder or inside one?
+    pub fn holds(&self, place: &Path) -> bool {
+        // the part that exists, with links followed
+        place.ancestors().find_map(|part| real_path(part).ok())
+            .is_some_and(|real| self.folders.iter().any(|folder| is_within(&real, folder)))
+    }
+
+    /// A program the user listed, by its path or just its name ("godot").
+    pub fn listed(&self, word: &str) -> Option<(PathBuf, bool)> {
+        let name = word.replace('/', "\\").to_lowercase();
+        let name = name.rsplit('\\').next().unwrap_or_default().trim_end_matches(".exe").to_string();
+        let own_name = |path: &Path| path.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
+        self.programs.iter().find(|(path, _)| !name.is_empty() && own_name(path) == name).cloned()
+    }
+
     pub fn counts(&self) -> (usize, usize) {
         (self.folders.len(), self.programs.len())
+    }
+
+    /// One sentence for Claude: what may be started now. At most a few of each,
+    /// so that it stays short.
+    pub fn summary(&self) -> String {
+        const MOST: usize = 5;
+        const LONGEST: usize = 120;
+        if self.folders.is_empty() {
+            return "The user allowed no project folder yet: before you start such a program, ask them to add it (the skill says how).".into();
+        }
+        let short = |paths: Vec<&PathBuf>| {
+            let more = paths.len().saturating_sub(MOST);
+            let mut names: Vec<String> = paths.into_iter().take(MOST).map(|path| path.display().to_string())
+                .map(|name| if name.chars().count() > LONGEST { format!("{}...", name.chars().take(LONGEST).collect::<String>()) } else { name })
+                .collect();
+            if more > 0 {
+                names.push(format!("and {more} more"));
+            }
+            names.join(", ")
+        };
+        let mut text = format!("It works in these project folders: {}.", short(self.folders.iter().collect()));
+        if !self.programs.is_empty() {
+            text.push_str(&format!(" And with these programs from elsewhere: {}.", short(self.programs.iter().map(|(path, _)| path).collect())));
+        }
+        text
     }
 
     /// Short descriptions, for the "new since the last start" notice.

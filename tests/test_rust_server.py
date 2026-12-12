@@ -6,7 +6,7 @@ Claude Code starts them and get the same questions (docs/rust-plan.md).
 Through the official MCP client:
   - the handshake works, and both offer the same 8 tools with the same
     descriptions and arguments, and the same instructions (the Rust version
-    has 6 more, for programs on the invisible desktop: test_programs.py, test_play.py);
+    has 6 more tools and says more, for programs on the invisible desktop: test_programs.py, test_play.py);
   - list_windows gives the same windows and note for many configs: empty,
     the Notepad test window, full paths (also with %SystemRoot%), blocked
     programs, Word and Excel, and a rule for every program with a window open.
@@ -1163,7 +1163,8 @@ def main():
     python, rust = first["Python"], first["Rust"]
     check("both answer the MCP handshake as 'mime'", python["name"] == rust["name"] == "mime")
     check("same protocol version", python["protocol"] == rust["protocol"], f"{python['protocol']} / {rust['protocol']}")
-    check("same instructions for Claude", python["instructions"] == rust["instructions"])
+    # (the Rust version then goes on about programs Claude builds: test_programs.py)
+    check("same instructions for Claude", rust["instructions"].startswith(python["instructions"]))
     check("same 8 tools, descriptions and arguments (plus 6 new ones in Rust)",
           python["tools"] == rust["tools"][:8] and len(rust["tools"]) == 14,
           f"{[t['name'] for t in python['tools']]} / {[t['name'] for t in rust['tools']]}")

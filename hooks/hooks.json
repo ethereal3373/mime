@@ -1,0 +1,19 @@
+{
+  "description": "Before a Bash or PowerShell command runs in a project folder the user allowed: would it open a window on their screen? Then Claude is told to use Mime's start_program. The running Mime answers; no program is started for it.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:mime:mime",
+            "tool": "check_command",
+            "input": { "command": "${tool_input.command}", "folder": "${cwd}", "tool": "${tool_name}" },
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

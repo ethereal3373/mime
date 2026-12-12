@@ -47,7 +47,13 @@ pub struct Server {
     pub instructions: String,
     /// The tools as tools/list shows them (name, description, inputSchema...).
     pub tools: Vec<Value>,
+    /// For Claude Code's hook, not for Claude, so not in the list: answered at
+    /// once, also while a tool is busy.
+    pub quick: Box<Quick>,
 }
+
+/// Given a name and arguments: the answer (text) if it is such a question.
+pub type Quick = dyn Fn(&str, &Value) -> Option<String> + Send + Sync;
 
 /// Python's name for a JSON value's type, so error messages match the
 /// Python version's word for word.
@@ -192,7 +198,14 @@ impl Server {
             "ping" => output.send(json!({"jsonrpc": "2.0", "id": id, "result": {}})),
             "tools/list" => output.send(json!({"jsonrpc": "2.0", "id": id, "result": {"tools": self.tools}})),
             "tools/call" => {
-                let _ = calls.send((id, params));
+                let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
+                let quick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (self.quick)(name, &params["arguments"])));
+                match quick.unwrap_or_else(|_| Some("{}".into())) {
+                    Some(text) => output.send(json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": text}]}})),
+                    None => {
+                        let _ = calls.send((id, params));
+                    }
+                }
             }
             other => output.error(id, METHOD_NOT_FOUND, &format!("Method not found: {other}")),
         }

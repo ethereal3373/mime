@@ -10,6 +10,8 @@ virtual monitor, while the user keeps using their mouse and keyboard. It never
 moves the user's cursor or takes the focus, and it can only touch windows the
 user allowed.
 
+To run a game or app that **you are building**, use the skill `run-hidden` instead.
+
 ## The usual flow
 
 1. `list_windows`: the windows you may use, each with a `window_id`. If the list

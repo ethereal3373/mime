@@ -16,6 +16,7 @@
 
 mod actions;
 mod check;
+mod commands;
 mod guard;
 mod mcp;
 mod monitors;
