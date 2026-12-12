@@ -15,7 +15,7 @@ What is recorded, all the time, about Claude and every program it starts:
   - each window that appears on your screens (kind and title: they are Claude's)
   - each time one of them is the window in front
   - fake (injected) mouse or keyboard input from any program, only HOW MANY
-  - whether your mouse gets locked into an area while Claude works
+  - whether your mouse gets locked into an area, other than by the window in front
 About your own windows and keys nothing is kept.
 Set MIME_TEST_CLAUDE to claude.exe's full path if it isn't on the PATH.
 """
@@ -87,7 +87,7 @@ class Recorder(threading.Thread):
         super().__init__(daemon=True)
         self.family = {first: "claude.exe"}        # process id: program, also after it has ended
         self.parents = {}
-        self.windows, self.in_front, self.locked, self.looks = {}, 0, 0, 0
+        self.windows, self.in_front, self.locked, self.locked_by_front, self.looks = {}, 0, 0, 0, 0
         self.stop = threading.Event()
 
     def look(self):
@@ -113,7 +113,13 @@ class Recorder(threading.Thread):
         area = wintypes.RECT()
         user32.GetClipCursor(ctypes.byref(area))
         whole = user32.GetSystemMetrics(78) * user32.GetSystemMetrics(79)
-        self.locked += (area.right - area.left) * (area.bottom - area.top) < whole // 4
+        if (area.right - area.left) * (area.bottom - area.top) < whole // 2:
+            # A full-screen game of yours locks the mouse into its own window: not Claude's doing.
+            own = wintypes.RECT()
+            user32.GetWindowRect(wintypes.HWND(front), ctypes.byref(own))
+            yours = own.left <= area.left and own.top <= area.top and own.right >= area.right and own.bottom >= area.bottom
+            self.locked_by_front += yours
+            self.locked += not yours
         self.looks += 1
 
     def run(self):
@@ -147,6 +153,7 @@ def record(command, **how):
         "windows_on_your_screen": [w for w in windows if w["kind"] != "MimePreview"],
         "preview_opened": any(w["kind"] == "MimePreview" for w in windows),
         "times_in_front": recorder.in_front, "times_mouse_locked": recorder.locked,
+        "times_mouse_locked_by_the_window_in_front": recorder.locked_by_front,
         "fake_mouse": watcher.injected_mouse, "fake_keys": watcher.injected_keys}
 
 
