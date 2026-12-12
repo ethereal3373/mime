@@ -88,6 +88,7 @@ fn convert(name: &str, value: &Value, schema: &Value) -> Result<Value, ToolError
                 }
                 _ => {}
             },
+            Some("number") if value.is_number() => return Ok(value.clone()),
             // a list of texts (start_program's arguments)
             Some("array") if value.as_array().is_some_and(|items| items.iter().all(Value::is_string)) => return Ok(value.clone()),
             Some("boolean") if value.is_boolean() => return Ok(value.clone()),

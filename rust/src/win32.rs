@@ -161,6 +161,13 @@ pub fn deepest_child_at(top: HWND, screen_x: i32, screen_y: i32) -> (HWND, i32, 
     }
 }
 
+/// True if this kind of control gets a special message for a double click.
+pub fn wants_double_clicks(hwnd: HWND) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{CS_DBLCLKS, GCL_STYLE, GetClassLongPtrW};
+    let style = unsafe { GetClassLongPtrW(hwnd, GCL_STYLE) };
+    style & CS_DBLCLKS.0 as usize != 0
+}
+
 /// PostMessage: put a message in the window's queue and return at once.
 /// If Windows refuses because the app runs as administrator (we don't),
 /// says so in the same words as the Python version.

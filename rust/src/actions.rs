@@ -108,7 +108,7 @@ fn prepare(safety: &Safety, hwnd: HWND, needs_input: bool) -> Result<(), ActionE
 }
 
 /// Window pixels -> screen pixels, refusing points outside the window.
-fn to_screen(hwnd: HWND, x: i64, y: i64) -> Result<(i32, i32), ActionError> {
+pub fn to_screen(hwnd: HWND, x: i64, y: i64) -> Result<(i32, i32), ActionError> {
     let (left, top, right, bottom) = win32::window_rect(hwnd);
     let (width, height) = ((right - left) as i64, (bottom - top) as i64);
     if !(0 <= x && x < width && 0 <= y && y < height) {
@@ -433,10 +433,10 @@ pub fn type_text(safety: &Safety, hwnd: HWND, text: &str, point: Option<(i64, i6
 const VK_SHIFT: u8 = 0x10;
 const VK_CONTROL: u8 = 0x11;
 /// Keys that have the "extended" flag on a real keyboard (arrows, Home, Delete...).
-const EXTENDED_KEYS: &[u32] = &[0x2D, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28];
+pub const EXTENDED_KEYS: &[u32] = &[0x2D, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28];
 
 /// The keys press_keys understands, name -> virtual-key code (as in Python).
-fn key_code(name: &str) -> Option<u32> {
+pub fn key_code(name: &str) -> Option<u32> {
     let named = match name {
         "enter" | "return" => 0x0D, "tab" => 0x09, "escape" | "esc" => 0x1B, "backspace" => 0x08,
         "delete" | "del" => 0x2E, "insert" => 0x2D, "space" => 0x20, "home" => 0x24, "end" => 0x23,

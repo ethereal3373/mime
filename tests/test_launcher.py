@@ -119,8 +119,8 @@ def main():
 
     code, output, errors = start(launcher, appdata, stdin=HANDSHAKE)
     tools = tools_of(output)
-    results.append(("first start: downloads mime.exe, the server answers with its 11 tools",
-                    code == 0 and tools is not None and len(tools) == 11 and downloaded.exists()
+    results.append(("first start: downloads mime.exe, the server answers with its 14 tools",
+                    code == 0 and tools is not None and len(tools) == 14 and downloaded.exists()
                     and "downloading" in errors, f"exit {code}, tools {tools}, errors: {errors[-300:]}"))
     results.append(("only the server's messages on the normal output", tools is not None, output[:300]))
     results.append(("older versions removed, nothing half-downloaded left",
@@ -188,7 +188,7 @@ def main():
     process = subprocess.run(["cmd.exe", "/d", "/c", str(launcher)], input=HANDSHAKE, capture_output=True,
                              env=environment, cwd=bad, timeout=60)
     results.append(("in a folder with its own curl and certutil: Windows' own are used",
-                    process.returncode == 0 and len(tools_of(process.stdout.decode()) or []) == 11
+                    process.returncode == 0 and len(tools_of(process.stdout.decode()) or []) == 14
                     and not (bad / "RAN").exists(), f"exit {process.returncode}, mark {(bad / 'RAN').exists()}"))
     subprocess.run(["cmd.exe", "/d", "/c", "curl --version"], cwd=bad, env=environment, capture_output=True, timeout=30)
     results.append(("  control: called by its bare name, the folder's curl WOULD run", (bad / "RAN").exists(), ""))
