@@ -268,9 +268,7 @@ impl Mover {
         }
 
         // Crash safety, part 1: the watchdog runs before any window leaves its place.
-        if self.watchdog_on_first_move && !self.watchdog_started.swap(true, Ordering::SeqCst) {
-            start_watchdog(&self.state_file);
-        }
+        self.ensure_watchdog();
         // Part 2: write down where it was BEFORE moving it.
         let mut state = self.state();
         if !self.is_moved(hwnd) {
@@ -321,6 +319,16 @@ fn spawn_quietly(arguments: &[String]) -> Option<std::process::Child> {
     command(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB).or_else(|_| command(CREATE_NO_WINDOW)).ok()
 }
 
+impl Mover {
+    /// For programs on the invisible desktop too: if Mime crashes, Windows ends
+    /// them, and the watchdog removes the small permission (hidden.rs).
+    pub fn ensure_watchdog(&self) {
+        if self.watchdog_on_first_move && !self.watchdog_started.swap(true, Ordering::SeqCst) {
+            start_watchdog(&self.state_file);
+        }
+    }
+}
+
 /// Start the watchdog for THIS process: it puts windows back when we end.
 /// Through a short-lived middle process, so the watchdog is nobody's child:
 /// ending the server's whole process tree can't end it.
@@ -349,5 +357,6 @@ pub fn watchdog_main(arguments: &[String]) -> i32 {
         }
     }
     restore_all(Path::new(state_file), false);
+    let _ = crate::hidden::remove_bare_account();
     0
 }

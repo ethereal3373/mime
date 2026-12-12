@@ -13,7 +13,7 @@
 //!   4. Agent screen  the virtual monitor (Virtual Display Driver) is there
 //!   5. Hotkeys       Ctrl+Alt+F12 / F11 / F10 are free (or held by a running
 //!                    Mime, which is fine)
-//!   6. Server        the MCP server starts and offers its 8 tools
+//!   6. Server        the MCP server starts and offers its 11 tools
 //!
 //! It only reads and asks; it changes nothing (apart from creating an empty
 //! config.json the very first time, like the server does).
@@ -38,11 +38,12 @@ use windows::core::w;
 
 use crate::monitors::agent_monitor;
 use crate::paths;
+use crate::projects::Projects;
 use crate::safety::{self, Safety};
 
-const TOOLS: [&str; 8] = [
+const TOOLS: [&str; 11] = [
     "list_windows", "screenshot_window", "click", "type_text", "scroll", "press_keys", "move_to_agent_screen",
-    "move_back",
+    "move_back", "start_program", "list_programs", "stop_program",
 ];
 
 /// (status, what was found, what to do). status: OK, NOTE, FAIL.
@@ -153,10 +154,26 @@ fn check_config() -> Outcome {
                 .into(),
         );
     }
+    // What may be started on the invisible desktop (nothing is said if unused).
+    let projects = match Projects::from_config(config) {
+        Ok(projects) => projects,
+        Err(error) => return ("FAIL", format!("{shown}: {error}"), "Fix the file, then run this check again.".into()),
+    };
+    if !projects.ignored.is_empty() {
+        return (
+            "NOTE",
+            format!("{shown}: ignored: {}", projects.ignored.join("; ")),
+            "Correct or remove these entries in \"project_folders\" or \"project_programs\".".into(),
+        );
+    }
+    let starting = match projects.counts() {
+        (0, _) => String::new(),
+        (folders, programs) => format!("; programs may be started in {folders} project folder(s), {programs} program(s) from elsewhere"),
+    };
     if rules.is_empty() {
         return (
             "NOTE",
-            format!("{shown}: no windows allowed yet"),
+            format!("{shown}: no windows allowed yet{starting}"),
             "Allow a window with Ctrl+Alt+F11 while it is in front, or add a rule to this file.".into(),
         );
     }
@@ -167,12 +184,12 @@ fn check_config() -> Outcome {
     if !new.is_empty() {
         return (
             "NOTE",
-            format!("{shown}: {} rule(s), preview {preview}; new since Mime last started: {}", rules.len(), new.join("; ")),
+            format!("{shown}: {} rule(s), preview {preview}{starting}; new since Mime last started: {}", rules.len(), new.join("; ")),
             "If you didn't add these rules yourself, remove them. (Right after installing, this lists the apps you named.)"
                 .into(),
         );
     }
-    ok(format!("{shown}: {} rule(s), preview {preview}", rules.len()))
+    ok(format!("{shown}: {} rule(s), preview {preview}{starting}", rules.len()))
 }
 
 fn check_agent_screen() -> Outcome {

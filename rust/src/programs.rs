@@ -1,0 +1,286 @@
+//! programs.rs - the programs the agent started on the invisible desktop:
+//! start, list, stop. hidden.rs does the Windows part; projects.rs decides
+//! what may be started.
+//!
+//! Everything ends when the agent says so, on the stop key, when Claude Code
+//! closes, and (by Windows itself) if Mime crashes. When the last program has
+//! ended, Mime also removes the invisible desktop and the small permission.
+
+use std::collections::VecDeque;
+use std::io::Read;
+use std::os::windows::io::AsRawHandle;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use windows::Win32::Foundation::{HANDLE, HWND};
+
+use crate::hidden::{self, Desktop, Order, Started};
+use crate::projects::Launch;
+use crate::safety;
+use crate::win32;
+
+/// More at once is probably a mistake (a program started again and again).
+const MOST_RUNNING: usize = 8;
+/// Ended programs stay in the list for a while, so the agent can see why.
+const ENDED_REMEMBERED: usize = 10;
+/// Only the last part of what a program prints is kept, in memory.
+const OUTPUT_KEPT: usize = 8000;
+const WM_CLOSE: u32 = 0x0010;
+
+struct Program {
+    id: u64,
+    name: String,
+    folder: String,
+    chromium: bool,
+    started: Instant,
+    /// None once the program and everything it started have ended.
+    running: Option<Arc<Started>>,
+    exit_code: Option<u32>,
+    ended_by: &'static str,
+    output: Arc<Mutex<VecDeque<u8>>>,
+}
+
+#[derive(Default)]
+struct State {
+    last_id: u64,
+    desktop: Option<Desktop>,
+    programs: Vec<Program>,
+}
+
+#[derive(Default)]
+pub struct Programs {
+    state: Mutex<State>,
+}
+
+impl Programs {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Start a program; gives its number. `is_stopped` is asked while nothing
+    /// else can start or stop programs, so none slips through as the user stops
+    /// Mime.
+    pub fn start(self: &Arc<Self>, launch: &Launch, arguments: &[String], is_stopped: impl Fn() -> bool) -> Result<u64, String> {
+        let mut state = self.state();
+        if is_stopped() {
+            return Err(safety::STOPPED_REFUSAL.into());
+        }
+        if state.programs.iter().filter(|program| program.running.is_some()).count() >= MOST_RUNNING {
+            return Err(format!("{MOST_RUNNING} programs are already running. Stop one first (stop_program)."));
+        }
+        let result = self.start_now(&mut state, launch, arguments);
+        if result.is_err() {
+            state.tidy_up(); // if nothing runs: no desktop and no permission left behind
+        }
+        result
+    }
+
+    fn start_now(self: &Arc<Self>, state: &mut State, launch: &Launch, arguments: &[String]) -> Result<u64, String> {
+        if state.desktop.is_none() {
+            state.desktop = Some(Desktop::create()?);
+        }
+        let desktop = state.desktop.as_ref().expect("made above");
+        let (mut reader, writer) = std::io::pipe().map_err(|error| error.to_string())?;
+        let nothing = std::fs::File::open("NUL").map_err(|error| error.to_string())?;
+        let started = Arc::new(hidden::start(desktop, &Order {
+            program: &launch.program,
+            arguments,
+            folder: &launch.folder,
+            chromium: launch.chromium,
+            input: HANDLE(nothing.as_raw_handle()),
+            output: HANDLE(writer.as_raw_handle()),
+        })?);
+        drop(writer); // now only the program holds it: reading ends when it does
+
+        state.last_id += 1;
+        let id = state.last_id;
+        // Waits (0% CPU) until the program and all it started have ended.
+        let programs = Arc::clone(self);
+        let waiting = Arc::clone(&started);
+        let thread = std::thread::Builder::new().name("program end".into()).stack_size(64 * 1024);
+        if let Err(error) = thread.spawn(move || {
+            waiting.job.wait_until_empty();
+            programs.ended(id, &waiting);
+        }) {
+            started.job.end();
+            return Err(error.to_string());
+        }
+
+        // Keeps the last part of what it prints.
+        let output = Arc::new(Mutex::new(VecDeque::new()));
+        let kept = Arc::clone(&output);
+        let _ = std::thread::Builder::new().name("program output".into()).stack_size(64 * 1024).spawn(move || {
+            let mut part = [0u8; 4096];
+            while let Ok(count @ 1..) = reader.read(&mut part) {
+                let mut kept = kept.lock().unwrap_or_else(|p| p.into_inner());
+                kept.extend(&part[..count]);
+                let too_many = kept.len().saturating_sub(OUTPUT_KEPT);
+                kept.drain(..too_many);
+            }
+        });
+
+        // (Should it have ended already, `ended` waits for us to let go of the state.)
+        state.programs.push(Program {
+            id,
+            name: launch.program.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            folder: launch.folder.display().to_string(),
+            chromium: launch.chromium,
+            started: Instant::now(),
+            running: Some(started),
+            exit_code: None,
+            ended_by: "itself",
+            output,
+        });
+        Ok(id)
+    }
+
+    /// Nothing of program `id` runs any more.
+    fn ended(&self, id: u64, started: &Started) {
+        let mut state = self.state();
+        if let Some(program) = state.programs.iter_mut().find(|program| program.id == id) {
+            program.exit_code = Some(started.exit_code());
+            program.running = None;
+        }
+        let ended = state.programs.iter().filter(|program| program.running.is_none()).count();
+        let mut forget = ended.saturating_sub(ENDED_REMEMBERED); // the oldest come first
+        state.programs.retain(|program| {
+            let old = program.running.is_none() && forget > 0;
+            forget -= usize::from(old);
+            !old
+        });
+        state.tidy_up();
+    }
+
+    fn running(&self, id: u64) -> Option<Arc<Started>> {
+        self.state().programs.iter().find(|program| program.id == id).and_then(|program| program.running.clone())
+    }
+
+    pub fn process_ids(&self, id: u64) -> Vec<u32> {
+        self.running(id).map(|started| started.job.process_ids()).unwrap_or_default()
+    }
+
+    /// Wait until the program shows a window with a title or has ended, at most
+    /// `limit` (games often open the window first and name it a moment later).
+    pub fn wait_for_window(&self, id: u64, limit: Duration) {
+        let until = Instant::now() + limit;
+        let named = || self.state().windows(id).into_iter().any(|hwnd| !win32::window_text(hwnd).is_empty());
+        while Instant::now() < until && self.running(id).is_some() && !named() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// True once program `id` (or every program) has ended.
+    fn wait_for_end(&self, id: Option<u64>, limit: Duration) -> bool {
+        let until = Instant::now() + limit;
+        loop {
+            let runs = self.state().programs.iter().any(|p| p.running.is_some() && id.is_none_or(|id| p.id == id));
+            if !runs || Instant::now() >= until {
+                return !runs;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Ask the program's windows to close, give it 2 seconds, then end it and
+    /// everything it started.
+    pub fn stop(&self, id: u64) -> Result<String, String> {
+        let had_windows = {
+            let mut state = self.state();
+            let windows = state.windows(id);
+            let program = state.programs.iter_mut().find(|program| program.id == id)
+                .ok_or_else(|| format!("There is no program {id}. list_programs shows the ones you started."))?;
+            if program.running.is_none() {
+                return Ok("It had already ended.".into());
+            }
+            program.ended_by = "stop_program";
+            for hwnd in &windows {
+                let _ = win32::post_message(*hwnd, WM_CLOSE, 0, 0);
+            }
+            !windows.is_empty()
+        };
+        if had_windows && self.wait_for_end(Some(id), Duration::from_secs(2)) {
+            return Ok("Stopped: it closed by itself, with everything it had started.".into());
+        }
+        if let Some(started) = self.running(id) {
+            started.job.end();
+        }
+        if self.wait_for_end(Some(id), Duration::from_secs(5)) {
+            Ok("Stopped: it was ended, with everything it had started.".into())
+        } else {
+            Err("Windows has not ended the program yet. Look again with list_programs.".into())
+        }
+    }
+
+    /// End everything at once (the stop key, or Claude Code closed).
+    pub fn stop_all(&self, by: &'static str) {
+        for program in &mut self.state().programs {
+            if let Some(started) = &program.running {
+                started.job.end();
+                program.ended_by = by;
+            }
+        }
+        if !self.wait_for_end(None, Duration::from_secs(5)) {
+            eprintln!("mime: some programs on the invisible desktop have not ended yet");
+        }
+    }
+
+    /// One program, or all of them, as Claude gets them.
+    pub fn describe(&self, only: Option<u64>) -> Vec<Value> {
+        let state = self.state();
+        let wanted = state.programs.iter().filter(|program| only.is_none_or(|id| program.id == id));
+        wanted
+            .map(|program| {
+                let mut about = json!({
+                    "program_id": program.id,
+                    "program": program.name,
+                    "folder": program.folder,
+                    "status": if program.running.is_some() { "running" } else { "ended" },
+                    "started_seconds_ago": program.started.elapsed().as_secs(),
+                });
+                match program.exit_code {
+                    None => {
+                        let titles: Vec<String> = state.windows(program.id).into_iter().map(win32::window_text).collect();
+                        about["windows"] = json!(titles);
+                    }
+                    Some(code) => {
+                        about["exit_code"] = json!(code as i32);
+                        about["ended_by"] = json!(program.ended_by);
+                    }
+                }
+                if program.chromium {
+                    about["protection"] = json!("weaker (built on Chrome)");
+                }
+                let output: Vec<u8> = program.output.lock().unwrap_or_else(|p| p.into_inner()).iter().copied().collect();
+                about["output"] = json!(String::from_utf8_lossy(&output));
+                about
+            })
+            .collect()
+    }
+}
+
+impl State {
+    /// The visible windows of one program (and of what it started).
+    fn windows(&self, id: u64) -> Vec<HWND> {
+        let program = self.programs.iter().find(|program| program.id == id);
+        let (Some(desktop), Some(started)) = (&self.desktop, program.and_then(|program| program.running.as_ref())) else {
+            return Vec::new();
+        };
+        let own = started.job.process_ids();
+        desktop.windows().into_iter().filter(|&hwnd| own.contains(&win32::process_id(hwnd))).collect()
+    }
+
+    /// Nothing running: remove the desktop and the permission.
+    fn tidy_up(&mut self) {
+        let running: Vec<&Program> = self.programs.iter().filter(|program| program.running.is_some()).collect();
+        let (any, any_without_badge) = (!running.is_empty(), running.iter().any(|program| !program.chromium));
+        if !any {
+            self.desktop = None;
+        }
+        if !any_without_badge {
+            if let Err(error) = hidden::remove_bare_account() {
+                eprintln!("mime: can't remove the temporary permission: {error} (signing out removes it)");
+            }
+        }
+    }
+}

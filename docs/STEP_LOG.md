@@ -2670,3 +2670,56 @@ With your OK, a small temporary permission was tested. Mime is still unchanged.
 - **Chrome is the exception:** it doesn't start without the badge, so it gets the
   weaker protection from part 2.
 - Step 1 of 6 is done. Details: [hidden-desktop-spike.md](hidden-desktop-spike.md).
+
+## Programs Claude builds, step 2: start, list and stop
+
+Mime can now start programs on the invisible desktop. In the repository only:
+the released version is still 1.0.0. Claude can't see or use these programs
+yet; that is step 3.
+
+**Three new tools** (11 in all, only in the Rust version):
+- `start_program` starts a program in a project folder. It answers once a window
+  is open, the program has ended, or after 5 seconds, with the window titles and
+  what the program printed (useful for error messages).
+- `list_programs` shows what runs, what ended and with which exit code.
+- `stop_program` asks the windows to close, and after 2 seconds ends the program
+  and everything it started.
+
+**You decide what may start**, with two new lists in `config.json`, both empty:
+
+```json
+"project_folders": ["C:\\Users\\me\\projects\\my-game"],
+"project_programs": ["C:\\Godot\\Godot.exe"]
+```
+
+- Programs inside a project folder may start, and the listed ones from elsewhere
+  (a game engine, `python.exe`), by full path. For one built on Chrome:
+  `{"program": "...", "chromium": true}`, which means the weaker protection.
+- Refused in any case: terminals, File Explorer, Claude Code and the like (Python
+  is the exception), scripts, and folders that hold far more than one project (a
+  drive, your user folder, Windows, Program Files).
+- A new entry is reported to you at the next start, like new window rules.
+- **What this does not limit:** a started program can do what any program of
+  yours can, such as read your files or use the internet.
+
+**Everything ends** with the stop key, when Claude Code closes, and if Mime
+crashes (then Windows itself ends the programs). The small permission exists only
+while programs run; after a crash the watchdog removes it.
+
+**Tests**
+- New `tests/test_programs.py`, 43 of 43, while the PC was in use: the rules, odd
+  arguments, programs started by programs, stopping in every way (also by killing
+  Mime), the mouse lock refused twice over, no window on the normal desktop, and
+  the permissions afterwards exactly as before. Chrome with the weaker protection.
+- Two 3D Godot games that try to lock the mouse, started through Mime: 144 fps
+  each, mouse free.
+- `cargo test` 21 of 21, `test_launcher` 12 of 12.
+- The comparison with the Python version, without its hands-off parts: 70 of 76.
+  The other 6 need the Notepad test window, which wasn't open. The full run comes
+  before the release.
+- **The launcher test had to change:** Mime's list of tools no longer fits in a
+  pipe's small buffer, so the test must read it or close the pipe, as Claude Code
+  does. 1.0.0 didn't show this because its list is shorter.
+
+**Measured:** idle 0% CPU, 9 MB (1.6 MB private). With two games running 0 to
+0.1% of one core, 11 MB. While programs run, the watchdog (about 7 MB) runs too.

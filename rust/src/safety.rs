@@ -22,6 +22,7 @@ use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::UI::Shell::IsUserAnAdmin;
 use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetForegroundWindow, MESSAGEBOX_STYLE};
 
+use crate::projects::Projects;
 use crate::win32;
 
 /// Programs the agent may never use, whatever the user allows (lower case).
@@ -132,7 +133,7 @@ pub fn running_as_admin() -> bool {
 
 /// Replace %NAME%, ${NAME} and $NAME with the environment variable's value,
 /// like Python's os.path.expandvars on Windows. Unknown names stay as they are.
-fn expand_vars(text: &str) -> String {
+pub fn expand_vars(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();
     let mut i = 0;
@@ -242,6 +243,8 @@ fn window_identity(hwnd: HWND) -> (u32, String) {
 pub struct Safety {
     pub config_path: PathBuf,
     rules: Vec<Rule>,
+    /// What the agent may start on the invisible desktop (projects.rs).
+    pub projects: Projects,
     pub elevated: bool,
     /// Set by the stop key; never cleared while Mime runs.
     stopped: AtomicBool,
@@ -263,6 +266,7 @@ impl Safety {
         let mut safety = Safety {
             config_path: config_path.to_path_buf(),
             rules: Vec::new(),
+            projects: Projects::default(),
             elevated,
             stopped: AtomicBool::new(false),
             hotkey_allowed: Mutex::new(HashMap::new()),
@@ -276,6 +280,10 @@ impl Safety {
         let data: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
             .map_err(|error| format!("config.json is not valid JSON: {error}"))?;
         let data = data.as_object().ok_or("config.json must be a JSON object { ... }")?;
+        safety.projects = Projects::from_config(data)?;
+        for problem in &safety.projects.ignored {
+            eprintln!("mime: ignored in config.json: {problem}");
+        }
         let rules = match data.get("allow") {
             None => Vec::new(),
             Some(Value::Array(rules)) => rules.clone(),
@@ -480,6 +488,7 @@ impl Safety {
                     format!("{base} (title contains \"{}\")", rule.title_contains)
                 }
             })
+            .chain(self.projects.descriptions())
             .collect();
         let path = self.seen_rules_path();
         let seen: HashSet<String> = std::fs::read_to_string(&path)

@@ -10,6 +10,9 @@
 //!   win32.rs   the Windows functions Mime uses  hotkeys.rs the user's keys, "one server leads"
 //!   guard.rs   proves an action broke no rule    actions.rs what the agent can do
 //!   picture.rs a window's picture as PNG       check.rs   the setup check
+//! New in 1.1.0, not in the Python version (programs the agent builds):
+//!   projects.rs what may be started             programs.rs start, list, stop
+//!   hidden.rs  the invisible desktop they run on
 
 mod actions;
 mod check;
@@ -17,10 +20,13 @@ mod guard;
 mod mcp;
 mod monitors;
 mod office;
+mod hidden;
 mod hotkeys;
 mod paths;
 mod picture;
 mod preview;
+mod programs;
+mod projects;
 mod safety;
 mod server;
 mod win32;

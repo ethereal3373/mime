@@ -109,7 +109,7 @@ fn cursor() -> (i32, i32) {
 
 /// What the guard saw during one action.
 pub struct Report {
-    target_pid: u32,
+    targets: Vec<u32>,
     injected_mouse: u32,
     injected_keys: u32,
     foreground_changes: Vec<(isize, u32)>,
@@ -117,6 +117,11 @@ pub struct Report {
 }
 
 impl Report {
+    /// Programs that only existed once the action ran (start_program).
+    pub fn add_targets(&mut self, pids: &[u32]) {
+        self.targets.extend(pids);
+    }
+
     /// Rule breaks the tool certainly caused.
     pub fn tool_violations(&self) -> Vec<String> {
         let mut found = Vec::new();
@@ -126,7 +131,7 @@ impl Report {
         if self.injected_keys > 0 {
             found.push(format!("{} fake keyboard event(s)", self.injected_keys));
         }
-        let own = self.foreground_changes.iter().filter(|(_, pid)| *pid == self.target_pid).count();
+        let own = self.foreground_changes.iter().filter(|(_, pid)| self.targets.contains(pid)).count();
         if own > 0 {
             found.push(format!("the target's program came to the front {own} time(s)"));
         }
@@ -139,7 +144,7 @@ impl Report {
         let mut others: Vec<String> = self
             .foreground_changes
             .iter()
-            .filter(|(_, pid)| *pid != self.target_pid)
+            .filter(|(_, pid)| !self.targets.contains(pid))
             .map(|(_, pid)| *pid)
             .collect::<std::collections::BTreeSet<u32>>()
             .into_iter()
@@ -192,7 +197,7 @@ pub fn watch<T>(target_pid: u32, action: impl FnOnce() -> T) -> Result<(T, Repor
     let _ = helper.join();
 
     let report = Report {
-        target_pid,
+        targets: vec![target_pid],
         injected_mouse: INJECTED_MOUSE.load(Ordering::SeqCst),
         injected_keys: INJECTED_KEYS.load(Ordering::SeqCst),
         foreground_changes: std::mem::take(&mut *FOREGROUND_CHANGES.lock().unwrap_or_else(|p| p.into_inner())),
@@ -234,10 +239,10 @@ pub(crate) mod tests {
 
     #[test]
     fn the_targets_program_in_front_is_a_violation() {
-        let report = Report { target_pid: 42, injected_mouse: 0, injected_keys: 0,
+        let report = Report { targets: vec![42], injected_mouse: 0, injected_keys: 0,
                               foreground_changes: vec![(1, 42), (2, 42)], cursor_moved: false };
         assert_eq!(report.summary(), "guard: FAIL - the target's program came to the front 2 time(s)");
-        let user = Report { target_pid: 42, injected_mouse: 0, injected_keys: 0,
+        let user = Report { targets: vec![42], injected_mouse: 0, injected_keys: 0,
                             foreground_changes: vec![], cursor_moved: true };
         assert_eq!(user.summary(), "guard: PASS (no fake input, target did not come to the front) - note: the cursor moved (no fake mouse events, so it was the user)");
     }

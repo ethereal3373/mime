@@ -5,7 +5,8 @@ Claude Code starts them and get the same questions (docs/rust-plan.md).
 
 Through the official MCP client:
   - the handshake works, and both offer the same 8 tools with the same
-    descriptions and arguments, and the same instructions;
+    descriptions and arguments, and the same instructions (the Rust version
+    has 3 more, for programs on the invisible desktop: test_programs.py);
   - list_windows gives the same windows and note for many configs: empty,
     the Notepad test window, full paths (also with %SystemRoot%), blocked
     programs, Word and Excel, and a rule for every program with a window open.
@@ -927,6 +928,8 @@ def run_check(who, config=None, env=None, text=False):
     process = subprocess.run(command + ([] if text else ["--json"]), cwd=ROOT, capture_output=True,
                              timeout=120, env={**environment, "PYTHONPATH": str(ROOT)})
     output = process.stdout.decode("utf-8", "replace")
+    if who == "Rust":                  # 3 tools more than the Python version, on purpose
+        output = output.replace("offers its 11 tools", "offers its 8 tools")
     return process.returncode, (output if text else json.loads(output))
 
 
@@ -1161,7 +1164,8 @@ def main():
     check("both answer the MCP handshake as 'mime'", python["name"] == rust["name"] == "mime")
     check("same protocol version", python["protocol"] == rust["protocol"], f"{python['protocol']} / {rust['protocol']}")
     check("same instructions for Claude", python["instructions"] == rust["instructions"])
-    check("same 8 tools, descriptions and arguments", python["tools"] == rust["tools"],
+    check("same 8 tools, descriptions and arguments (plus 3 new ones in Rust)",
+          python["tools"] == rust["tools"][:8] and len(rust["tools"]) == 11,
           f"{[t['name'] for t in python['tools']]} / {[t['name'] for t in rust['tools']]}")
     check("same refusal for a window that isn't allowed", python["others"] == rust["others"],
           f"{python['others']} / {rust['others']}")

@@ -41,6 +41,10 @@ windows = { version = "0.101.0", features = [
     "Win32_System_Variant",
     "Win32_System_SystemInformation", # mime check: which Windows this is
     "Wdk_System_SystemServices",     #   (RtlGetVersion: the real build number)
+    "Win32_System_StationsAndDesktops", # the invisible desktop (hidden.rs)
+    "Win32_Security_Authorization",  #   its permissions, written as text
+    "Win32_System_JobObjects",       # ending a program and everything it started
+    "Win32_System_IO",               #   (being told when the last of them ends)
 ] }
 
 # How the finished program is built ("cargo build --release").

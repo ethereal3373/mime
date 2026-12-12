@@ -48,6 +48,9 @@ server with the official client, so the two stay compatible
 | `mime/preview.py` | the preview window with the STOP button |
 | `mime/check.py`, `cli.py` | `mime check` and the command line |
 | `mime/paths.py` | where the config and state files live |
+| `rust/src/projects.rs` | only in the Rust version: which folders and programs the user lets the agent start from |
+| `rust/src/programs.rs` | `start_program`, `list_programs`, `stop_program` |
+| `rust/src/hidden.rs` | the invisible desktop those programs run on, and their limits |
 | `.claude-plugin/`, `skills/` | the Claude Code plugin, the marketplace and the usage skill |
 | `tests/` | tests that drive real windows (see below) |
 | `tools/` | measuring, the Done test, the test-report tool |
@@ -82,6 +85,9 @@ When the number of checks changes, refresh the README's test badge, which
 is a file in the repository (GitHub's image proxy often times out on
 shields.io badges):
 `curl.exe -s "https://img.shields.io/badge/tests-<N>_checks_passing-brightgreen" -o docs/assets/tests-badge.svg`.
+
+`.venv\Scripts\python.exe -m tests.test_programs` (programs on the invisible
+desktop) can run while you use the PC. It needs only a built `mime.exe`.
 
 Idle CPU and memory of the server: `.venv\Scripts\python.exe tools\measure_server.py --seconds 60`.
 Everything at once (start-up, idle use of every process, each action, the
