@@ -226,9 +226,18 @@ def main():
         # --- the stop key, and the end of Claude Code ----------------------------------------------------------------------------
         program, window = start()
         mime.picture(window)
-        threading.Timer(1, mime.press_stop_key).start()
+        threads = rust.threads_of(rust.process_tree(mime.process.pid))    # (finding them can take a while: not Mime's time)
+        pressed = []
+
+        def stop_key():                                              # what Windows does when Ctrl+Alt+F12 is pressed
+            pressed.append(time.monotonic())
+            for thread in threads:
+                win32.user32.PostThreadMessageW(thread, win32.WM_HOTKEY, 1, 0)
+        threading.Timer(1, stop_key).start()
         error, text, image, took = wait(window, seconds=30)
-        check("the stop key ends a wait at once", error and "STOPPED" in text and took < 2.5, (text, took))
+        took = time.monotonic() - pressed[0] if pressed else 99
+        check("the stop key ends a wait at once", error and "STOPPED" in text and took < 1, (f"{took:.2f} s", text))
+        print(f"     (it took {took:.2f} s)")
         mime.end()
         mime = rust.Running("Rust")
         program, window = start()

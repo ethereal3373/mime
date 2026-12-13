@@ -3258,6 +3258,11 @@ Windows recolours the title bar whenever you click into or out of a window, and 
 title's *text* does count. Apps that draw their own title bar (Office, Chrome, the new Notepad) can still give a
 false "changed" when you click into or out of them; watching only a part avoids it.
 
+**Looking twice.** Repeating the test showed two rare false answers: a window caught while half drawn, and an empty title while a
+window was closing. So a change must still be there a tenth of a second later. (Windows makes a text box draw itself again for a
+picture: after a pause, 137 of 1000 first pictures were half drawn, and 1 of the 5000 right after them. Mime's screenshots
+take two equal ones in a row: 0 of 1500 were wrong.)
+
 **Cancelling works now, for all tools.** Pressing Esc in Claude Code ends a wait at once, and calls still in the queue (say, a
 click) are no longer done. Before, Mime ignored the cancelling and did them anyway.
 

@@ -28,6 +28,8 @@ pub const DEFAULT_SECONDS: f64 = 30.0;
 const LONGEST: f64 = 60.0;
 /// So long the window must look the same to count as still.
 const STILL: Duration = Duration::from_secs(1);
+/// A change must still be there after this time.
+const SECOND_LOOK: Duration = Duration::from_millis(100);
 /// The pause between two looks: 20 times as long as a look takes (so about 5 % of
 /// one processor core at most), within these two.
 const PAUSE: (Duration, Duration) = (Duration::from_millis(200), Duration::from_millis(500));
@@ -169,10 +171,6 @@ fn part_of(wish: &Wish, (_, width, height): &Pixels) -> Result<Option<Area>, Str
     }
 }
 
-fn when(looks: u32, after: &str) -> String {
-    if looks == 1 { "before this wait began (compared with your last picture)".into() } else { after.into() }
-}
-
 pub fn wait(safety: &Safety, window: &Window, wish: &Wish) -> Result<Answer, String> {
     if !(wish.seconds > 0.0 && wish.seconds <= LONGEST) {
         return Err(format!("seconds must be more than 0 and at most {LONGEST}."));
@@ -224,10 +222,7 @@ pub fn wait(safety: &Safety, window: &Window, wish: &Wish) -> Result<Answer, Str
         looks += 1;
         if let Some(now) = now {
             let part = wanted_part.or_else(|| inner_area(window.hwnd));
-            let title_now = win32::window_text(window.hwnd);
-            if !wish.until_still && wanted_part.is_none() && title_now != title {
-                return answer_with(&picture::steady(window.take).unwrap_or(now), format!("The window's title changed to {title_now:?}, {}.", when(looks, &after())));
-            }
+            let new_title = || (!wish.until_still && wanted_part.is_none()).then(|| win32::window_text(window.hwnd)).filter(|now| *now != title);
             let change = difference(&reference, &now, part, dpi);
             if wish.until_still {
                 if change.is_some() {
@@ -235,15 +230,23 @@ pub fn wait(safety: &Safety, window: &Window, wish: &Wish) -> Result<Answer, Str
                 } else if since.elapsed() >= STILL {
                     return answer_with(&now, format!("It has looked the same for a second now ({}).", after()));
                 }
-            } else if change.is_some() {
-                // (it may be half drawn: look properly)
-                let steady = picture::steady(window.take).unwrap_or(now);
-                if let Some(change) = difference(&reference, &steady, part, dpi) {
-                    let what = match change {
-                        Change::Size => "The window's size changed".to_string(),
-                        Change::Inside(Area { x, y, width, height }) => format!("It changed, within x {x} to {}, y {y} to {}", x + width, y + height),
+            } else if change.is_some() || new_title().is_some() {
+                // Perhaps half drawn, or just closing: only what is still there a moment later counts.
+                let when = if looks == 1 { "before this wait began (compared with your last picture)".into() } else { after() };
+                nap(safety, SECOND_LOOK);
+                let steady = picture::steady(window.take);
+                if let Some(steady) = steady.filter(|_| win32::is_window(window.hwnd) && !safety.is_stopped() && !mcp::call_is_over()) {
+                    let what = match (new_title(), difference(&reference, &steady, part, dpi)) {
+                        (Some(title), _) => Some(format!("The window's title changed to {title:?}")),
+                        (None, Some(Change::Size)) => Some("The window's size changed".to_string()),
+                        (None, Some(Change::Inside(Area { x, y, width, height }))) => {
+                            Some(format!("It changed, within x {x} to {}, y {y} to {}", x + width, y + height))
+                        }
+                        (None, None) => None,
                     };
-                    return answer_with(&steady, format!("{what}, {}.", when(looks, &after())));
+                    if let Some(what) = what {
+                        return answer_with(&steady, format!("{what}, {when}."));
+                    }
                 }
             }
         }
