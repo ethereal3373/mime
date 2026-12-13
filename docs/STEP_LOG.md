@@ -3116,3 +3116,11 @@ The user asked for a redesign: premium, minimalist, graphite. The plan and the r
 
 **Seen once, not explained:** the old Python version's setup check crashed in one test run. It
 isn't part of what users get, this change didn't touch it, and it didn't happen again in 8 runs.
+
+**The user's try (2026-12-13):** both windows, with a real mouse and made-up settings. The user
+likes the new look. Stop, Resume and changing a setting were not used in this try; the
+automatic tests cover them, and the try before 1.2.0 did with the old look.
+
+**To look into:** the Settings window was in front for 15 seconds, without a Windows dialog being
+open. Mime's windows should never take the keyboard, even when clicked. A guess, not checked yet:
+moving or resizing a window by its frame makes Windows activate it. To find out: does 1.2.0 do it too?

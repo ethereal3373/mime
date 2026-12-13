@@ -67,7 +67,6 @@ Build, all tests that touch the windows, pictures of every page at several sizes
 - A program or folder you are asked to allow is shown with its whole path, never shortened.
 
 **Not tested yet**
-- The hover effects with a real mouse, and how the transitions feel.
 - A real screen with scaling, and moving a window between two such screens. (150 % was only
   simulated, in the tests' own build.)
 - Windows 10. There the title bar is dark, but can't have exactly Mime's colour.
