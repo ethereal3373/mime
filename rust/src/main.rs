@@ -14,7 +14,8 @@
 //!   projects.rs what may be started             programs.rs start, list, stop
 //!   hidden.rs  the invisible desktop they run on
 //! And since 1.2.0:
-//!   settings.rs changing config.json while Mime runs (only the user can)
+//!   settings.rs changing config.json while Mime runs
+//!   settings_window.rs the user's window for that
 
 mod actions;
 mod check;
@@ -34,6 +35,7 @@ mod projects;
 mod safety;
 mod server;
 mod settings;
+mod settings_window;
 mod win32;
 
 /// The version written in Cargo.toml, copied in when the program is built.
@@ -58,7 +60,7 @@ fn main() {
         // started by the server itself with the first moved window (monitors.rs)
         Some("watchdog") => monitors::watchdog_main(&words[1..]),
         Some("--version") => {
-            println!("mime {VERSION} (Rust)");
+            println!("mime {VERSION} (Rust){}", if cfg!(feature = "fake-clicks-for-tests") { " - ONLY FOR TESTS" } else { "" });
             0
         }
         None => {

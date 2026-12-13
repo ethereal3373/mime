@@ -85,6 +85,9 @@ def main():
     if server_running():
         print("FAIL another Mime server is running (e.g. Claude Code's own): stop it first")
         return 1
+    if not rust.build_for_tests():
+        print("FAIL the tests' own build of mime.exe can't be made")
+        return 1
     results = []
 
     def check(name, ok, detail=""):
@@ -96,7 +99,7 @@ def main():
     (PROJECT / "game.py").write_text(COPY + HANGS, encoding="utf-8")
     before, watch = base.permission.read(), base.Watch()
     base.config(preview="when_used")
-    mime = rust.Running("Rust")
+    mime = rust.Running("Rust for tests")                 # its buttons accept click messages
     mimes = [mime]
     try:
         def start(**more):
@@ -195,7 +198,7 @@ def main():
 
         # --- a program built on Chrome: the hidden one ends first (Python plays its part here) ----
         base.config(preview="at_start", project_programs=[{"program": PYTHON, "chromium": True}])
-        mime = rust.Running("Rust")
+        mime = rust.Running("Rust for tests")
         mimes.append(mime)
         start(play_arguments=mine)
         time.sleep(1.5)
@@ -206,6 +209,22 @@ def main():
         ended = mime.call("list_programs")[2]["programs"][-1]
         check("'Open on my screen' for a program built on Chrome: the hidden one ends first, and Claude sees why",
               len(copies()) == 2 and ended["status"] == "ended" and "opened it on their own screen" in ended["ended_by"], (copies(), ended))
+        mime.end()
+
+        # --- the real mime.exe: only a real mouse may open something for the user -------------------
+        base.config(preview="at_start")
+        mime = rust.Running("Rust")
+        mimes.append(mime)
+        start(play_arguments=mine)
+        time.sleep(1.5)
+        hwnd = previews(mime)[0]
+        press_open(hwnd)
+        time.sleep(2)
+        check("the real mime.exe: a faked click on 'Open on my screen' does nothing", len(copies()) == 2, copies())
+        width, height = client_size(hwnd)
+        click_at(hwnd, width - 6 - BUTTON_WIDTH // 2, height - BAR_HEIGHT // 2)
+        time.sleep(1)
+        check("  ...but STOP takes any click", mime.call("list_programs")[2]["note"].startswith("STOPPED"))
         mime.end()
     finally:
         (PROJECT / "end").write_text("")                  # the copies end

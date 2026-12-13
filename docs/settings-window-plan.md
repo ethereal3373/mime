@@ -1,6 +1,6 @@
 # Plan: a settings window, and "Resume" after a stop
 
-Written on 2026-12-12 for version 1.2.0. Steps 1 and 2 are done (2026-12-13).
+Written on 2026-12-12 for version 1.2.0. Steps 1 to 3 are done (2026-12-13).
 
 **The goal:** nobody has to edit `config.json` by hand or restart Claude Code to allow
 an app or a project folder, and work can go on after the stop key. Only the user can
@@ -116,6 +116,21 @@ the window comes in step 3, and there is no tool for it.
 **To solve in step 3:** a window of a removed app may still be on Claude's screen; it has
 to go back. And apps allowed with Ctrl+Alt+F11 should be in the list too, or "Remove"
 would not seem to work for them.
+
+## Results of step 3
+
+The window is `rust/src/settings_window.rs`. The preview's bar has the Settings button at
+its left end. Both points from step 2 are solved: windows of a removed app go back to
+where they were, and apps allowed with Ctrl+Alt+F11 are in the list.
+
+**Testing buttons that ignore faked clicks:** the tests have a build of their own
+(`fake-clicks-for-tests` in Cargo.toml) that accepts them. It is made in another folder, it
+calls itself "ONLY FOR TESTS", and `tools/release.py` refuses to publish it. The real
+`mime.exe` has no switch for this. The tests also press the real one's buttons with faked
+clicks, to prove that nothing happens.
+
+**For the hands-off run:** a real app's window that comes back from Claude's screen when the
+app is removed. (Tested so far with a window on the invisible desktop.)
 
 ## Decisions for the user
 

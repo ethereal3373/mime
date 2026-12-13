@@ -181,6 +181,19 @@ pub fn post_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> R
     }
 }
 
+/// Did the click message that is being handled come from a real mouse (or touch
+/// screen, pen, touchpad)? Windows knows: messages another program sent come
+/// back as "unknown", input made by a program as "injected" (docs/settings-window-plan.md).
+/// Only for Mime's own buttons that give the agent more; STOP takes any click.
+pub fn real_click() -> bool {
+    use windows::Win32::UI::Input::{GetCurrentInputMessageSource, IMO_HARDWARE, INPUT_MESSAGE_SOURCE};
+    if cfg!(feature = "fake-clicks-for-tests") {
+        return true;
+    }
+    let mut source = INPUT_MESSAGE_SOURCE::default();
+    unsafe { GetCurrentInputMessageSource(&mut source) }.is_ok() && source.originId == IMO_HARDWARE
+}
+
 // --- making a window active inside its own program (see actions.rs) --------------
 
 /// The thread that owns a window (its "program", as far as input goes).

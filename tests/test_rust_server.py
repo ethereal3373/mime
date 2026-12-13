@@ -78,6 +78,9 @@ ROOT = Path(__file__).resolve().parent.parent
 RUST_EXE = ROOT / "rust" / "target" / "release" / "mime.exe"
 SCRATCH = ROOT / "scratch"
 CONFIG = SCRATCH / "test-rust-config.json"
+# A build only for tests: it accepts click messages on the buttons that take only
+# real clicks in the real program (rust/Cargo.toml, fake-clicks-for-tests).
+TEST_EXE = ROOT / "rust" / "target" / "for-tests" / "release" / "mime.exe"
 SERVERS = {"Python": [sys.executable, "-P", "-m", "mime.server"], "Rust": [str(RUST_EXE), "serve"]}
 SEEN_RULES = SCRATCH / "test-rust-config.seen-rules.json"   # the servers' memory of the rules
 
@@ -85,6 +88,15 @@ SEEN_RULES = SCRATCH / "test-rust-config.seen-rules.json"   # the servers' memor
 def write_config(data):
     CONFIG.parent.mkdir(exist_ok=True)
     CONFIG.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
+
+
+def build_for_tests():
+    """Bring TEST_EXE up to date with the code (under a second if it is)."""
+    cargo = Path.home() / ".cargo" / "bin" / "cargo.exe"
+    done = cargo.exists() and subprocess.run(
+        [str(cargo), "build", "--release", "--features", "fake-clicks-for-tests", "--target-dir", "target/for-tests"],
+        cwd=ROOT / "rust", capture_output=True).returncode == 0
+    return done and TEST_EXE.exists()
 
 
 def forget_seen_rules():
@@ -176,7 +188,7 @@ class Running:
 
     def __init__(self, who):
         self.who = who
-        self.process = subprocess.Popen(SERVERS[who], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.process = subprocess.Popen({**SERVERS, "Rust for tests": [str(TEST_EXE), "serve"]}[who], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                                         env={**os.environ, "MIME_CONFIG": str(CONFIG)})
         self.next_id = 0

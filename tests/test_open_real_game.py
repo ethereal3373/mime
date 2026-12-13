@@ -51,6 +51,9 @@ def main():
     if server_running():
         print("FAIL another Mime server is running (e.g. Claude Code's own): stop it first")
         return 1
+    if not rust.build_for_tests():
+        print("FAIL the tests' own build of mime.exe can't be made")
+        return 1
     results = []
 
     def check(name, ok, detail=""):
@@ -64,7 +67,7 @@ def main():
     engine = godot()
     base.config(project_programs=[PYTHON] + ([engine] if engine else []))
     front_before = win32.user32.GetForegroundWindow()
-    mime = rust.Running("Rust")
+    mime = rust.Running("Rust for tests")                 # its buttons accept click messages
     try:
         press_preview_key(mime)
         preview = previews(mime)[0]

@@ -567,6 +567,10 @@ pub fn move_to_agent_screen(safety: &Safety, mover: &Mover, hwnd: HWND) -> Resul
         ));
     };
     let (moved, guard) = guarded(safety, hwnd, || mover.move_to(hwnd, &monitor))?;
+    if safety.is_stopped() || !safety.knows(hwnd) {
+        mover.move_back(hwnd); // the user stopped Mime or removed the app just now
+        safety.check(hwnd)?;
+    }
     let message = moved.map_err(|MoveError(text)| not_possible(&text))?;
     Ok(format!("{message} {guard}"))
 }

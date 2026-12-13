@@ -51,7 +51,7 @@ def main():
 
     subprocess.run([str(CARGO), "build", "--release"], cwd=ROOT / "rust", check=True)
     said = subprocess.run([str(EXE), "--version"], capture_output=True, text=True, check=True).stdout.strip()
-    if version not in said:
+    if said != f"mime {version} (Rust)":   # (a build for the tests says more)
         sys.exit(f"release: mime.exe says {said!r}, expected version {version}")
 
     fingerprint = hashlib.sha256(EXE.read_bytes()).hexdigest()

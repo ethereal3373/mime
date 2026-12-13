@@ -31,6 +31,7 @@ use crate::programs::Programs;
 use crate::projects;
 use crate::actions::{self, ActionError, CHROMIUM_CLASSES};
 use crate::safety::{self, Safety};
+use crate::settings_window;
 use crate::win32;
 
 pub const INSTRUCTIONS: &str = "\
@@ -402,6 +403,7 @@ pub fn main() -> i32 {
     };
     let programs = Arc::new(Programs::default());
     preview::set_up(config.clone(), Arc::clone(&safety), Arc::clone(&programs));
+    settings_window::set_up(Arc::clone(&safety), Arc::clone(&programs));
     let server = Server {
         name: "mime".into(),
         version: env!("CARGO_PKG_VERSION").into(),
@@ -442,5 +444,6 @@ pub fn main() -> i32 {
         hotkeys.stop_listening();
     }
     preview::hide();
+    settings_window::hide();
     0
 }

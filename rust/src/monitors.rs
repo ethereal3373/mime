@@ -23,6 +23,7 @@
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Value, json};
@@ -194,9 +195,31 @@ fn put_back(entry: &Value) -> bool {
     set_position(hwnd, left, top, right - left, bottom - top)
 }
 
+/// Only one thread at a time reads, changes and writes the state file.
+static STATE_FILE: Mutex<()> = Mutex::new(());
+
+/// Put back the windows of this server that `may_stay` says no to.
+pub fn restore_unless(path: &Path, may_stay: impl Fn(HWND) -> bool) -> usize {
+    let _one = STATE_FILE.lock().unwrap_or_else(|p| p.into_inner());
+    let mut state = read_state(path);
+    if state["owner_pid"].as_u64() != Some(u64::from(std::process::id())) {
+        return 0;
+    }
+    let (stay, go): (Vec<Value>, Vec<Value>) =
+        windows_of(&state).into_iter().partition(|entry| may_stay(win32::window_of(entry["hwnd"].as_i64().unwrap_or(0))));
+    if go.is_empty() {
+        return 0;
+    }
+    let restored = go.iter().filter(|entry| put_back(entry)).count();
+    state["windows"] = json!(stay);
+    write_state(path, &state);
+    restored
+}
+
 /// Put every recorded window back; returns how many. only_if_owner_dead:
 /// leave them if the server that moved them still runs (it owns them).
 pub fn restore_all(path: &Path, only_if_owner_dead: bool) -> usize {
+    let _one = STATE_FILE.lock().unwrap_or_else(|p| p.into_inner());
     let state = read_state(path);
     let windows = windows_of(&state);
     if windows.is_empty() {
@@ -269,6 +292,7 @@ impl Mover {
 
         // Crash safety, part 1: the watchdog runs before any window leaves its place.
         self.ensure_watchdog();
+        let _one = STATE_FILE.lock().unwrap_or_else(|p| p.into_inner());
         // Part 2: write down where it was BEFORE moving it.
         let mut state = self.state();
         if !self.is_moved(hwnd) {
@@ -285,6 +309,7 @@ impl Mover {
     }
 
     pub fn move_back(&self, hwnd: HWND) -> String {
+        let _one = STATE_FILE.lock().unwrap_or_else(|p| p.into_inner());
         let mut state = self.state();
         let windows = windows_of(&state);
         let Some(entry) = windows.iter().find(|entry| entry["hwnd"].as_i64() == Some(win32::id_of(hwnd))) else {

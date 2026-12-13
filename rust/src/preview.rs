@@ -12,6 +12,10 @@
 //! so the STOP button always works. A button "Open on my screen" then starts a
 //! copy of the program for the user to play. Only the user can press it.
 //!
+//! The "Settings" button opens Mime's settings (settings_window.rs). It and
+//! "Open on my screen" only react to a real mouse, never to click messages
+//! from another program (win32::real_click).
+//!
 //! It is careful with your work:
 //!   - it opens WITHOUT taking the keyboard focus from your app;
 //!   - clicking it doesn't take the focus either (WS_EX_NOACTIVATE), so you
@@ -58,12 +62,13 @@ use crate::win32;
 const BAR_HEIGHT: i32 = 40; // the strip at the bottom: status text + stop button
 const BUTTON_WIDTH: i32 = 190;
 const OPEN_WIDTH: i32 = 150; // "Open on my screen"
+const SETTINGS_WIDTH: i32 = 84; // "Settings", at the left end: it never moves
 const SAID_SECONDS: f64 = 5.0; // how long its answer stays; meanwhile it can't be pressed again
 const CURSOR_SECONDS: f64 = 4.0; // how long the agent's cursor stays visible after an action
 const ACTIVE_SECONDS: f64 = 10.0; // after an action: refresh fast for this long
 const FAST_INTERVAL_MS: u32 = 200; // 5 pictures per second while the agent works
 const SLOW_INTERVAL_MS: u32 = 1000; // otherwise: one picture per second
-const SIZE: (i32, i32) = (640, 420);
+const SIZE: (i32, i32) = (700, 450);
 const TIMER_ID: usize = 1;
 const SIZE_MINIMIZED: usize = 1;
 const PICTURE_READY: u32 = 0x8000; // WM_APP: the other thread has a new picture
@@ -208,6 +213,7 @@ struct State {
     button: RECT,
     /// "Open on my screen" (empty while no program is shown), and what came of it.
     open_button: RECT,
+    settings_button: RECT,
     said: Arc<Mutex<Option<(String, Instant)>>>,
     brushes: [(u32, HBRUSH); 4],
     pen: HPEN,
@@ -265,6 +271,7 @@ fn run(config_path: PathBuf, safety: Arc<Safety>, programs: Arc<Programs>, ready
                 paused: false,
                 button: RECT::default(),
                 open_button: RECT::default(),
+                settings_button: RECT::default(),
                 said: Arc::default(),
                 brushes: [BACKGROUND, RED, GREY, BLUE].map(|color| (color, CreateSolidBrush(COLORREF(color)))),
                 pen: CreatePen(PS_SOLID, 3, COLORREF(YELLOW)),
@@ -438,11 +445,16 @@ unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPA
         WM_LBUTTONDOWN => {
             let (x, y) = ((lparam.0 & 0xFFFF) as i32, ((lparam.0 >> 16) & 0xFFFF) as i32);
             let on = |b: RECT| b.left <= x && x < b.right && b.top <= y && y < b.bottom;
-            with_state(|state| {
-                if on(state.open_button) {
-                    open_for_user(state);
+            if win32::real_click() {
+                with_state(|state| {
+                    if on(state.open_button) {
+                        open_for_user(state);
+                    }
+                });
+                if with_state(|state| on(state.settings_button)) == Some(true) {
+                    crate::settings_window::show();
                 }
-            });
+            }
             let pressed =
                 with_state(|state| (on(state.button) && !state.safety.is_stopped()).then(|| Arc::clone(&state.safety))).flatten();
             if let Some(safety) = pressed {
@@ -593,6 +605,10 @@ fn draw_bar(state: &mut State, dc: HDC, width: i32, height: i32, red: HBRUSH, gr
         FillRect(dc, &button, if stopped { grey } else { red });
         SetTextColor(dc, COLORREF(WHITE));
     }
+    let settings = RECT { left: 6, right: 6 + SETTINGS_WIDTH, ..button };
+    state.settings_button = settings;
+    unsafe { FillRect(dc, &settings, grey) };
+    draw_text(dc, "Settings", settings, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     draw_text(dc, if stopped { "STOPPED" } else { "STOP  (Ctrl+Alt+F12)" }, button,
               DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     let said = recently_said(state);
@@ -616,7 +632,7 @@ fn draw_bar(state: &mut State, dc: HDC, width: i32, height: i32, red: HBRUSH, gr
             None => "Running - agent idle".into(),
         }
     };
-    let text = RECT { left: 10, top, right: status_right, bottom: height };
+    let text = RECT { left: settings.right + 10, top, right: status_right, bottom: height };
     draw_text(dc, &status, text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 

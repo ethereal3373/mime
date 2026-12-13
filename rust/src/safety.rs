@@ -128,6 +128,11 @@ pub fn blocked_inner_program(hwnd: HWND) -> Option<String> {
     None
 }
 
+/// Mime's own windows: the preview and the settings.
+pub fn is_mimes_own(hwnd: HWND) -> bool {
+    win32::process_id(hwnd) == std::process::id() || ["MimePreview", "MimeSettings"].contains(&win32::class_name(hwnd).as_str())
+}
+
 pub fn running_as_admin() -> bool {
     unsafe { IsUserAnAdmin() }.as_bool()
 }
@@ -369,6 +374,11 @@ impl Safety {
         *self.now.write().unwrap_or_else(|p| p.into_inner()) = Arc::new(settings);
     }
 
+    /// The text these settings came from (for the settings window).
+    pub fn settings_text(&self) -> String {
+        self.loaded.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
     /// For settings.rs: `make` gets the text of the last read file, and gives
     /// the new text and settings (None: nothing changes). One at a time.
     pub fn replace_settings(&self, make: impl FnOnce(&str) -> Result<Option<(String, Settings)>, String>) -> Result<(), String> {
@@ -445,13 +455,20 @@ impl Safety {
         if self.is_stopped() || self.elevated || hwnd.0.is_null() || !win32::is_window(hwnd) || !win32::is_top_level(hwnd) {
             return false;
         }
-        let (pid, program) = window_identity(hwnd);
+        let (_, program) = window_identity(hwnd);
         if is_blocked_program(&program) || is_office_risky(hwnd) {
             return false; // never, whatever the user allowed
         }
-        if win32::class_name(hwnd) == "MimePreview" {
-            return false; // Mime's own window: its buttons are for the user only
+        if is_mimes_own(hwnd) {
+            return false; // its buttons are for the user only
         }
+        // Only for windows that passed so far (the last two look at every inner window):
+        self.knows(hwnd) && blocked_inner_program(hwnd).is_none() && !has_file_browser(hwnd)
+    }
+
+    /// Did the user allow this window, with a rule or with Ctrl+Alt+F11?
+    pub fn knows(&self, hwnd: HWND) -> bool {
+        let (pid, program) = window_identity(hwnd);
         let mut allowed = false;
         {
             let mut by_hotkey = self.hotkey_allowed();
@@ -463,11 +480,21 @@ impl Safety {
                 }
             }
         }
-        if !allowed {
-            allowed = self.matches_rule(hwnd, &program, pid);
-        }
-        // Only for windows that passed so far (this looks at every inner window):
-        allowed && blocked_inner_program(hwnd).is_none() && !has_file_browser(hwnd)
+        allowed || self.matches_rule(hwnd, &program, pid)
+    }
+
+    /// The windows allowed with Ctrl+Alt+F11 that are still there: (number, program).
+    pub fn hotkey_windows(&self) -> Vec<(isize, String)> {
+        let mut by_hotkey = self.hotkey_allowed();
+        by_hotkey.retain(|&number, identity| window_identity(win32::window_of(number as i64)) == *identity);
+        let mut found: Vec<(isize, String)> = by_hotkey.iter().map(|(number, (_, program))| (*number, program.clone())).collect();
+        found.sort_by(|a, b| (&a.1, a.0).cmp(&(&b.1, b.0)));
+        found
+    }
+
+    /// Take back what Ctrl+Alt+F11 allowed.
+    pub fn forget_window(&self, number: isize) {
+        self.hotkey_allowed().remove(&number);
     }
 
     /// May the agent act on this window now? If not, says why.
@@ -548,12 +575,14 @@ impl Safety {
         }
         let identity = window_identity(hwnd);
         let office = is_office_risky(hwnd);
-        if self.elevated || is_blocked_program(&identity.1) || blocked_inner_program(hwnd).is_some()
+        if self.elevated || is_mimes_own(hwnd) || is_blocked_program(&identity.1) || blocked_inner_program(hwnd).is_some()
             || has_file_browser(hwnd) || office
         {
             beep(BEEP_STOP); // refused: this window can never be allowed
             let why = if self.elevated {
                 "(running as administrator)"
+            } else if is_mimes_own(hwnd) {
+                "(it is Mime's own: only for the user)"
             } else if office {
                 "(it is an Office macro, dialog or sign-in window)"
             } else {

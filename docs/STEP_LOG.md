@@ -2989,3 +2989,30 @@ they come with the hands-off run in step 6.
 
 *Snapshot:* the settings are one object that never changes. A change makes a new one and
 swaps it in, so no part of Mime ever sees half a change.
+
+## Settings window, step 3: see and remove
+
+The preview (Ctrl+Alt+F10) has a **Settings** button now. It opens a window that lists the
+apps Claude may use, the project folders and the programs they need, each with a
+**Remove** button, and lets the user choose when the preview opens. Adding comes in step 4.
+
+- **Removing counts at once.** A hidden program from a removed folder ends, and the window
+  of a removed app comes back from Claude's screen.
+- **Apps allowed with Ctrl+Alt+F11 are listed too**, with "until Claude Code restarts".
+- **Entries that don't work say why**, for example when the folder is gone.
+- **Only a real mouse counts**, on this window and now also on "Open on my screen". The
+  STOP button still takes any click.
+- **The window never takes the focus**, and Claude can't click in it or look at it. The same
+  now holds for every window of Mime itself.
+
+**Also fixed:** if the user pressed stop, or removed an app, at the very moment its window
+was being moved to Claude's screen, the window could have stayed there. Now it goes back.
+
+**Tests.** New: `test_settings_window` (20 checks). With the other tests this touches: 208
+checks, all passed, and 33 Rust tests. The buttons ignore faked clicks, so the tests that
+press them use a build of their own that can't be published
+([settings-window-plan.md](settings-window-plan.md), "Results of step 3").
+
+**Not tested yet:** a real click on the new button, and a screen with scaling.
+
+**Idle:** 0 s CPU in 30 s, 9.1 MB. While the settings window is open: 0.06 s in 30 s.

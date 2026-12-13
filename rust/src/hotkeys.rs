@@ -108,7 +108,10 @@ fn listen(safety: Arc<Safety>, ready: mpsc::Sender<u32>) {
         if message.message == WM_HOTKEY {
             match message.wParam.0 as i32 {
                 HOTKEY_STOP => safety.stop("by the user (Ctrl+Alt+F12)"),
-                HOTKEY_ALLOW => safety.toggle_front_window(),
+                HOTKEY_ALLOW => {
+                    safety.toggle_front_window();
+                    crate::settings::send_back(&safety); // (if that took a window back)
+                }
                 HOTKEY_PREVIEW => crate::preview::toggle(),
                 _ => {}
             }

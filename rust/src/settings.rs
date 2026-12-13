@@ -8,15 +8,16 @@
 //!   3. the file is saved: a new file is written and then swapped in, so it is
 //!      never half written. Entries Mime doesn't know stay as they are;
 //!   4. only then the change counts, at once and without a restart;
-//!   5. programs on the invisible desktop that are no longer allowed are ended.
-
-#![allow(dead_code)] // its window comes in the next step of the plan
+//!   5. programs on the invisible desktop that are no longer allowed are ended, and
+//!      windows that are no longer allowed come back from the agent's screen.
 
 use std::io::Write;
 use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use crate::monitors;
+use crate::paths;
 use crate::programs::Programs;
 use crate::safety::{self, Safety, Settings};
 
@@ -39,8 +40,9 @@ impl List {
 }
 
 /// One change. Entries look exactly as they do in the file.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Change {
+    #[allow(dead_code)] // its buttons come in step 4 of the plan
     Add(List, Value),
     Remove(List, Value),
     /// "when_used", "at_start" or "hotkey_only"
@@ -65,7 +67,13 @@ pub fn change(safety: &Safety, programs: &Programs, change: &Change) -> Result<(
     safety.new_rules_since_last_start(true);
     let settings = safety.settings();
     programs.end_unless(|launch| settings.projects.allows(launch), "the user, who removed it from Mime's settings");
+    send_back(safety);
     Ok(())
+}
+
+/// Windows Claude may no longer use go back from its screen to where they were.
+pub fn send_back(safety: &Safety) {
+    monitors::restore_unless(&paths::state_file(), |hwnd| safety.knows(hwnd));
 }
 
 /// The file's text after the change. None: it already is that way.
@@ -263,6 +271,24 @@ mod tests {
         change(&safety, &programs, &Change::Remove(List::Folders, place.game())).unwrap();
         assert_eq!((status(ids[0]), status(ids[1])), (json!("ended"), json!("running")), "only the removed one");
         assert!(programs.describe(Some(ids[0]))[0]["ended_by"].as_str().unwrap().contains("removed it"));
+
+        // Its window, allowed with Ctrl+Alt+F11: it is in the list and can be taken back.
+        programs.wait_for_window(ids[1], std::time::Duration::from_secs(5));
+        let number = programs.describe(Some(ids[1]))[0]["windows"][0]["window_id"].as_i64().unwrap();
+        let window = crate::win32::window_of(number);
+        assert!(!safety.knows(window));
+        safety.toggle_window(window);
+        assert_eq!(safety.hotkey_windows(), [(number as isize, "window.exe".to_string())]);
+        // ...and while it is allowed, it may stay on the agent's screen.
+        let moved = place.0.join("moved.json");
+        std::fs::write(&moved, json!({"owner_pid": std::process::id(),
+            "windows": [{"hwnd": number, "pid": crate::win32::process_id(window), "rect": [30, 40, 430, 340]}]}).to_string()).unwrap();
+        assert_eq!(monitors::restore_unless(&moved, |hwnd| safety.knows(hwnd)), 0);
+        safety.forget_window(number as isize);
+        assert!(!safety.knows(window) && safety.hotkey_windows().is_empty());
+        assert_eq!(monitors::restore_unless(&moved, |hwnd| safety.knows(hwnd)), 1, "now it goes back");
+        assert_eq!(crate::win32::window_rect(window), (30, 40, 430, 340));
+        assert!(std::fs::read_to_string(&moved).unwrap().contains("\"windows\":[]"));
         programs.stop_all("the test");
         std::thread::sleep(std::time::Duration::from_millis(200)); // Windows lets go of the .exe a moment later
     }
