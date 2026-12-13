@@ -1,6 +1,6 @@
 # Plan: a new look for both windows
 
-Written on 2026-12-13, built the same day (not released yet). The direction, from the user: **premium minimalist, Swiss, graphite**.
+Written on 2026-12-13, built the same day (released in 1.3.0). The direction, from the user: **premium minimalist, Swiss, graphite**.
 Only the look changes. What the windows do, what is saved, and who may press what stays
 exactly as it is in 1.2.0.
 
@@ -70,4 +70,3 @@ Build, all tests that touch the windows, pictures of every page at several sizes
 - A real screen with scaling, and moving a window between two such screens. (150 % was only
   simulated, in the tests' own build.)
 - Windows 10. There the title bar is dark, but can't have exactly Mime's colour.
-- The hands-off tests (Notepad, Word, Excel, a real game).

@@ -3173,3 +3173,8 @@ The mouse or keyboard was used three times during the run. The check now looks f
 of counting. That corrected check has not been run with Notepad yet.
 
 **Together:** every check passed on the exact file in at least one of the two runs, but no single run was clean.
+
+## Version 1.3.0 published (2026-12-13)
+
+With the user's OK: the new look, and moving Mime's windows no longer takes the keyboard. `mime.exe` is the exact file
+both full runs used. The badge shows the 605 checks that passed in the second run (2 did not, see above).
