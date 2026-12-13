@@ -3138,3 +3138,18 @@ the window refuses the focus in every other way. Version 1.2.0 does it too, so i
 **Not proven yet:** the presses in the test are posted messages. With them the old version became
 active, but did not come to the front as in the user's try. So a real mouse must still show that
 it stays behind now, and that dragging works as before.
+
+## Preparing 1.3.0 (not published)
+
+On the branch `release-1.3.0`, so that `main` doesn't point to a release that doesn't exist yet.
+
+**Full run on the exact file (SHA-256 e73ef551...):** 30 of 31 test files. `test_frame_focus` stopped before
+its first check. Why isn't known: the runner kept no reason. Alone, on the same code, it passes 9 of 9.
+Idle: 0 s of CPU in 30 s, 9.9 MB.
+
+**A rare crash of Python:** once, the focus test passed all its checks and then crashed while closing, with
+the same code (0xC0000005) as the setup check earlier. Both are Python programs, not `mime.exe`. It did not come
+back in 72 repeats, so the cause is unknown. Now the test runner writes down the exit code and keeps
+the full output on this PC (`scratch/failed-tests.txt`), so the next crash can be explained.
+
+**Before publishing:** the user moves and resizes the windows with a real mouse, and one more full run.

@@ -15,6 +15,7 @@ which must never go to GitHub (project rule).
 """
 
 import argparse
+import os
 import platform
 import re
 import subprocess
@@ -63,7 +64,8 @@ def main():
     for test in tests:
         t0 = time.monotonic()
         run = subprocess.run([sys.executable, "-m", f"tests.{test}"], cwd=ROOT,
-                             capture_output=True, text=True, encoding="utf-8", errors="replace")
+                             capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             env={**os.environ, "PYTHONFAULTHANDLER": "1"})     # a crash says where it was
         seconds = time.monotonic() - t0
         lines = safe_lines(run.stdout + "\n" + run.stderr)
         oks = sum(line.startswith("OK ") for line in lines)
@@ -71,6 +73,11 @@ def main():
         passed = run.returncode == 0
         if not lines:
             lines = ["(stopped before any check - see the test's own message when you run it)"]
+        if not passed:
+            lines.append(f"(exit code {run.returncode}: " + {1: "a check failed or the test stopped", 2: "skipped itself"}.get(
+                run.returncode, "the test's program crashed") + ")")
+            with (ROOT / "scratch" / "failed-tests.txt").open("a", encoding="utf-8") as f:   # stays on this PC
+                f.write(f"=== {started:%Y-%m-%d %H:%M} {test}, exit code {run.returncode}\n{run.stdout}\n{run.stderr}\n")
         summary.append((test, passed, oks, fails))
         print(f"{'PASS' if passed else 'FAIL'} {test}  ({oks} OK, {fails} FAIL, {seconds:.0f} s)", flush=True)
         sections.append(f"### {test} - {'PASS' if passed else 'FAIL'} ({seconds:.0f} s)\n\n```\n"

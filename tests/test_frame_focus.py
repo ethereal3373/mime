@@ -94,7 +94,11 @@ def main():
             wait(mine, 0.4)
             return user32.GetForegroundWindow() == front
 
-        if not come_to_front():
+        tries = 0
+        while not come_to_front() and tries < 40:    # (Windows allows it once nobody has typed for a while)
+            tries += 1
+            wait(mine, 0.5)
+        if user32.GetForegroundWindow() != front:
             print("SKIP the test window may not come to the front (is somebody using the PC?)")
             return 2
         where = cursor()
