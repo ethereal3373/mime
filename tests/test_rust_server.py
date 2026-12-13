@@ -91,6 +91,33 @@ def write_config(data):
     CONFIG.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
 
 
+# The Rust preview's strip (rust/src/preview.rs): how far each button's middle is from
+# the right end, and the strip's from the bottom.
+PREVIEW_BUTTONS = {"Stop": 12 + 64, "Settings": 12 + 128 + 6 + 38, "Open": 12 + 128 + 6 + 76 + 6 + 68}
+PREVIEW_EDGE, PREVIEW_BAR = 12, 40
+
+
+def preview_button(hwnd, name):
+    """Where a button of the Rust version's preview is, as x, y in the window."""
+    from tests.test_server_preview import client_size
+    width, height = client_size(hwnd)
+    dpi = win32.user32.GetDpiForWindow(hwnd)
+    return width - PREVIEW_BUTTONS[name] * dpi // 96, height - PREVIEW_BAR // 2 * dpi // 96
+
+
+def spot_in_rust_preview(hwnd, monitor, sx, sy):
+    """Where a point of the agent's screen is in the Rust version's preview."""
+    from tests.test_server_preview import client_size
+    width, height = client_size(hwnd)
+    dpi = win32.user32.GetDpiForWindow(hwnd)
+    edge, bar = PREVIEW_EDGE * dpi // 96, PREVIEW_BAR * dpi // 96
+    room = (width - 2 * edge, height - bar - 2 * edge)
+    scale = min(room[0] / monitor["width"], room[1] / monitor["height"])
+    x0 = edge + (room[0] - round(monitor["width"] * scale)) // 2
+    y0 = edge + (room[1] - round(monitor["height"] * scale)) // 2
+    return x0 + int((sx - monitor["x"]) * scale), y0 + int((sy - monitor["y"]) * scale)
+
+
 def in_pythons_words(text):
     """The Rust version names its settings window, which the Python version doesn't
     have. For the comparisons: the same sentence in Python's words."""
@@ -802,9 +829,9 @@ def office_checks(check):
 
 
 def preview_checks(check):
-    """The preview (Rust step 9): the same window from both, opened at the same
-    moments, never taking the focus; the yellow ring; Ctrl+Alt+F10; its STOP
-    button; gone when the server ends."""
+    """The preview (Rust step 9): opened at the same moments by both versions,
+    never taking the focus; the yellow ring; Ctrl+Alt+F10; its STOP button; gone
+    when the server ends. (Since the redesign the two no longer look the same.)"""
     from mime.monitors import agent_monitor
     from mime.preview import BAR_HEIGHT, BUTTON_WIDTH
     from mime.actions import capture_pixels
@@ -826,16 +853,15 @@ def preview_checks(check):
             win32.user32.PostThreadMessageW(thread, win32.WM_HOTKEY, 3, 0)
         time.sleep(1.0)
 
-    def stop_button(hwnd):
-        """The STOP button's pixels, at the right end of the bottom strip. (The rest of the
-        strip differs on purpose: the Rust version has a Settings button there.)"""
+    def strip(hwnd):
+        """The bottom strip's pixels."""
         pixels, width, height = capture_pixels(hwnd)
         cw, ch = client_size(hwnd)
         left, top = win32.window_rect(hwnd)[:2]
         origin = ctypes.wintypes.POINT(0, 0)
         win32.user32.ClientToScreen(hwnd, ctypes.byref(origin))
         dx, dy = origin.x - left, origin.y - top
-        return b"".join(bytes(pixels[((dy + y) * width + dx + cw - BUTTON_WIDTH - 6) * 4:((dy + y) * width + dx + cw) * 4])
+        return b"".join(bytes(pixels[((dy + y) * width + dx) * 4:((dy + y) * width + dx + cw) * 4])
                         for y in range(ch - BAR_HEIGHT, ch))
 
     seen = {}
@@ -866,8 +892,8 @@ def preview_checks(check):
                         answer = server.call("click", window_id=int(window), x=cx, y=cy)
                         time.sleep(0.6)
                         facts["click passed"] = "guard: PASS" in answer[1]
-                        facts["yellow ring"] = yellow_near(hwnd, *spot_in_preview(hwnd, agent, left + cx, top + cy))
-                        facts["bar"] = stop_button(hwnd)
+                        facts["yellow ring"] = yellow_near(hwnd, *(spot_in_rust_preview if who == "Rust" else spot_in_preview)(hwnd, agent, left + cx, top + cy))
+                        facts["bar"] = strip(hwnd)
                         press_preview_key(server)
                         facts["F10 hides"] = previews(server) == []
                         press_preview_key(server)
@@ -876,13 +902,14 @@ def preview_checks(check):
                         if found:
                             hwnd = found[0]
                             width, height = client_size(hwnd)
-                            button = (width - 6 - BUTTON_WIDTH // 2, height - BAR_HEIGHT // 2)
+                            button = (preview_button(hwnd, "Stop") if who == "Rust"
+                                      else (width - 6 - BUTTON_WIDTH // 2, height - BAR_HEIGHT // 2))
                             win32.post_message(hwnd, win32.WM_LBUTTONDOWN, 1, win32.make_lparam(*button))
                             time.sleep(0.8)
                             answer = server.call("click", window_id=int(window), x=cx, y=cy)
                             facts["STOP refuses"] = answer[0] and answer[1].startswith("STOPPED")
                             facts["STOP puts back"] = wait_until(lambda: win32.window_rect(window) == original, 3)
-                            facts["stopped bar"] = stop_button(hwnd)
+                            facts["stopped bar"] = strip(hwnd)
                         facts["focus kept at the end"] = win32.user32.GetForegroundWindow() == front
                 finally:
                     server.end()
@@ -930,11 +957,8 @@ def preview_checks(check):
               facts["at_start"] == (1, 1) and facts["hotkey_only"] == (0, 0), f"{facts['at_start']} {facts['hotkey_only']}")
     check("the preview: the same title from both", rust.get("title") == python.get("title"), f"{python.get('title')} {python.get('place')} / "
           f"{rust.get('title')} {rust.get('place')}")
-    for name, label in (("bar", "running"), ("stopped bar", "stopped")):
-        a, b = rust.get(name, b""), python.get(name, b"")
-        different = sum(x != y for x, y in zip(a, b)) if len(a) == len(b) else -1
-        check(f"the preview: the STOP button looks the same in both ({label})",
-              a and 0 <= different <= len(a) // 200, f"{different} different bytes of {len(a)}")
+    for who, facts in seen.items():
+        check(f"{who} preview: the strip shows that it is stopped", facts.get("bar") and facts["bar"] != facts.get("stopped bar"))
 
 
 def run_check(who, config=None, env=None, text=False):

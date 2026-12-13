@@ -16,12 +16,14 @@
 //! And since 1.2.0:
 //!   settings.rs changing config.json while Mime runs
 //!   settings_window.rs the user's window for that   pick.rs what they can choose there
+//!   look.rs    how Mime's windows look: colours, buttons, transitions
 
 mod actions;
 mod check;
 mod commands;
 mod guard;
 mod mcp;
+mod look;
 mod monitors;
 mod office;
 mod hidden;

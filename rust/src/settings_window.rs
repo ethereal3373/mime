@@ -18,27 +18,22 @@ use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde_json::{Map, Value, json};
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    BeginPaint, BitBlt, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW,
-    CreateSolidBrush, DEFAULT_CHARSET, DRAW_TEXT_FORMAT, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX,
-    DT_PATH_ELLIPSIS, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, HDC,
-    HFONT, InvalidateRect, OUT_DEFAULT_PRECIS, PAINTSTRUCT, SRCCOPY, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
-};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, InvalidateRect, PAINTSTRUCT};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Controls::SetScrollInfo;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::Controls::{SetScrollInfo, SetWindowTheme, WM_MOUSELEAVE};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect, GetMessageW, GetScrollInfo, IDC_ARROW, LoadCursorW,
     MA_NOACTIVATE, MSG, PostQuitMessage, RegisterClassW, SB_BOTTOM, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP,
     SB_THUMBTRACK, SB_TOP, SB_VERT, SCROLLBAR_COMMAND, SCROLLINFO, SIF_ALL, SIF_PAGE, SIF_POS, SIF_RANGE, SPI_GETWORKAREA,
     SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer,
     SetWindowPos, ShowWindow, SystemParametersInfoW, TranslateMessage, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND,
-    WM_LBUTTONDOWN, WM_MOUSEACTIVATE, WM_MOUSEWHEEL, WM_PAINT, WM_SIZE, WM_TIMER, WM_VSCROLL, WNDCLASSW, WS_EX_APPWINDOW,
-    WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW, WS_VSCROLL,
+    WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SIZE, WM_TIMER,
+    WM_VSCROLL, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW, WS_VSCROLL,
 };
 use windows::core::w;
 
+use crate::look::{self, BUTTON_HEIGHT, Canvas, Fit, Fonts, Glide, LINE, PAGE, PANEL, Pointer, RED, SOFT, SUNKEN, TEXT};
 use crate::pick::{self, Kind};
 use crate::programs::Programs;
 use crate::safety::{self, Safety, Settings, Stop};
@@ -46,20 +41,20 @@ use crate::settings::{self, Change, List};
 use crate::win32;
 
 // Sizes in pixels on a screen without scaling; `scaled` adapts them.
-const SIZE: (i32, i32) = (640, 690);
-const EDGE: i32 = 18;
-const FOOT: i32 = 46; // the strip at the bottom
-const BUTTON_HEIGHT: i32 = 28;
+const WIDTH: i32 = 640;
+const HEIGHT: (i32, i32) = (400, 720); // as high as the page needs, within these
+const SMALLEST: (i32, i32) = (520, 320);
+const WIDEST: i32 = 720; // a wider window gets more margin, not longer lines
+const EDGE: i32 = 20; // beside the cards
+const GAP: i32 = 10; // between two cards
+const INSIDE: i32 = 16; // beside a card's text
+const TITLE: i32 = 58; // "Settings"
+const HEADER: i32 = 56; // a card's title and what it is about
+const ENTRY: i32 = 48;
+const HINT: i32 = 40;
+const FOOT: i32 = 40; // the strip at the bottom
 const LOOK_AGAIN_MS: u32 = 1000; // Ctrl+Alt+F11 may change the list
-
-// colours are 0x00BBGGRR
-const BACKGROUND: u32 = 0x0020_2020;
-const STRIP: u32 = 0x0030_3030;
-const GREY: u32 = 0x0050_5050;
-const BLUE: u32 = 0x00A0_6020;
-const WHITE: u32 = 0x00FF_FFFF;
-const SOFT: u32 = 0x00B8_B8B8;
-const WARN: u32 = 0x0060_B8FF;
+const LOOK_AGAIN_TIMER: usize = 1;
 
 // --- what is shown --------------------------------------------------------------------------
 
@@ -80,56 +75,76 @@ enum Action {
 
 type Buttons = Vec<(&'static str, Action)>;
 
+/// One category, or one page after a click.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Card {
+    heading: &'static str,
+    about: &'static str,
+    /// Something needs the user's attention: a red dot before the heading.
+    alert: bool,
+    /// At the right end of the heading.
+    buttons: Buttons,
+    /// The same place, for the preview: (text, what it sets, chosen now)
+    choice: Vec<(&'static str, &'static str, bool)>,
+    rows: Vec<Row>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
-enum Line {
-    Heading(&'static str),
+enum Row {
     Hint(String),
-    /// A longer text, up to three rows.
+    /// A longer text, with as many lines as it needs, and its colour.
     Text(String, u32),
     /// Its buttons stand at the right end.
     Entry { name: String, note: String, warning: bool, buttons: Buttons },
     /// Buttons of their own, from the left.
     Buttons(Buttons),
-    /// The preview: (text, what it sets, chosen now)
-    Choice(Vec<(&'static str, &'static str, bool)>),
 }
 
-/// The first lines while Mime is stopped.
-fn stopped_lines(why: Stop) -> Vec<Line> {
-    let text = |text: &str| Line::Text(text.into(), SOFT);
+/// The first card while Mime is stopped.
+fn stopped_card(why: Stop) -> Option<Card> {
+    let card = |heading, text: &str, buttons| {
+        Some(Card { heading, alert: true, buttons, rows: vec![Row::Text(text.into(), SOFT)], ..Default::default() })
+    };
     match why {
-        Stop::No => Vec::new(),
-        Stop::ByUser => vec![
-            Line::Heading("Mime is stopped"),
-            text("You pressed stop. Claude can do nothing with Mime until you resume. Programs that ran hidden have ended, and moved \
-                  windows are back."),
-            Line::Buttons(vec![("Resume", Action::Resume)]),
-        ],
-        Stop::ByGuard => vec![
-            Line::Heading("Mime stopped itself"),
-            text("An action broke one of Mime's rules, so it stopped everything. Claude was told which one. This can't be resumed: \
-                  restart Claude Code to go on."),
-        ],
-        Stop::NoStopKey => vec![
-            Line::Heading("Mime is stopped"),
-            text("Another program uses Mime's stop key, Ctrl+Alt+F12, and without it Mime does nothing. Close that program or give it \
-                  another key, then restart Claude Code."),
-        ],
+        Stop::No => None,
+        Stop::ByUser => card(
+            "Mime is stopped",
+            "You pressed stop. Claude can do nothing with Mime until you resume. Programs that ran hidden have ended, and moved \
+             windows are back.",
+            vec![("Resume", Action::Resume)],
+        ),
+        Stop::ByGuard => card(
+            "Mime stopped itself",
+            "An action broke one of Mime's rules, so it stopped everything. Claude was told which one. This can't be resumed: \
+             restart Claude Code to go on.",
+            vec![],
+        ),
+        Stop::NoStopKey => card(
+            "Mime is stopped",
+            "Another program uses Mime's stop key, Ctrl+Alt+F12, and without it Mime does nothing. Close that program or give it \
+             another key, then restart Claude Code.",
+            vec![],
+        ),
     }
 }
 
-/// The whole list, from the settings that count now.
-fn lines(safety: &Safety) -> Vec<Line> {
+/// The whole page, from the settings that count now.
+fn cards(safety: &Safety) -> Vec<Card> {
     if let Some(error) = &safety.settings().unreadable {
-        return vec![Line::Heading("The settings file can't be read"), Line::Hint(format!("Nothing is allowed. {error}"))];
+        return vec![Card {
+            heading: "The settings file can't be read",
+            alert: true,
+            rows: vec![Row::Text(format!("Nothing is allowed. {error}"), RED)],
+            ..Default::default()
+        }];
     }
     let data = safety::parse(&safety.settings_text()).unwrap_or_default();
-    let shown = |list: List| -> Vec<Line> {
+    let shown = |list: List| -> Vec<Row> {
         let entries = data.get(list.key()).and_then(Value::as_array).cloned().unwrap_or_default();
         entries.into_iter().map(|entry| {
             let (name, note) = describe(list, &entry);
             let problem = problem_of(list, &entry, &name);
-            Line::Entry {
+            Row::Entry {
                 name,
                 warning: problem.is_some(),
                 note: problem.unwrap_or(note),
@@ -137,61 +152,63 @@ fn lines(safety: &Safety) -> Vec<Line> {
             }
         }).collect()
     };
-    let section = |heading: &'static str, mut entries: Vec<Line>, nothing: &str, add: (&'static str, Action)| {
-        if entries.is_empty() {
-            entries.push(Line::Hint(nothing.into()));
+    let card = |heading, about, mut rows: Vec<Row>, nothing: &str, add: (&'static str, Action)| {
+        if rows.is_empty() {
+            rows.push(Row::Hint(nothing.into()));
         }
-        entries.insert(0, Line::Heading(heading));
-        entries.push(Line::Buttons(vec![add]));
-        entries
+        Card { heading, about, rows, buttons: vec![add], ..Default::default() }
     };
     let mut apps = shown(List::Apps);
-    apps.extend(safety.hotkey_windows().into_iter().map(|(number, program)| Line::Entry {
+    apps.extend(safety.hotkey_windows().into_iter().map(|(number, program)| Row::Entry {
         name: program,
         note: format!("until Claude Code restarts, only the window \"{}\"", win32::window_text(win32::window_of(number as i64))),
         warning: false,
         buttons: vec![("Remove", Action::Forget(number))],
     }));
-    let mut all = stopped_lines(safety.why_stopped());
-    all.extend(section("Apps Claude may use", apps, "None. (Ctrl+Alt+F11 allows just the window in front.)",
-                          ("+ Allow an open window...", Action::OpenWindows)));
-    all.extend(section("Project folders: programs in them may run, hidden", shown(List::Folders), "None.",
-                       ("+ Add a folder...", Action::Ask(Kind::Folder))));
-    all.extend(section("Programs from elsewhere those projects need", shown(List::Programs), "None.",
-                       ("+ Add a program...", Action::Ask(Kind::Program))));
     let now = data.get("preview").and_then(Value::as_str).unwrap_or("when_used").to_lowercase();
-    all.push(Line::Heading("The preview opens"));
-    all.push(Line::Choice(
-        [("When used", "when_used"), ("At the start", "at_start"), ("Only by Ctrl+Alt+F10", "hotkey_only")]
-            .map(|(text, mode)| (text, mode, now == mode)).to_vec(),
-    ));
+    let mut all: Vec<Card> = stopped_card(safety.why_stopped()).into_iter().collect();
+    all.extend([
+        card("Apps", "What Claude may use", apps, "None. (Ctrl+Alt+F11 allows just the window in front.)",
+             ("Allow an open window...", Action::OpenWindows)),
+        card("Project folders", "Programs in them may run, hidden", shown(List::Folders), "None.",
+             ("Add a folder...", Action::Ask(Kind::Folder))),
+        card("Programs", "From elsewhere, needed by those projects", shown(List::Programs), "None.",
+             ("Add a program...", Action::Ask(Kind::Program))),
+        Card {
+            heading: "Preview",
+            about: "When it opens",
+            choice: [("When used", "when_used"), ("At the start", "at_start"), ("Only by Ctrl+Alt+F10", "hotkey_only")]
+                .map(|(text, mode)| (text, mode, now == mode)).to_vec(),
+            ..Default::default()
+        },
+    ]);
     all
 }
 
 /// The page to choose an open window. A snapshot: nothing moves under the mouse.
-fn window_page(safety: &Safety) -> Vec<Line> {
-    let mut page = vec![Line::Heading("Which app may Claude use?")];
+fn window_page(safety: &Safety) -> Vec<Card> {
     let windows = pick::open_windows(safety);
+    let mut rows = Vec::new();
     if windows.is_empty() {
-        page.push(Line::Text("There is no open window that could be allowed. Open the app first, then come back. Terminals, File Explorer, \
-                              password managers, apps from the Microsoft Store and some others can never be allowed.".into(), SOFT));
+        rows.push(Row::Text("There is no open window that could be allowed. Open the app first, then come back. Terminals, File Explorer, \
+                             password managers, apps from the Microsoft Store and some others can never be allowed.".into(), SOFT));
     }
     for window in windows {
         let add = |title: &str| Action::Change(Change::Add(List::Apps, json!({"program": window.program, "title_contains": title})));
         let name = window.program.rsplit('\\').next().unwrap_or_default();
-        page.push(Line::Entry {
+        rows.push(Row::Entry {
             note: format!("{name}{}", if window.look_only { " - Claude can look at it, but not click or type" } else { "" }),
             warning: false,
             buttons: vec![("Only this title", add(&window.title)), ("All its windows", add(""))],
             name: window.title,
         });
     }
-    page.push(Line::Buttons(vec![("Back", Action::Back)]));
-    page
+    vec![Card { heading: "Which app may Claude use?", about: "The windows that are open now", buttons: vec![("Back", Action::Back)], rows,
+                ..Default::default() }]
 }
 
 /// The page after Windows' dialog: what was chosen, and what allowing it means.
-fn confirm_page(kind: Kind, path: String) -> Vec<Line> {
+fn confirm_page(kind: Kind, path: String) -> Vec<Card> {
     let chrome = kind == Kind::Program && pick::is_built_on_chrome(std::path::Path::new(&path));
     let (heading, list, entry, meaning) = match kind {
         Kind::Folder => ("Allow this project folder?", List::Folders, json!(path),
@@ -204,18 +221,19 @@ fn confirm_page(kind: Kind, path: String) -> Vec<Line> {
                           "Claude may start it for your projects. You won't see its window, but like any program it can read and change \
                            your files and use the internet."),
     };
-    let mut page = vec![Line::Heading(heading), Line::Hint(path.clone())];
-    match problem_of(list, &entry, &path) {
+    let problem = problem_of(list, &entry, &path);
+    let mut rows = vec![Row::Text(path, TEXT)]; // (all of it: the user decides about exactly this)
+    match problem {
         Some(problem) => {
-            page.push(Line::Text(problem.replace("Not used: ", "This can't be allowed: "), WARN));
-            page.push(Line::Buttons(vec![("Back", Action::Back)]));
+            rows.push(Row::Text(problem.replace("Not used: ", "This can't be allowed: "), RED));
+            rows.push(Row::Buttons(vec![("Back", Action::Back)]));
         }
         None => {
-            page.push(Line::Text(meaning.into(), SOFT));
-            page.push(Line::Buttons(vec![("Allow", Action::Change(Change::Add(list, entry))), ("Back", Action::Back)]));
+            rows.push(Row::Text(meaning.into(), SOFT));
+            rows.push(Row::Buttons(vec![("Allow", Action::Change(Change::Add(list, entry))), ("Back", Action::Back)]));
         }
     }
-    page
+    vec![Card { heading, rows, ..Default::default() }]
 }
 
 /// (name, what it means) of one entry in the file.
@@ -247,27 +265,6 @@ fn problem_of(list: List, entry: &Value, name: &str) -> Option<String> {
     };
     let short = problem.replace("the project folder ", "").replace("the project program ", "").replace(name, "it");
     Some(format!("Not used: {short}"))
-}
-
-/// The height of a line, in unscaled pixels.
-fn height_of(line: &Line) -> i32 {
-    match line {
-        Line::Heading(_) => 44,
-        Line::Hint(_) => 28,
-        Line::Text(..) => 70,
-        Line::Entry { .. } => 48,
-        Line::Buttons(_) => 42,
-        Line::Choice(_) => 40,
-    }
-}
-
-/// The width of a button, in unscaled pixels.
-fn width_of(button: &str) -> i32 {
-    match button.len() {
-        ..10 => 84,
-        10..17 => 112,
-        _ => 190,
-    }
 }
 
 // --- showing and hiding ----------------------------------------------------------------------
@@ -311,20 +308,33 @@ pub fn hide() {
 
 // --- the window -------------------------------------------------------------------------------
 
+/// A button exactly as it was last drawn: a click means what the user saw.
+#[derive(Clone, PartialEq)]
+struct Button {
+    text: &'static str,
+    area: RECT,
+    action: Action,
+}
+
 struct State {
     safety: Arc<Safety>,
     programs: Arc<Programs>,
-    lines: Vec<Line>,
-    /// The list is shown; else one of the other pages, which don't change.
+    cards: Vec<Card>,
+    /// The settings are shown; else one of the other pages, which don't change.
     on_list: bool,
-    /// The buttons exactly as they were last drawn: a click means what the user saw.
-    buttons: Vec<(RECT, Action)>,
+    buttons: Vec<Button>,
     scroll: i32,
     /// What came of the last click, and whether it worked.
     said: Option<(String, bool)>,
     dpi: i32,
-    font: HFONT,
-    bold: HFONT,
+    fonts: Fonts,
+    /// Where the mouse is, if it is in the window, and on which button.
+    mouse: Option<(i32, i32)>,
+    pointer: Pointer<Action>,
+    /// The transitions: the chosen part of the choice, a new page, a new answer.
+    choice: Glide,
+    page: Glide,
+    answer: Glide,
 }
 
 thread_local! {
@@ -341,30 +351,55 @@ impl State {
         length * self.dpi / 96
     }
 
-    fn make_fonts(&mut self) {
-        self.drop_fonts();
-        let font = |size: i32, weight: i32| unsafe {
-            CreateFontW(-self.scaled(size), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                        CLEARTYPE_QUALITY, 0, w!("Segoe UI"))
-        };
-        (self.font, self.bold) = (font(14, 400), font(15, 600));
+    /// (left, right) of the cards in a window this wide.
+    fn column(&self, width: i32) -> (i32, i32) {
+        let card = (width - 2 * self.scaled(EDGE)).min(self.scaled(WIDEST)).max(1);
+        let left = (width - card) / 2;
+        (left, left + card)
     }
 
-    fn drop_fonts(&mut self) {
-        for font in [&mut self.font, &mut self.bold] {
-            if !font.is_invalid() {
-                let _ = unsafe { DeleteObject((*font).into()) };
+    fn row_height(&self, row: &Row, card_width: i32) -> i32 {
+        match row {
+            Row::Hint(_) => self.scaled(HINT),
+            Row::Text(text, _) => {
+                look::size_of_text(text, self.fonts.normal, Fit::Lines, card_width - 2 * self.scaled(INSIDE)).1 + self.scaled(14)
             }
-            *font = HFONT::default();
+            Row::Entry { .. } => self.scaled(ENTRY),
+            Row::Buttons(_) => self.scaled(BUTTON_HEIGHT + 22),
         }
     }
 
-    fn content_height(&self) -> i32 {
-        self.lines.iter().map(|line| self.scaled(height_of(line))).sum::<i32>() + self.scaled(EDGE)
+    fn header_height(&self, card: &Card) -> i32 {
+        self.scaled(if card.about.is_empty() { HEADER - 10 } else { HEADER })
     }
 
-    fn turn_to(&mut self, page: Vec<Line>) {
-        (self.lines, self.on_list, self.scroll, self.said) = (page, false, 0, None);
+    fn card_height(&self, card: &Card, card_width: i32) -> i32 {
+        // (a text at the end gets some room below)
+        let below = if matches!(card.rows.last(), Some(Row::Text(..))) { self.scaled(6) } else { 0 };
+        self.header_height(card) + card.rows.iter().map(|row| self.row_height(row, card_width)).sum::<i32>() + below
+    }
+
+    fn content_height(&self, width: i32) -> i32 {
+        let (left, right) = self.column(width);
+        let cards = self.cards.iter().map(|card| self.card_height(card, right - left) + self.scaled(GAP)).sum::<i32>();
+        self.scaled(TITLE) + cards + self.scaled(EDGE - GAP)
+    }
+
+    fn turn_to(&mut self, page: Vec<Card>) {
+        (self.cards, self.on_list, self.scroll, self.said) = (page, false, 0, None);
+        self.page = Glide::at(0.0);
+        self.page.to(1.0);
+    }
+
+    fn say(&mut self, said: (String, bool)) {
+        if !self.on_list {
+            (self.on_list, self.scroll) = (true, 0);
+            self.page = Glide::at(0.0);
+            self.page.to(1.0);
+        }
+        self.said = Some(said);
+        self.answer = Glide::at(0.0);
+        self.answer.to(1.0);
     }
 
     /// Read the settings again. True if something changed.
@@ -372,11 +407,35 @@ impl State {
         if !self.on_list {
             return false;
         }
-        let now = lines(&self.safety);
-        let changed = now != self.lines;
-        self.lines = now;
+        let now = cards(&self.safety);
+        let changed = now != self.cards;
+        self.cards = now;
+        if let Some(place) = chosen(&self.cards) {
+            self.choice.to(place);
+        }
         changed
     }
+
+    /// The button at x, y, as last drawn.
+    fn button_at(&self, x: i32, y: i32) -> Option<&Button> {
+        self.buttons.iter().find(|Button { area: b, .. }| b.left <= x && x < b.right && b.top <= y && y < b.bottom)
+    }
+
+    /// The next step of the transitions. True if one goes on.
+    fn step(&mut self) -> bool {
+        let seconds = self.pointer.seconds();
+        let more = [self.pointer.step(seconds), self.choice.step(seconds), self.page.step(seconds), self.answer.step(seconds)];
+        let more = more.contains(&true);
+        if !more {
+            self.pointer.rest();
+        }
+        more
+    }
+}
+
+/// Which part of the choice is chosen (the first is 0).
+fn chosen(cards: &[Card]) -> Option<f32> {
+    cards.iter().find(|card| !card.choice.is_empty())?.choice.iter().position(|(.., chosen)| *chosen).map(|place| place as f32)
 }
 
 fn run(safety: Arc<Safety>, programs: Arc<Programs>, ready: std::sync::mpsc::Sender<()>) {
@@ -391,38 +450,48 @@ fn run(safety: Arc<Safety>, programs: Arc<Programs>, ready: std::sync::mpsc::Sen
         };
         RegisterClassW(&class); // a second time just fails: the class is already there
         let Ok(hwnd) = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_APPWINDOW, w!("MimeSettings"), w!("Mime settings"),
-                                       WS_OVERLAPPEDWINDOW | WS_VSCROLL, 0, 0, SIZE.0, SIZE.1, None, None,
+                                       WS_OVERLAPPEDWINDOW | WS_VSCROLL, 0, 0, WIDTH, HEIGHT.1, None, None,
                                        Some(instance.into()), None)
         else {
             let _ = ready.send(());
             return;
         };
-        let mut state = State {
-            lines: lines(&safety),
+        look::dress(hwnd, true); // (the page shows its title itself)
+        let _ = SetWindowTheme(hwnd, w!("DarkMode_Explorer"), None); // the scroll bar
+        let (dpi, cards) = (look::dpi_of(hwnd), cards(&safety));
+        let state = State {
+            choice: Glide::at(chosen(&cards).unwrap_or(0.0)),
+            cards,
             on_list: true,
             safety,
             programs,
             buttons: Vec::new(),
             scroll: 0,
             said: None,
-            dpi: GetDpiForWindow(hwnd).max(96) as i32,
-            font: HFONT::default(),
-            bold: HFONT::default(),
+            dpi,
+            fonts: Fonts::new(dpi),
+            mouse: None,
+            pointer: Pointer::new(),
+            page: Glide::at(1.0),
+            answer: Glide::at(1.0),
         };
-        state.make_fonts();
         // in the middle of the main screen's free area
         let mut work = RECT::default();
         let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut RECT as *mut _),
                                       SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
-        let width = state.scaled(SIZE.0).min(work.right - work.left);
-        let height = state.scaled(SIZE.1).min(work.bottom - work.top);
+        let (left, top, right, bottom) = win32::window_rect(hwnd);
+        let client = client_size(hwnd);
+        let width = state.scaled(WIDTH).min(work.right - work.left);
+        let inner_height = state.content_height(width - (right - left - client.0)) + state.scaled(FOOT);
+        let height = (inner_height + (bottom - top - client.1))
+            .clamp(state.scaled(HEIGHT.0), state.scaled(HEIGHT.1)).min(work.bottom - work.top);
         STATE.with(|place| *place.borrow_mut() = Some(state));
         let _ = SetWindowPos(hwnd, None, (work.left + work.right - width) / 2, (work.top + work.bottom - height) / 2,
                              width, height, SWP_NOACTIVATE | SWP_NOZORDER);
         WINDOW.store(hwnd.0 as isize, Ordering::SeqCst);
         set_scroll_bar(hwnd);
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE); // show, but don't take the focus
-        SetTimer(Some(hwnd), 1, LOOK_AGAIN_MS, None);
+        SetTimer(Some(hwnd), LOOK_AGAIN_TIMER, LOOK_AGAIN_MS, None);
         let _ = ready.send(());
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -442,10 +511,10 @@ fn client_size(hwnd: HWND) -> (i32, i32) {
 /// Tell Windows how long the list is (without need, there is no scroll bar),
 /// and repaint. Outside with_state, because Windows calls the window back.
 fn set_scroll_bar(hwnd: HWND) {
-    let (_, height) = client_size(hwnd);
+    let (width, height) = client_size(hwnd);
     let info = with_state(|state| {
         let page = (height - state.scaled(FOOT)).max(1);
-        let content = state.content_height();
+        let content = state.content_height(width);
         state.scroll = state.scroll.clamp(0, (content - page).max(0));
         SCROLLINFO {
             cbSize: size_of::<SCROLLINFO>() as u32,
@@ -470,8 +539,8 @@ fn scroll_to(hwnd: HWND, place: impl FnOnce(&State) -> i32) {
 /// The user clicked at x, y.
 fn clicked(hwnd: HWND, x: i32, y: i32) {
     let hit = with_state(|state| {
-        let on = |b: &RECT| b.left <= x && x < b.right && b.top <= y && y < b.bottom;
-        let action = state.buttons.iter().find(|(button, _)| on(button))?.1.clone();
+        let action = state.button_at(x, y)?.action.clone();
+        state.pointer.press(Some(action.clone()));
         Some((action, Arc::clone(&state.safety), Arc::clone(&state.programs)))
     });
     let Some(Some((action, safety, programs))) = hit else { return };
@@ -489,14 +558,12 @@ fn clicked(hwnd: HWND, x: i32, y: i32) {
         }
         Action::OpenWindows => {
             let page = window_page(&safety);
-            with_state(|state| state.turn_to(page));
-            return set_scroll_bar(hwnd);
+            return turn_to(hwnd, page);
         }
         Action::Ask(kind) => match pick::ask(hwnd, *kind) {
             Ok(Some(path)) => {
                 let page = confirm_page(*kind, path);
-                with_state(|state| state.turn_to(page));
-                return set_scroll_bar(hwnd);
+                return turn_to(hwnd, page);
             }
             Ok(None) => ("Nothing was chosen.".to_string(), true),
             Err(error) => (error, false),
@@ -508,13 +575,39 @@ fn clicked(hwnd: HWND, x: i32, y: i32) {
         Action::Back => ("Nothing was changed.".to_string(), true),
     };
     with_state(|state| {
-        if !state.on_list {
-            (state.on_list, state.scroll) = (true, 0);
-        }
-        state.said = Some(said);
+        state.say(said);
         state.look_again();
     });
     set_scroll_bar(hwnd);
+    look::start_transition(hwnd);
+}
+
+/// Show another page.
+fn turn_to(hwnd: HWND, page: Vec<Card>) {
+    with_state(|state| state.turn_to(page));
+    set_scroll_bar(hwnd);
+    look::start_transition(hwnd);
+}
+
+/// The mouse is at `place` now (None: not in the window).
+fn mouse_moved(hwnd: HWND, place: Option<(i32, i32)>) {
+    let changed = with_state(|state| {
+        state.mouse = place;
+        match place {
+            Some((x, y)) => {
+                let on = state.button_at(x, y).map(|button| button.action.clone());
+                state.pointer.moved(hwnd, on)
+            }
+            None => state.pointer.left(),
+        }
+    });
+    if changed == Some(true) {
+        look::start_transition(hwnd);
+    }
+}
+
+fn place_of(lparam: LPARAM) -> (i32, i32) {
+    ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32)
 }
 
 unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -527,13 +620,41 @@ unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPA
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize), // a click must not take the focus
         WM_LBUTTONDOWN => {
             if win32::real_click() {
-                clicked(hwnd, (lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
+                let (x, y) = place_of(lparam);
+                clicked(hwnd, x, y);
             }
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            with_state(|state| state.pointer.press(None));
+            let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
+            LRESULT(0)
+        }
+        WM_MOUSEMOVE => {
+            mouse_moved(hwnd, Some(place_of(lparam)));
+            LRESULT(0)
+        }
+        WM_MOUSELEAVE => {
+            mouse_moved(hwnd, None);
+            LRESULT(0)
+        }
+        WM_TIMER if wparam.0 == look::TRANSITION_TIMER => {
+            if with_state(State::step) != Some(true) {
+                look::rest(hwnd);
+            }
+            let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
             LRESULT(0)
         }
         WM_TIMER => {
             if with_state(State::look_again) == Some(true) {
                 set_scroll_bar(hwnd);
+            }
+            LRESULT(0)
+        }
+        WM_GETMINMAXINFO => {
+            let size = with_state(|state| (state.scaled(SMALLEST.0), state.scaled(SMALLEST.1)));
+            if let Some((width, height)) = size {
+                unsafe { look::smallest(lparam, width, height) };
             }
             LRESULT(0)
         }
@@ -565,7 +686,7 @@ unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPA
             // moved to a screen with another scaling: Windows suggests the new place
             with_state(|state| {
                 state.dpi = ((wparam.0 & 0xFFFF) as i32).max(96);
-                state.make_fonts();
+                state.fonts = Fonts::new(state.dpi);
             });
             let place = unsafe { *(lparam.0 as *const RECT) };
             let _ = unsafe {
@@ -576,7 +697,6 @@ unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPA
         }
         WM_DESTROY => {
             WINDOW.store(0, Ordering::SeqCst);
-            with_state(State::drop_fonts);
             unsafe { PostQuitMessage(0) };
             LRESULT(0)
         }
@@ -586,125 +706,171 @@ unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPA
 
 // --- drawing ------------------------------------------------------------------------------------
 
-fn fill(dc: HDC, area: &RECT, color: u32) {
-    unsafe {
-        let brush = CreateSolidBrush(COLORREF(color));
-        FillRect(dc, area, brush);
-        let _ = DeleteObject(brush.into());
-    }
-}
-
-fn draw_text(dc: HDC, text: &str, mut area: RECT, color: u32, format: DRAW_TEXT_FORMAT) {
-    let mut text: Vec<u16> = text.encode_utf16().collect();
-    if !text.is_empty() {
-        unsafe {
-            SetTextColor(dc, COLORREF(color));
-            DrawTextW(dc, &mut text, &mut area, format | DT_NOPREFIX);
-        }
-    }
-}
-
 fn paint(hwnd: HWND) {
     let (width, height) = client_size(hwnd);
-    with_state(|state| unsafe {
+    let mouse = with_state(|state| unsafe {
         let mut job = PAINTSTRUCT::default();
         let window_dc = BeginPaint(hwnd, &mut job);
-        if width > 0 && height > 0 {
-            // Draw into an invisible buffer first, then copy it in one go (no flicker).
-            let dc = CreateCompatibleDC(Some(window_dc));
-            let bitmap = CreateCompatibleBitmap(window_dc, width, height);
-            let old_bitmap = SelectObject(dc, bitmap.into());
-            let old_font = SelectObject(dc, state.font.into());
-            SetBkMode(dc, TRANSPARENT);
-            draw(state, dc, width, height);
-            let _ = BitBlt(window_dc, 0, 0, width, height, Some(dc), 0, 0, SRCCOPY);
-            SelectObject(dc, old_font);
-            SelectObject(dc, old_bitmap);
-            let _ = DeleteObject(bitmap.into());
-            let _ = DeleteDC(dc);
+        if let Some(mut canvas) = Canvas::new(window_dc, RECT { left: 0, top: 0, right: width, bottom: height }) {
+            draw(state, &mut canvas, width, height);
+            canvas.copy_to(window_dc);
         }
         let _ = EndPaint(hwnd, &job);
+        state.mouse
     });
+    // After scrolling or on a new page, the mouse can be on another button without having moved.
+    if let Some(Some(place)) = mouse {
+        mouse_moved(hwnd, Some(place));
+    }
 }
 
-fn draw(state: &mut State, dc: HDC, width: i32, height: i32) {
-    let one_line = DT_LEFT | DT_VCENTER | DT_SINGLELINE;
-    let in_button = DT_CENTER | DT_VCENTER | DT_SINGLELINE;
+fn draw(state: &mut State, canvas: &mut Canvas, width: i32, height: i32) {
     let dpi = state.dpi;
     let s = |length: i32| length * dpi / 96;
+    let scale = dpi as f32 / 96.0;
     let foot = height - s(FOOT);
-    let mut buttons: Vec<(RECT, Action)> = Vec::new();
-    // One button at `left`; gives where it ends.
-    let mut press = |text: &str, action: &Action, left: i32, top: i32| {
-        let button = RECT { left, top, right: left + s(width_of(text)), bottom: top + s(BUTTON_HEIGHT) };
-        fill(dc, &button, if ["Allow", "Resume"].contains(&text) { BLUE } else { GREY });
-        draw_text(dc, text, button, WHITE, in_button);
-        buttons.push((button, action.clone()));
-        button.right
+    let fonts = &state.fonts;
+    let mut buttons: Vec<Button> = Vec::new();
+    canvas.fill(RECT { left: 0, top: 0, right: width, bottom: height }, PAGE);
+
+    // Buttons in a row, starting at `left`.
+    let mut press = |canvas: &mut Canvas, row: &Buttons, mut left: i32, middle: i32| {
+        for (text, action) in row {
+            let top = middle - s(BUTTON_HEIGHT) / 2;
+            let area = RECT { left, top, right: left + look::button_width(text, fonts, dpi), bottom: top + s(BUTTON_HEIGHT) };
+            let kind = match *text {
+                "Allow" | "Resume" => look::Kind::Primary,
+                "Remove" => look::Kind::Remove,
+                _ => look::Kind::Normal,
+            };
+            let (hover, pressed) = state.pointer.on(action);
+            look::button(canvas, text, area, kind, hover, pressed, PANEL, fonts, dpi);
+            buttons.push(Button { text, area, action: action.clone() });
+            left = area.right + s(8);
+        }
     };
-    fill(dc, &RECT { left: 0, top: 0, right: width, bottom: height }, BACKGROUND);
+    let width_of = |row: &Buttons| row.iter().map(|(text, _)| look::button_width(text, fonts, dpi) + s(8)).sum::<i32>() - s(8);
+
+    let (left, right) = state.column(width);
     let mut top = -state.scroll;
-    for line in &state.lines {
-        let bottom = top + s(height_of(line));
-        let row = RECT { left: s(EDGE), top, right: width - s(EDGE), bottom };
-        match line {
-            Line::Heading(text) => {
-                unsafe { SelectObject(dc, state.bold.into()) };
-                draw_text(dc, text, RECT { top: top + s(14), ..row }, WHITE, one_line | DT_END_ELLIPSIS);
-                unsafe { SelectObject(dc, state.font.into()) };
-            }
-            Line::Hint(text) => draw_text(dc, text, row, SOFT, one_line | DT_END_ELLIPSIS),
-            Line::Text(text, color) => draw_text(dc, text, RECT { top: top + s(6), ..row }, *color, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS),
-            Line::Buttons(row_buttons) => {
-                let mut left = row.left;
-                for (text, action) in row_buttons {
-                    left = press(text, action, left, top + s(7)) + s(8);
-                }
-            }
-            Line::Entry { name, note, warning, buttons: row_buttons } => {
-                let gaps = s(8) * (row_buttons.len() as i32 - 1);
-                let mut left = row.right - gaps - row_buttons.iter().map(|(text, _)| s(width_of(text))).sum::<i32>();
-                let text = RECT { right: left - s(12), ..row };
-                for (text, action) in row_buttons {
-                    left = press(text, action, left, top + s(8)) + s(8);
-                }
-                let middle = top + s(24);
-                let shorten = if name.contains('\\') { DT_PATH_ELLIPSIS } else { DT_END_ELLIPSIS };
-                draw_text(dc, name, RECT { top: top + s(3), bottom: middle, ..text }, WHITE, one_line | shorten);
-                draw_text(dc, note, RECT { top: middle, bottom: bottom - s(3), ..text }, if *warning { WARN } else { SOFT },
-                          one_line | DT_END_ELLIPSIS);
-            }
-            Line::Choice(_) => {} // below: its buttons are wider and one is marked
+    canvas.text("Settings", RECT { left, top: top + s(8), right, bottom: top + s(TITLE - 4) }, fonts.title, TEXT, Fit::Left);
+    top += s(TITLE);
+    let mut choice_places = Vec::new();
+    for card in &state.cards {
+        let bottom = top + state.card_height(card, right - left);
+        canvas.panel(RECT { left, top, right, bottom }, 6.0 * scale, PANEL, LINE, look::thin(dpi) as f32);
+        let (text_left, text_right) = (left + s(INSIDE), right - s(INSIDE));
+        // its heading
+        let header = state.header_height(card);
+        let middle = top + header / 2;
+        let mut words = RECT { left: text_left, top, right: text_right, bottom: top + header };
+        if !card.buttons.is_empty() {
+            let from = text_right - width_of(&card.buttons);
+            press(canvas, &card.buttons, from, middle);
+            words.right = from - s(12);
         }
-        top = bottom;
+        if !card.choice.is_empty() {
+            let widths: Vec<i32> = card.choice.iter().map(|(text, ..)| look::size_of_text(text, fonts.normal, Fit::Center, 0).0 + s(24)).collect();
+            let from = text_right - widths.iter().sum::<i32>() - s(4);
+            let (track_top, track_bottom) = (middle - s(BUTTON_HEIGHT) / 2 - s(2), middle + s(BUTTON_HEIGHT) / 2 + s(2));
+            canvas.panel(RECT { left: from, top: track_top, right: text_right, bottom: track_bottom }, 5.0 * scale, SUNKEN, LINE, look::thin(dpi) as f32);
+            let mut place = from + s(2);
+            for ((text, mode, _), width) in card.choice.iter().zip(widths) {
+                let area = RECT { left: place, top: track_top + s(2), right: place + width, bottom: track_bottom - s(2) };
+                choice_places.push((*text, area, Action::Change(Change::Preview(mode))));
+                place += width;
+            }
+            words.right = from - s(12);
+        }
+        if card.alert {
+            canvas.ring(text_left + s(4), middle, 3.5 * scale, 4.0 * scale, RED, 1.0);
+            words.left += s(18);
+        }
+        if card.about.is_empty() {
+            canvas.text(card.heading, words, fonts.strong, TEXT, Fit::Left);
+        } else {
+            canvas.text(card.heading, RECT { top: top + s(9), bottom: top + s(29), ..words }, fonts.strong, TEXT, Fit::Left);
+            canvas.text(card.about, RECT { top: top + s(28), bottom: top + s(46), ..words }, fonts.small, SOFT, Fit::Left);
+        }
+        // what is in it
+        let mut row_top = top + header;
+        for (number, row) in card.rows.iter().enumerate() {
+            let row_bottom = row_top + state.row_height(row, right - left);
+            let area = RECT { left: text_left, top: row_top, right: text_right, bottom: row_bottom };
+            if number == 0 || matches!(row, Row::Entry { .. }) {
+                canvas.fill(RECT { bottom: row_top + look::thin(dpi), ..area }, LINE);
+            }
+            match row {
+                Row::Hint(text) => canvas.text(text, area, fonts.normal, SOFT, Fit::Left),
+                Row::Text(text, color) => canvas.text(text, RECT { top: row_top + s(10), ..area }, fonts.normal, *color, Fit::Lines),
+                Row::Buttons(row) => press(canvas, row, text_left, (row_top + row_bottom) / 2),
+                Row::Entry { name, note, warning, buttons: row } => {
+                    let from = text_right - width_of(row);
+                    press(canvas, row, from, (row_top + row_bottom) / 2);
+                    let area = RECT { right: from - s(12), ..area };
+                    let name = look::short_path(name, fonts.normal, area.right - area.left);
+                    canvas.text(&name, RECT { top: row_top + s(6), bottom: row_top + s(25), ..area }, fonts.normal, TEXT, Fit::Left);
+                    canvas.text(note, RECT { top: row_top + s(24), bottom: row_top + s(42), ..area }, fonts.small,
+                                if *warning { RED } else { SOFT }, Fit::Left);
+                }
+            }
+            row_top = row_bottom;
+        }
+        top = bottom + s(GAP);
     }
-    let mut top = -state.scroll;
-    for line in &state.lines {
-        if let Line::Choice(choices) = line {
-            let each = (width - 2 * s(EDGE)) / choices.len().max(1) as i32;
-            for (number, (text, mode, chosen)) in choices.iter().enumerate() {
-                let left = s(EDGE) + number as i32 * each;
-                let button = RECT { left, top: top + s(4), right: left + each - s(8), bottom: top + s(34) };
-                fill(dc, &button, if *chosen { BLUE } else { GREY });
-                draw_text(dc, text, button, WHITE, in_button);
-                buttons.push((button, Action::Change(Change::Preview(mode))));
-            }
+    // The choice: what is chosen slides from one part to the next.
+    if !choice_places.is_empty() {
+        let at = state.choice.value().clamp(0.0, (choice_places.len() - 1) as f32);
+        let (from, to) = (choice_places[at.floor() as usize].1, choice_places[at.ceil() as usize].1);
+        let between = |a: i32, b: i32| a + ((b - a) as f32 * at.fract()).round() as i32;
+        let thumb = RECT { left: between(from.left, to.left), right: between(from.right, to.right), ..from };
+        canvas.panel(thumb, 4.0 * scale, 0x343434, 0x4C4C4C, look::thin(dpi) as f32);
+        for (number, (text, area, action)) in choice_places.into_iter().enumerate() {
+            let (hover, _) = state.pointer.on(&action);
+            let near = 1.0 - (at - number as f32).abs().min(1.0);
+            canvas.text(text, area, fonts.normal, look::mix(SOFT, 0xDCDCDC, near.max(hover * 0.7)), Fit::Center);
+            buttons.push(Button { text, area, action });
         }
-        top += s(height_of(line));
+    }
+    if state.page.value() < 1.0 {
+        canvas.fade(RECT { left: 0, top: 0, right: width, bottom: foot }, PAGE, 1.0 - state.page.value());
     }
     // The strip at the bottom covers what is scrolled behind it, buttons too.
-    fill(dc, &RECT { left: 0, top: foot, right: width, bottom: height }, STRIP);
-    for (button, _) in &mut buttons {
-        button.bottom = button.bottom.min(foot);
+    canvas.fill(RECT { left: 0, top: foot, right: width, bottom: height }, PAGE);
+    canvas.fill(RECT { left: 0, top: foot, right: width, bottom: foot + look::thin(dpi) }, LINE);
+    for button in &mut buttons {
+        button.area.bottom = button.area.bottom.min(foot);
     }
-    buttons.retain(|(button, _)| button.top < button.bottom && button.bottom > 0);
-    state.buttons = buttons;
-    let place = RECT { left: s(EDGE), top: foot + s(4), right: width - s(EDGE), bottom: height - s(3) };
+    buttons.retain(|button| button.area.top < button.area.bottom && button.area.bottom > 0);
+    let place = RECT { left, top: foot + s(1), right, bottom: height };
+    let visible = |color: u32| look::mix(PAGE, color, state.answer.value());
     match &state.said {
-        Some((text, true)) => draw_text(dc, text, place, WHITE, one_line | DT_END_ELLIPSIS),
-        Some((text, false)) => draw_text(dc, text, place, WARN, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS),
-        None => draw_text(dc, "Only your own clicks count here. Claude can't use this window.", place, SOFT,
-                          one_line | DT_END_ELLIPSIS),
+        Some((text, worked)) => {
+            let color = visible(if *worked { TEXT } else { RED });
+            let needed = look::size_of_text(text, fonts.small, Fit::Lines, right - left).1;
+            if needed > s(20) {
+                canvas.text(text, RECT { top: place.top + s(4), ..place }, fonts.small, color, Fit::Lines);
+            } else {
+                canvas.text(text, place, fonts.small, color, Fit::Left);
+            }
+        }
+        None => canvas.text("Only your own clicks count here. Claude can't use this window.", place, fonts.small, SOFT, Fit::Left),
+    }
+    if buttons != state.buttons {
+        tell_the_tests(&buttons);
+        state.buttons = buttons;
+    }
+}
+
+/// The tests' own build writes down where its buttons are, so the tests don't
+/// have to know the layout. The real mime.exe never does.
+fn tell_the_tests(buttons: &[Button]) {
+    if !cfg!(feature = "fake-clicks-for-tests") {
+        return;
+    }
+    if let Ok(file) = std::env::var("MIME_TEST_BUTTONS") {
+        let list: Vec<Value> = buttons.iter().map(|Button { text, area: a, .. }| json!([text, (a.left + a.right) / 2, (a.top + a.bottom) / 2])).collect();
+        let _ = std::fs::write(file, Value::Array(list).to_string());
     }
 }
 
@@ -723,10 +889,10 @@ mod tests {
             "preview": "at_start",
         }).to_string()).unwrap();
         let safety = Safety::load(&file).unwrap();
-        let found = lines(&safety);
+        let found = cards(&safety);
         let _ = std::fs::remove_file(&file);
-        let entries: Vec<(&str, &str, bool)> = found.iter().filter_map(|line| match line {
-            Line::Entry { name, note, warning, .. } => Some((name.as_str(), note.as_str(), *warning)),
+        let entries: Vec<(&str, &str, bool)> = found.iter().flat_map(|card| &card.rows).filter_map(|row| match row {
+            Row::Entry { name, note, warning, .. } => Some((name.as_str(), note.as_str(), *warning)),
             _ => None,
         }).collect();
         assert_eq!(entries.len(), 5);
@@ -735,7 +901,7 @@ mod tests {
         for (entry, why) in entries[2..].iter().zip(["it can never be allowed", "it doesn't exist", "it doesn't exist"]) {
             assert!(entry.2 && entry.1.starts_with("Not used: ") && entry.1.contains(why), "{entry:?}");
         }
-        assert!(matches!(found.last(), Some(Line::Choice(choices)) if choices.iter().map(|c| c.2).eq([false, true, false])));
+        assert_eq!(chosen(&found), Some(1.0));
     }
 
     /// The tests' own build accepts faked clicks. The real one never may.

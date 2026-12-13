@@ -398,7 +398,7 @@ Before asking, tell the person what Mime gives them (short), then:
 >
 > **Your keys:**
 > - **Ctrl+Alt+F12**: stop me at once (windows go back to you)
-> - **Ctrl+Alt+F10**: show/hide the preview of my screen (it has a red STOP button)
+> - **Ctrl+Alt+F10**: show/hide the preview of my screen (it has a Stop button)
 > - **Ctrl+Alt+F11**: allow the window in front, until Claude Code closes
 >
 > **Settings** in the preview shows what I may use. There you add or remove apps and project folders, and press **Resume** after a stop.

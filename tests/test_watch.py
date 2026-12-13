@@ -16,7 +16,6 @@ import time
 from mime import win32
 from mime.actions import capture_pixels
 from mime.check import server_running
-from mime.preview import BAR_HEIGHT, BUTTON_WIDTH
 from tests import test_programs as base
 from tests import test_rust_server as rust
 from tests.test_play import GAME
@@ -43,7 +42,6 @@ if "--mine" in sys.argv:
         time.sleep(0.1)
     sys.exit()
 """
-OPEN_WIDTH = 150                              # as in preview.rs
 BLUE, RED, YELLOW = (0, 0, 255), (255, 0, 0), (255, 215, 0)
 
 
@@ -70,12 +68,12 @@ def click_at(hwnd, x, y):
     win32.post_message(hwnd, win32.WM_LBUTTONDOWN, 1, win32.make_lparam(x, y))
 
 
-def save_preview(hwnd):
+def save_preview(hwnd, name="preview"):
     """With --picture: keep how the preview looks in scratch/ (only Mime's own window)."""
     if "--picture" in sys.argv:
         from mime.actions import encode_png
         pixels, width, height = capture_pixels(hwnd)
-        (rust.ROOT / "scratch" / "preview.png").write_bytes(encode_png(pixels, width, height))
+        (rust.ROOT / "scratch" / f"{name}.png").write_bytes(encode_png(pixels, width, height))
 
 
 def main():
@@ -120,6 +118,7 @@ def main():
         mime.call("click", window_id=window, x=200, y=150)
         time.sleep(0.5)
         check("  ...live: a click turns the field red", count(hwnd, RED) > 2000 and count(hwnd, BLUE) == 0, (count(hwnd, RED), count(hwnd, BLUE)))
+        save_preview(hwnd, "preview-ring")
         check("  ...with the yellow ring where Claude clicked", 20 < count(hwnd, YELLOW) < 400, count(hwnd, YELLOW))
         _, _, data = start()
         check("with the preview open, Claude isn't told about the key again", "tell_the_user" not in data, data)
@@ -140,8 +139,7 @@ def main():
 
         # --- "Open on my screen" --------------------------------------------------------------
         def press_open(hwnd):
-            width, height = client_size(hwnd)
-            click_at(hwnd, width - 6 - BUTTON_WIDTH - 6 - OPEN_WIDTH // 2, height - BAR_HEIGHT // 2)
+            click_at(hwnd, *rust.preview_button(hwnd, "Open"))
 
         def copies():
             file = PROJECT / "copies.txt"
@@ -182,14 +180,14 @@ def main():
             "name": "screenshot_window", "arguments": {"window_id": window}}}) + "\n")
         mime.process.stdin.flush()
         time.sleep(1)
-        width, height = client_size(hwnd)
         started = time.time()
-        click_at(hwnd, width - 6 - BUTTON_WIDTH // 2, height - BAR_HEIGHT // 2)
+        click_at(hwnd, *rust.preview_button(hwnd, "Stop"))
         mime.process.stdout.readline()
         listed = mime.call("list_programs")[2]
         check("a program that hangs: the preview's STOP button still ends it, at once", listed["note"].startswith("STOPPED")
               and listed["programs"][-1]["status"] == "ended" and time.time() - started < 5, (listed, time.time() - started))
         time.sleep(0.5)
+        save_preview(hwnd, "preview-stopped") if "invisible" in win32.window_text(hwnd) else None
         check("  ...and the preview still works", "invisible desktop" not in win32.window_text(hwnd) and win32.user32.IsWindowVisible(hwnd))
         check("  ...and the stop button leaves the user's copy open", base.alive(mine_now[0]["pid"]))
         mime.end()
@@ -221,8 +219,7 @@ def main():
         press_open(hwnd)
         time.sleep(2)
         check("the real mime.exe: a faked click on 'Open on my screen' does nothing", len(copies()) == 2, copies())
-        width, height = client_size(hwnd)
-        click_at(hwnd, width - 6 - BUTTON_WIDTH // 2, height - BAR_HEIGHT // 2)
+        click_at(hwnd, *rust.preview_button(hwnd, "Stop"))
         time.sleep(1)
         check("  ...but STOP takes any click", mime.call("list_programs")[2]["note"].startswith("STOPPED"))
         mime.end()

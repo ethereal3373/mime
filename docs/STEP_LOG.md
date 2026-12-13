@@ -3098,3 +3098,21 @@ open question from step 1: the front now goes back after a dialog.
   which now has a Settings button. They compare the STOP button now.
 - **Second run, on the exact file that is released: 30 of 30, 594 checks.**
 - **Idle:** 0 s CPU in 30 s, 9.2 MB.
+
+## A new look for both windows
+
+The user asked for a redesign: premium, minimalist, graphite. The plan and the results are in
+[redesign-plan.md](redesign-plan.md). What the windows do didn't change, only how they look.
+
+- **One design system.** Both windows had their own colours and drawing code. Now
+  `rust/src/look.rs` has it once, so they always match.
+- **Settings:** one card per category, with its "Add" button in the card's heading.
+- **Main window:** a margin and a thin border around the picture, a quiet strip with a dot for
+  the state, and a Stop button that turns fully red only under the mouse.
+- **Soft transitions** for the mouse, the preview choice and new pages. They respect Windows'
+  "animation effects" switch and use no CPU when nothing moves.
+- **No new library.** Windows' simple drawing has no smooth round corners, so Mime computes
+  those pixels itself.
+
+**Seen once, not explained:** the old Python version's setup check crashed in one test run. It
+isn't part of what users get, this change didn't touch it, and it didn't happen again in 8 runs.

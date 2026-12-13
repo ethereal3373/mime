@@ -15,13 +15,12 @@ import time
 from mime import win32
 from mime.actions import capture_pixels
 from mime.check import server_running
-from mime.preview import BAR_HEIGHT, BUTTON_WIDTH
 from tests import test_programs as base
 from tests import test_rust_server as rust
 from tests.test_play_games import godot
 from tests.test_programs import PROJECT, PYTHON
 from tests.test_server_preview import client_size
-from tests.test_watch import BLUE, OPEN_WIDTH, click_at, press_preview_key, previews
+from tests.test_watch import BLUE, click_at, press_preview_key, previews
 
 TITLE = "Mime test game"
 TK = f"""import sys, tkinter
@@ -79,8 +78,7 @@ def main():
             error, text, data = mime.call("start_program", program=program, folder=str(PROJECT), arguments=arguments)
             time.sleep(2)
             check(f"{what}: runs hidden, nothing on the user's desktop", not error and data["windows"] and games() == [], text)
-            width, height = client_size(preview)
-            click_at(preview, width - 6 - BUTTON_WIDTH - 6 - OPEN_WIDTH // 2, height - BAR_HEIGHT // 2)
+            click_at(preview, *rust.preview_button(preview, "Open"))
             rust.wait_until(games, 15)
             time.sleep(2)
             shown = games()
