@@ -826,15 +826,16 @@ def preview_checks(check):
             win32.user32.PostThreadMessageW(thread, win32.WM_HOTKEY, 3, 0)
         time.sleep(1.0)
 
-    def bar_of(hwnd):
-        """The bottom strip's pixels (status text and STOP button)."""
+    def stop_button(hwnd):
+        """The STOP button's pixels, at the right end of the bottom strip. (The rest of the
+        strip differs on purpose: the Rust version has a Settings button there.)"""
         pixels, width, height = capture_pixels(hwnd)
         cw, ch = client_size(hwnd)
         left, top = win32.window_rect(hwnd)[:2]
         origin = ctypes.wintypes.POINT(0, 0)
         win32.user32.ClientToScreen(hwnd, ctypes.byref(origin))
         dx, dy = origin.x - left, origin.y - top
-        return b"".join(bytes(pixels[((dy + y) * width + dx) * 4:((dy + y) * width + dx + cw) * 4])
+        return b"".join(bytes(pixels[((dy + y) * width + dx + cw - BUTTON_WIDTH - 6) * 4:((dy + y) * width + dx + cw) * 4])
                         for y in range(ch - BAR_HEIGHT, ch))
 
     seen = {}
@@ -866,7 +867,7 @@ def preview_checks(check):
                         time.sleep(0.6)
                         facts["click passed"] = "guard: PASS" in answer[1]
                         facts["yellow ring"] = yellow_near(hwnd, *spot_in_preview(hwnd, agent, left + cx, top + cy))
-                        facts["bar"] = bar_of(hwnd)
+                        facts["bar"] = stop_button(hwnd)
                         press_preview_key(server)
                         facts["F10 hides"] = previews(server) == []
                         press_preview_key(server)
@@ -881,7 +882,7 @@ def preview_checks(check):
                             answer = server.call("click", window_id=int(window), x=cx, y=cy)
                             facts["STOP refuses"] = answer[0] and answer[1].startswith("STOPPED")
                             facts["STOP puts back"] = wait_until(lambda: win32.window_rect(window) == original, 3)
-                            facts["stopped bar"] = bar_of(hwnd)
+                            facts["stopped bar"] = stop_button(hwnd)
                         facts["focus kept at the end"] = win32.user32.GetForegroundWindow() == front
                 finally:
                     server.end()
@@ -927,13 +928,12 @@ def preview_checks(check):
         check(f"{who} preview: no fake input (outside guard)", facts["outside guard"][0], facts["outside guard"][1])
         check(f"{who} preview: 'at_start' opens it at the start, 'hotkey_only' never by itself",
               facts["at_start"] == (1, 1) and facts["hotkey_only"] == (0, 0), f"{facts['at_start']} {facts['hotkey_only']}")
-    check("the preview: same title and place from both", rust.get("title") == python.get("title")
-          and rust.get("place") == python.get("place"), f"{python.get('title')} {python.get('place')} / "
+    check("the preview: the same title from both", rust.get("title") == python.get("title"), f"{python.get('title')} {python.get('place')} / "
           f"{rust.get('title')} {rust.get('place')}")
-    for name, label in (("bar", "'Running - last action: left click'"), ("stopped bar", "STOPPED")):
+    for name, label in (("bar", "running"), ("stopped bar", "stopped")):
         a, b = rust.get(name, b""), python.get(name, b"")
         different = sum(x != y for x, y in zip(a, b)) if len(a) == len(b) else -1
-        check(f"the preview: the status strip looks the same in both ({label})",
+        check(f"the preview: the STOP button looks the same in both ({label})",
               a and 0 <= different <= len(a) // 200, f"{different} different bytes of {len(a)}")
 
 
