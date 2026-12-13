@@ -1,6 +1,6 @@
 # Plan: a settings window, and "Resume" after a stop
 
-Written on 2026-12-12 for version 1.2.0. Steps 1 to 3 are done (2026-12-13).
+Written on 2026-12-12 for version 1.2.0. Steps 1 to 4 are done (2026-12-13).
 
 **The goal:** nobody has to edit `config.json` by hand or restart Claude Code to allow
 an app or a project folder, and work can go on after the stop key. Only the user can

@@ -57,7 +57,7 @@ first.";
 /// What Claude is told at the start of every session, with what the user allows
 /// now (Claude Code keeps at most 2 KB of this).
 fn instructions(projects: &projects::Projects) -> String {
-    format!("{INSTRUCTIONS}{BUILDING}\n{}\nMime's settings file, which only the user edits: {}", projects.summary(), paths::settings_file())
+    format!("{INSTRUCTIONS}{BUILDING}\n{}\nIf more is needed, the user adds it: {}. (The file behind it, which you never edit: {})", projects.summary(), projects::HOW_TO_ADD, paths::settings_file())
 }
 
 /// The tools exactly as the Python version lists them (tools/list):
@@ -122,7 +122,7 @@ fn list_windows(safety: &Safety, notice: &[String]) -> Value {
     } else if !windows.is_empty() {
         "Only these windows can be used."
     } else {
-        "No windows are allowed yet. Ask the user to allow one (Ctrl+Alt+F11 on that window, or a rule in config.json)."
+        "No windows are allowed yet. Ask the user to allow one (Ctrl+Alt+F11 on that window, or for good: Ctrl+Alt+F10 opens Mime's preview, there \"Settings\")."
     });
     let there = safety.rule_descriptions(); // (the user may have removed some since)
     let notice: Vec<&str> = notice.iter().filter(|rule| there.contains(*rule)).map(String::as_str).collect();

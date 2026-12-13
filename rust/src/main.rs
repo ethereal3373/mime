@@ -15,7 +15,7 @@
 //!   hidden.rs  the invisible desktop they run on
 //! And since 1.2.0:
 //!   settings.rs changing config.json while Mime runs
-//!   settings_window.rs the user's window for that
+//!   settings_window.rs the user's window for that   pick.rs what they can choose there
 
 mod actions;
 mod check;
@@ -27,6 +27,7 @@ mod office;
 mod hidden;
 mod hotkeys;
 mod paths;
+mod pick;
 mod picture;
 mod preview;
 mod play;

@@ -3016,3 +3016,28 @@ press them use a build of their own that can't be published
 **Not tested yet:** a real click on the new button, and a screen with scaling.
 
 **Idle:** 0 s CPU in 30 s, 9.1 MB. While the settings window is open: 0.06 s in 30 s.
+
+## Settings window, step 4: add without typing
+
+Nobody has to edit `config.json` any more. In the settings window:
+- **Allow an open window** lists the windows that are open now. For each: "Only this
+  title" or "All its windows". Terminals, password managers and the other programs that
+  can never be allowed are not offered, and neither are apps from the Microsoft Store.
+- **Add a folder** and **Add a program** open the normal Windows dialog. What was chosen
+  only counts after a click on **Allow** in Mime's own window, which also says what it means.
+- **Programs built on Chrome** are recognised, so their weaker protection is set and said.
+- **Everything counts at once.** When something isn't allowed, Claude now tells the user
+  where to click instead of which file to edit.
+
+**Details**
+- A rule names the program's full path, so another program with the same name doesn't
+  count. If a folder in the path carries a version number, which changes with every
+  update, the rule names only the file.
+- After a Windows dialog, the program that was in front before gets the front back.
+
+**Tests.** `test_settings_window` has 30 checks now; among them, a window is allowed, goes to
+Claude's screen, and comes back when its app is removed. For the dialogs, the tests' own
+build gives a fixed answer. 35 Rust tests.
+
+**Not tested yet:** the two real Windows dialogs from this window, and giving the front back.
+They need a real click, so they are part of the user's short try at the end.

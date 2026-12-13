@@ -1,8 +1,9 @@
 //! settings_window.rs - Mime's settings, for the USER (docs/settings-window-plan.md).
 //!
 //! The preview's "Settings" button opens it. It shows what Claude may use and
-//! start, with a Remove button for each, and when the preview opens. Every
-//! change counts at once (settings.rs).
+//! start, with a Remove button for each, and when the preview opens. More can
+//! be added without typing: from the open windows, or with Windows' own dialog
+//! (pick.rs). Every change counts at once (settings.rs).
 //!
 //! Only the user can press anything here:
 //!   - a click counts only if Windows says it came from a real mouse
@@ -16,7 +17,7 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW,
@@ -38,16 +39,17 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
+use crate::pick::{self, Kind};
 use crate::programs::Programs;
 use crate::safety::{self, Safety, Settings};
 use crate::settings::{self, Change, List};
 use crate::win32;
 
 // Sizes in pixels on a screen without scaling; `scaled` adapts them.
-const SIZE: (i32, i32) = (620, 560);
+const SIZE: (i32, i32) = (640, 690);
 const EDGE: i32 = 18;
 const FOOT: i32 = 46; // the strip at the bottom
-const REMOVE: (i32, i32) = (84, 28);
+const BUTTON_HEIGHT: i32 = 28;
 const LOOK_AGAIN_MS: u32 = 1000; // Ctrl+Alt+F11 may change the list
 
 // colours are 0x00BBGGRR
@@ -67,13 +69,25 @@ enum Action {
     Change(Change),
     /// Take back a window allowed with Ctrl+Alt+F11.
     Forget(isize),
+    /// Show the open windows to choose from.
+    OpenWindows,
+    /// Windows' dialog for a project folder or a program.
+    Ask(Kind),
+    Back,
 }
+
+type Buttons = Vec<(&'static str, Action)>;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Line {
     Heading(&'static str),
     Hint(String),
-    Entry { name: String, note: String, warning: bool, remove: Action },
+    /// A longer text, up to three rows.
+    Text(String, u32),
+    /// Its buttons stand at the right end.
+    Entry { name: String, note: String, warning: bool, buttons: Buttons },
+    /// Buttons of their own, from the left.
+    Buttons(Buttons),
     /// The preview: (text, what it sets, chosen now)
     Choice(Vec<(&'static str, &'static str, bool)>),
 }
@@ -93,15 +107,16 @@ fn lines(safety: &Safety) -> Vec<Line> {
                 name,
                 warning: problem.is_some(),
                 note: problem.unwrap_or(note),
-                remove: Action::Change(Change::Remove(list, entry)),
+                buttons: vec![("Remove", Action::Change(Change::Remove(list, entry)))],
             }
         }).collect()
     };
-    let section = |heading: &'static str, mut entries: Vec<Line>, nothing: &str| {
+    let section = |heading: &'static str, mut entries: Vec<Line>, nothing: &str, add: (&'static str, Action)| {
         if entries.is_empty() {
             entries.push(Line::Hint(nothing.into()));
         }
         entries.insert(0, Line::Heading(heading));
+        entries.push(Line::Buttons(vec![add]));
         entries
     };
     let mut apps = shown(List::Apps);
@@ -109,11 +124,14 @@ fn lines(safety: &Safety) -> Vec<Line> {
         name: program,
         note: format!("until Claude Code restarts, only the window \"{}\"", win32::window_text(win32::window_of(number as i64))),
         warning: false,
-        remove: Action::Forget(number),
+        buttons: vec![("Remove", Action::Forget(number))],
     }));
-    let mut all = section("Apps Claude may use", apps, "None. Press Ctrl+Alt+F11 while an app's window is in front to allow it.");
-    all.extend(section("Project folders: programs in them may run, hidden", shown(List::Folders), "None."));
-    all.extend(section("Programs from elsewhere those projects need", shown(List::Programs), "None."));
+    let mut all = section("Apps Claude may use", apps, "None. (Ctrl+Alt+F11 allows just the window in front.)",
+                          ("+ Allow an open window...", Action::OpenWindows));
+    all.extend(section("Project folders: programs in them may run, hidden", shown(List::Folders), "None.",
+                       ("+ Add a folder...", Action::Ask(Kind::Folder))));
+    all.extend(section("Programs from elsewhere those projects need", shown(List::Programs), "None.",
+                       ("+ Add a program...", Action::Ask(Kind::Program))));
     let now = data.get("preview").and_then(Value::as_str).unwrap_or("when_used").to_lowercase();
     all.push(Line::Heading("The preview opens"));
     all.push(Line::Choice(
@@ -121,6 +139,56 @@ fn lines(safety: &Safety) -> Vec<Line> {
             .map(|(text, mode)| (text, mode, now == mode)).to_vec(),
     ));
     all
+}
+
+/// The page to choose an open window. A snapshot: nothing moves under the mouse.
+fn window_page(safety: &Safety) -> Vec<Line> {
+    let mut page = vec![Line::Heading("Which app may Claude use?")];
+    let windows = pick::open_windows(safety);
+    if windows.is_empty() {
+        page.push(Line::Text("There is no open window that could be allowed. Open the app first, then come back. Terminals, File Explorer, \
+                              password managers, apps from the Microsoft Store and some others can never be allowed.".into(), SOFT));
+    }
+    for window in windows {
+        let add = |title: &str| Action::Change(Change::Add(List::Apps, json!({"program": window.program, "title_contains": title})));
+        let name = window.program.rsplit('\\').next().unwrap_or_default();
+        page.push(Line::Entry {
+            note: format!("{name}{}", if window.look_only { " - Claude can look at it, but not click or type" } else { "" }),
+            warning: false,
+            buttons: vec![("Only this title", add(&window.title)), ("All its windows", add(""))],
+            name: window.title,
+        });
+    }
+    page.push(Line::Buttons(vec![("Back", Action::Back)]));
+    page
+}
+
+/// The page after Windows' dialog: what was chosen, and what allowing it means.
+fn confirm_page(kind: Kind, path: String) -> Vec<Line> {
+    let chrome = kind == Kind::Program && pick::is_built_on_chrome(std::path::Path::new(&path));
+    let (heading, list, entry, meaning) = match kind {
+        Kind::Folder => ("Allow this project folder?", List::Folders, json!(path),
+                         "Claude may start programs in this folder and in every folder inside it. You won't see their windows, but like \
+                          any program they can read and change your files and use the internet."),
+        Kind::Program if chrome => ("Allow this program?", List::Programs, json!({"program": path, "chromium": true}),
+                                    "Claude may start it for your projects. It is built on Chrome, so it runs with a weaker protection: \
+                                     it could reach programs on your own desktop."),
+        Kind::Program => ("Allow this program?", List::Programs, json!(path),
+                          "Claude may start it for your projects. You won't see its window, but like any program it can read and change \
+                           your files and use the internet."),
+    };
+    let mut page = vec![Line::Heading(heading), Line::Hint(path.clone())];
+    match problem_of(list, &entry, &path) {
+        Some(problem) => {
+            page.push(Line::Text(problem.replace("Not used: ", "This can't be allowed: "), WARN));
+            page.push(Line::Buttons(vec![("Back", Action::Back)]));
+        }
+        None => {
+            page.push(Line::Text(meaning.into(), SOFT));
+            page.push(Line::Buttons(vec![("Allow", Action::Change(Change::Add(list, entry))), ("Back", Action::Back)]));
+        }
+    }
+    page
 }
 
 /// (name, what it means) of one entry in the file.
@@ -159,8 +227,19 @@ fn height_of(line: &Line) -> i32 {
     match line {
         Line::Heading(_) => 44,
         Line::Hint(_) => 28,
+        Line::Text(..) => 70,
         Line::Entry { .. } => 48,
+        Line::Buttons(_) => 42,
         Line::Choice(_) => 40,
+    }
+}
+
+/// The width of a button, in unscaled pixels.
+fn width_of(button: &str) -> i32 {
+    match button.len() {
+        ..10 => 84,
+        10..17 => 112,
+        _ => 190,
     }
 }
 
@@ -209,6 +288,8 @@ struct State {
     safety: Arc<Safety>,
     programs: Arc<Programs>,
     lines: Vec<Line>,
+    /// The list is shown; else one of the other pages, which don't change.
+    on_list: bool,
     /// The buttons exactly as they were last drawn: a click means what the user saw.
     buttons: Vec<(RECT, Action)>,
     scroll: i32,
@@ -255,8 +336,15 @@ impl State {
         self.lines.iter().map(|line| self.scaled(height_of(line))).sum::<i32>() + self.scaled(EDGE)
     }
 
+    fn turn_to(&mut self, page: Vec<Line>) {
+        (self.lines, self.on_list, self.scroll, self.said) = (page, false, 0, None);
+    }
+
     /// Read the settings again. True if something changed.
     fn look_again(&mut self) -> bool {
+        if !self.on_list {
+            return false;
+        }
         let now = lines(&self.safety);
         let changed = now != self.lines;
         self.lines = now;
@@ -284,6 +372,7 @@ fn run(safety: Arc<Safety>, programs: Arc<Programs>, ready: std::sync::mpsc::Sen
         };
         let mut state = State {
             lines: lines(&safety),
+            on_list: true,
             safety,
             programs,
             buttons: Vec::new(),
@@ -371,8 +460,26 @@ fn clicked(hwnd: HWND, x: i32, y: i32) {
             settings::send_back(&safety);
             ("Removed. It counts from now on.".to_string(), true)
         }
+        Action::OpenWindows => {
+            let page = window_page(&safety);
+            with_state(|state| state.turn_to(page));
+            return set_scroll_bar(hwnd);
+        }
+        Action::Ask(kind) => match pick::ask(hwnd, *kind) {
+            Ok(Some(path)) => {
+                let page = confirm_page(*kind, path);
+                with_state(|state| state.turn_to(page));
+                return set_scroll_bar(hwnd);
+            }
+            Ok(None) => ("Nothing was chosen.".to_string(), true),
+            Err(error) => (error, false),
+        },
+        Action::Back => ("Nothing was changed.".to_string(), true),
     };
     with_state(|state| {
+        if !state.on_list {
+            (state.on_list, state.scroll) = (true, 0);
+        }
         state.said = Some(said);
         state.look_again();
     });
@@ -495,7 +602,15 @@ fn draw(state: &mut State, dc: HDC, width: i32, height: i32) {
     let dpi = state.dpi;
     let s = |length: i32| length * dpi / 96;
     let foot = height - s(FOOT);
-    let mut buttons = Vec::new();
+    let mut buttons: Vec<(RECT, Action)> = Vec::new();
+    // One button at `left`; gives where it ends.
+    let mut press = |text: &str, action: &Action, left: i32, top: i32| {
+        let button = RECT { left, top, right: left + s(width_of(text)), bottom: top + s(BUTTON_HEIGHT) };
+        fill(dc, &button, if text == "Allow" { BLUE } else { GREY });
+        draw_text(dc, text, button, WHITE, in_button);
+        buttons.push((button, action.clone()));
+        button.right
+    };
     fill(dc, &RECT { left: 0, top: 0, right: width, bottom: height }, BACKGROUND);
     let mut top = -state.scroll;
     for line in &state.lines {
@@ -508,30 +623,43 @@ fn draw(state: &mut State, dc: HDC, width: i32, height: i32) {
                 unsafe { SelectObject(dc, state.font.into()) };
             }
             Line::Hint(text) => draw_text(dc, text, row, SOFT, one_line | DT_END_ELLIPSIS),
-            Line::Entry { name, note, warning, remove } => {
-                let button = RECT { left: row.right - s(REMOVE.0), top: top + s(8), right: row.right, bottom: top + s(8 + REMOVE.1) };
+            Line::Text(text, color) => draw_text(dc, text, RECT { top: top + s(6), ..row }, *color, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS),
+            Line::Buttons(row_buttons) => {
+                let mut left = row.left;
+                for (text, action) in row_buttons {
+                    left = press(text, action, left, top + s(7)) + s(8);
+                }
+            }
+            Line::Entry { name, note, warning, buttons: row_buttons } => {
+                let gaps = s(8) * (row_buttons.len() as i32 - 1);
+                let mut left = row.right - gaps - row_buttons.iter().map(|(text, _)| s(width_of(text))).sum::<i32>();
+                let text = RECT { right: left - s(12), ..row };
+                for (text, action) in row_buttons {
+                    left = press(text, action, left, top + s(8)) + s(8);
+                }
                 let middle = top + s(24);
-                let text = RECT { right: button.left - s(12), ..row };
                 let shorten = if name.contains('\\') { DT_PATH_ELLIPSIS } else { DT_END_ELLIPSIS };
                 draw_text(dc, name, RECT { top: top + s(3), bottom: middle, ..text }, WHITE, one_line | shorten);
                 draw_text(dc, note, RECT { top: middle, bottom: bottom - s(3), ..text }, if *warning { WARN } else { SOFT },
                           one_line | DT_END_ELLIPSIS);
-                fill(dc, &button, GREY);
-                draw_text(dc, "Remove", button, WHITE, in_button);
-                buttons.push((button, remove.clone()));
             }
-            Line::Choice(choices) => {
-                let each = (row.right - row.left) / choices.len().max(1) as i32;
-                for (number, (text, mode, chosen)) in choices.iter().enumerate() {
-                    let left = row.left + number as i32 * each;
-                    let button = RECT { left, top: top + s(4), right: left + each - s(8), bottom: top + s(34) };
-                    fill(dc, &button, if *chosen { BLUE } else { GREY });
-                    draw_text(dc, text, button, WHITE, in_button);
-                    buttons.push((button, Action::Change(Change::Preview(mode))));
-                }
-            }
+            Line::Choice(_) => {} // below: its buttons are wider and one is marked
         }
         top = bottom;
+    }
+    let mut top = -state.scroll;
+    for line in &state.lines {
+        if let Line::Choice(choices) = line {
+            let each = (width - 2 * s(EDGE)) / choices.len().max(1) as i32;
+            for (number, (text, mode, chosen)) in choices.iter().enumerate() {
+                let left = s(EDGE) + number as i32 * each;
+                let button = RECT { left, top: top + s(4), right: left + each - s(8), bottom: top + s(34) };
+                fill(dc, &button, if *chosen { BLUE } else { GREY });
+                draw_text(dc, text, button, WHITE, in_button);
+                buttons.push((button, Action::Change(Change::Preview(mode))));
+            }
+        }
+        top += s(height_of(line));
     }
     // The strip at the bottom covers what is scrolled behind it, buttons too.
     fill(dc, &RECT { left: 0, top: foot, right: width, bottom: height }, STRIP);

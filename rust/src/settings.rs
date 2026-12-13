@@ -42,7 +42,6 @@ impl List {
 /// One change. Entries look exactly as they do in the file.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
-    #[allow(dead_code)] // its buttons come in step 4 of the plan
     Add(List, Value),
     Remove(List, Value),
     /// "when_used", "at_start" or "hotkey_only"

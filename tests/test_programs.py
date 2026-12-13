@@ -170,7 +170,7 @@ def main():
         ok, text = start(mime, "report.py")
         check("without project_folders nothing can be started", not ok and "No project folder is allowed" in text, text)
         check("  ...and list_programs says how the user can allow one",
-              "project_folders" in mime.call("list_programs")[2]["note"])
+              "Add a folder" in mime.call("list_programs")[2]["note"])
         mime.end()
 
         config()

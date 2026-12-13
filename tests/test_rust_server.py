@@ -90,6 +90,12 @@ def write_config(data):
     CONFIG.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
 
 
+def in_pythons_words(text):
+    """The Rust version names its settings window, which the Python version doesn't
+    have. For the comparisons: the same sentence in Python's words."""
+    return text.replace('for good: Ctrl+Alt+F10 opens Mime\'s preview, there "Settings")', "a rule in config.json)")
+
+
 def build_for_tests():
     """Bring TEST_EXE up to date with the code (under a second if it is)."""
     cargo = Path.home() / ".cargo" / "bin" / "cargo.exe"
@@ -116,6 +122,7 @@ async def ask_through_mcp(command):
                      for tool in (await session.list_tools()).tools]
             listed = await session.call_tool("list_windows", {})
             data = dict(listed.structured_content)
+            data["note"] = in_pythons_words(data["note"])
             others = {}
             for tool in ("screenshot_window", "move_back"):
                 answer = await session.call_tool(tool, {"window_id": 1})

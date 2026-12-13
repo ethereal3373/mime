@@ -5,6 +5,8 @@ test_settings_window.py - the settings window behind the preview's "Settings" bu
      "Open on my screen" or inside the settings window;
   2. in the tests' own build (which accepts them) everything works: the list,
      Remove, the preview choice, and what Claude may do changes at once;
+     adding: a folder, a program, an open window (moved to Claude's screen and
+     back when the app is removed);
   3. a file that something else changed is left alone, and the window says so;
   4. the window never comes to the front, and Claude can't use it.
 
@@ -15,6 +17,7 @@ Run:  .venv\\Scripts\\python.exe -m tests.test_settings_window
 """
 
 import json
+import os
 import shutil
 import sys
 import time
@@ -28,7 +31,7 @@ from tests import test_rust_server as rust
 from tests.test_programs import PROJECT, PYTHON
 from tests.test_watch import client_size, click_at, press_preview_key, previews
 
-HEADING, HINT, ENTRY = 44, 28, 48          # heights in rust/src/settings_window.rs
+HEADING, HINT, TEXT, ENTRY, BUTTONS = 44, 28, 70, 48, 42     # heights in rust/src/settings_window.rs
 NOTES = {"program": "notepad.exe", "title_contains": "mime-notes.txt"}
 WORD = {"program": "winword.exe"}
 
@@ -53,6 +56,18 @@ def scaled(hwnd, length):
 def remove(hwnd, top):
     """Press the Remove button of the entry that starts `top` pixels from the top."""
     click_at(hwnd, client_size(hwnd)[0] - scaled(hwnd, 18 + 42), scaled(hwnd, top + 22))
+    time.sleep(0.7)
+
+
+def press_left(hwnd, top):
+    """Press the first button of the row that starts `top` pixels from the top."""
+    click_at(hwnd, scaled(hwnd, 18 + 30), scaled(hwnd, top + 20))
+    time.sleep(0.7)
+
+
+def press_right(hwnd, top, from_right):
+    """Press a button of the entry at `top`, `from_right` pixels from the right end."""
+    click_at(hwnd, client_size(hwnd)[0] - scaled(hwnd, 18 + from_right), scaled(hwnd, top + 22))
     time.sleep(0.7)
 
 
@@ -85,7 +100,10 @@ def main():
     wanted = {"allow": [NOTES, WORD], "preview": "hotkey_only", "own_note": "stays", "project_folders": [str(PROJECT), gone],
               "project_programs": [PYTHON]}
     now = lambda: json.loads(rust.CONFIG.read_text(encoding="utf-8"))
-    watch, servers = base.Watch(), []
+    watch, servers, process = base.Watch(), [], None
+    # For the test build only: no dialog, and only the test's own window is offered.
+    os.environ.update(MIME_TEST_FOLDER=str(PROJECT), MIME_TEST_PROGRAM=os.path.expandvars(r"%SystemRoot%\System32\cmd.exe"),
+                      MIME_TEST_TITLES="Mime test window")
 
     def server(who):
         rust.write_config(wanted)
@@ -125,7 +143,7 @@ def main():
 
         error, text, data = mime.call("start_program", program=PYTHON, folder=str(PROJECT), arguments=["window.py", "Mime test"])
         check("(a hidden program runs)", not error and data["status"] == "running", text)
-        folders = HEADING + ENTRY + HEADING         # one app is left above them
+        folders = HEADING + ENTRY + BUTTONS + HEADING       # one app is left above them
         remove(hwnd, folders + ENTRY)
         check("a folder that is gone can be removed too", now()["project_folders"] == [str(PROJECT)], now())
         remove(hwnd, folders)
@@ -136,11 +154,50 @@ def main():
               and mime.call("start_program", program=PYTHON, folder=str(PROJECT), arguments=["window.py", "Mime test"])[0], about["note"])
 
         # --- when the preview opens -------------------------------------------------------------------
-        choice = HEADING + ENTRY + HEADING + HINT + HEADING + ENTRY + HEADING
+        choice = HEADING + ENTRY + BUTTONS + HEADING + HINT + BUTTONS + HEADING + ENTRY + BUTTONS + HEADING
         click_at(hwnd, scaled(hwnd, 60), scaled(hwnd, choice + 18))
         time.sleep(0.5)
         check("the preview choice is saved", now()["preview"] == "when_used", now())
         picture(hwnd, "settings-after")
+
+        # --- adding a folder and a program (the test build answers for Windows' dialog) --------------------
+        add_folder, add_program = HEADING + ENTRY + BUTTONS + HEADING + HINT, HEADING + ENTRY + BUTTONS + HEADING + ENTRY + BUTTONS + HEADING + ENTRY
+        press_left(hwnd, add_folder)
+        picture(hwnd, "settings-confirm")
+        check("a chosen folder isn't allowed yet", now()["project_folders"] == [], now())
+        press_left(hwnd, HEADING + HINT + TEXT)      # Allow
+        check("  ...only after 'Allow'", now()["project_folders"] == [str(PROJECT)], now())
+        error, text, data = mime.call("start_program", program=PYTHON, folder=str(PROJECT), arguments=["window.py", "Mime test"])
+        check("  ...then Claude can start programs there at once", not error and data["status"] == "running", text)
+        press_left(hwnd, add_program)
+        picture(hwnd, "settings-refused-program")
+        press_left(hwnd, HEADING + HINT + TEXT)      # (there is no Allow: this is Back)
+        check("a program that can never be allowed gets no 'Allow'", now()["project_programs"] == [PYTHON], now())
+
+        # --- allowing an open window --------------------------------------------------------------------------
+        process, target = rust.open_test_window()
+        title = win32.window_text(target)
+        press_left(hwnd, HEADING + ENTRY)            # "+ Allow an open window..."
+        picture(hwnd, "settings-windows")
+        press_right(hwnd, HEADING, 112 + 8 + 56)     # "Only this title"
+        rule = now()["allow"][-1]
+        check("an open window can be allowed", len(now()["allow"]) == 2 and rule["title_contains"] == title
+              and rule["program"].endswith("test_window.exe") and ":" in rule["program"], now())
+        listed = [window["window_id"] for window in mime.call("list_windows")[2]["windows"]]
+        check("  ...and Claude can use it at once", listed == [int(target)], listed)
+        place = win32.window_rect(target)
+        error, text, _ = mime.call("move_to_agent_screen", window_id=int(target))
+        check("  ...also on its own screen", not error and win32.window_rect(target) != place, text)
+        remove(hwnd, HEADING + ENTRY)
+        check("removed again: the window comes back to its place", win32.window_rect(target) == place, (win32.window_rect(target), place))
+        check("  ...and Claude can't use it any more", mime.call("list_windows")[2]["windows"] == []
+              and mime.call("screenshot_window", window_id=int(target))[0])
+        press_left(hwnd, HEADING + ENTRY)
+        process.kill()
+        press_left(hwnd, HEADING + ENTRY)            # Back, below the one window
+        check("'Back' changes nothing", now()["allow"] == [NOTES], now())
+        remove(hwnd, folders)
+        time.sleep(0.5)
 
         # --- something else changes the file --------------------------------------------------------------
         sneaked = {**now(), "allow": [NOTES, {"program": "mspaint.exe"}]}
@@ -176,6 +233,8 @@ def main():
         for running in servers:
             if running.process.poll() is None:
                 running.process.kill()
+        if process:
+            process.kill()
         time.sleep(0.5)
         watch.done.set()
     shutil.rmtree(PROJECT, ignore_errors=True)
