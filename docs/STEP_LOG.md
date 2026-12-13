@@ -3153,3 +3153,13 @@ back in 72 repeats, so the cause is unknown. Now the test runner writes down the
 the full output on this PC (`scratch/failed-tests.txt`), so the next crash can be explained.
 
 **Before publishing:** the user moves and resizes the windows with a real mouse, and one more full run.
+
+**The user's try with a real mouse (2026-12-13), the exact 1.3.0 file:** both windows were dragged by the
+title bar, and the program in front stayed in front the whole time. Before the fix, Settings came to the front.
+The user says it all felt normal.
+
+Not in the record of this try: resizing, dragging to the top edge of the screen, and the taskbar. For
+resizing and for coming to the front when chosen there are only the automatic checks (posted messages).
+
+The windows jumped to their new place when the mouse was let go. That is this PC's Windows setting ("Show window
+contents while dragging" is off). With the setting on, dragging has not been tried.
