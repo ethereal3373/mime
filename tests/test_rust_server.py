@@ -1225,7 +1225,9 @@ def main():
         check(f"list_windows, {name}: same answer ({count} window(s))", same,
               f"Python {len(answers['Python']['windows'])}, Rust {len(answers['Rust']['windows'])}")
         if name in NEEDS_NOTEPAD:          # else the comparison proves little
-            check(f"  ...and it found the Notepad test window", count == 1,
+            # (another Notepad window may be open too: that's fine, both must list it)
+            check(f"  ...and it found the Notepad test window",
+                  sum("test.txt" in window["title"] for window in answers["Rust"]["windows"]) == 1,
                   "is the Notepad test window (scratch/test.txt) open?")
 
     write_config({"allow": [{"program": "notepad.exe", "title_contains": "test.txt"}]})

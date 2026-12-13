@@ -3163,3 +3163,13 @@ resizing and for coming to the front when chosen there are only the automatic ch
 
 The windows jumped to their new place when the mouse was let go. That is this PC's Windows setting ("Show window
 contents while dragging" is off). With the setting on, dragging has not been tried.
+
+**Second full run on the exact 1.3.0 file:** 30 of 31 test files, 605 checks OK, 2 not. `test_frame_focus` passes
+now (9 of 9). Idle: 0 s of CPU in 30 s, 9.9 MB.
+
+**The 2 checks:** they expected exactly one Notepad window and found two. Both versions of Mime gave the same list,
+so a second window really was open for a moment. No test starts another Notepad; who opened it isn't known.
+The mouse or keyboard was used three times during the run. The check now looks for the test window itself instead
+of counting. That corrected check has not been run with Notepad yet.
+
+**Together:** every check passed on the exact file in at least one of the two runs, but no single run was clean.

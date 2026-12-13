@@ -25,3 +25,4 @@ Every full test run, newest last. Made with `tools/run_all_tests.py`.
 - [2026-12-13 14:09](2026-12-13_1409.md) - 29/30 tests passed - before 1.2.0: settings window and Resume
 - [2026-12-13 14:19](2026-12-13_1419.md) - 30/30 tests passed - the exact mime.exe of 1.2.0
 - [2026-12-13 17:10](2026-12-13_1710.md) - 30/31 tests passed - The exact mime.exe of 1.3.0 (SHA-256 e73ef551...), hands off
+- [2026-12-13 17:38](2026-12-13_1738.md) - 30/31 tests passed - The exact mime.exe of 1.3.0 (SHA-256 e73ef551...), hands off, second run
