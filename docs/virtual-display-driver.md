@@ -1,5 +1,7 @@
 # Virtual Display Driver – install and uninstall
 
+**This is optional.** Mime works without it: see step 3 in [INSTALL.md](../INSTALL.md).
+
 Mime does **not** contain a display driver. For the virtual monitor it
 uses the existing, signed, MIT-licensed **Virtual Display Driver**
 (github.com/VirtualDrivers/Virtual-Display-Driver).

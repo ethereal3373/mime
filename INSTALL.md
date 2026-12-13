@@ -3,15 +3,14 @@
 **For the person:** paste the link of this repository into Claude Code and say
 **"install this"**. Claude Code does the installing itself. You only:
 
-1. **answer one question** at the start (and a second one if a display driver
-   is needed)
-2. **say which apps** Claude may use (for example "Notepad"), and where your own
+1. **say yes** at the start, and what you want to use Mime for
+2. **say which apps** Claude may use (for example "Notepad"), or where your own
    projects are, if Claude builds games or apps for you
-3. **click "Yes"** on a Windows prompt and one button in an installer, *only
-   if* a display driver is needed
-4. **restart Claude Code once** at the end
+3. **restart Claude Code once** at the end
 
-It takes about 5 minutes.
+It takes about 3 minutes and needs no administrator rights. Only if you want Claude to
+have a screen of its own, a free display driver is installed too: that takes one more
+question and a "Yes" on a Windows prompt.
 
 ---
 
@@ -27,8 +26,8 @@ It takes about 5 minutes.
   reply. Then wait for their answer. Never mix a hand-needed step with
   explanations.
 - **Ask once, at the start** (step 1), for permission to install everything.
-  Ask again only for the display driver, because it needs admin rights. Don't
-  ask before each small step.
+  Ask again only for the virtual screen (step 3), because its driver needs admin
+  rights. Don't ask before each small step.
 - **Keep updates short:** one line per finished step, e.g. "✓ Mime downloaded".
 - **You don't need to clone or review the repository:** the commands below
   fetch what they need. If the person asks, you may read the code first.
@@ -83,10 +82,22 @@ if ($claude) { & $claude plugin list 2>$null | Select-String 'mime' }
 >    that list later**. Only you can, by hand or with Ctrl+Alt+F11.
 >
 > Everything can be removed again: the steps are in the "Uninstall" section of
-> INSTALL.md, and I can do it for you. If a virtual display driver is also
-> needed, I'll ask you separately.
+> INSTALL.md, and I can do it for you. No admin rights are needed.
 >
-> **Shall I go ahead?**
+> **Shall I go ahead? And what do you want to use Mime for?**
+> - **A: games or apps I build for you.** I run and test them on an invisible desktop.
+> - **B: apps you already have**, such as Notepad, Word or Excel.
+> - **C: both.**
+
+Remember the answer: it decides which of the steps 3, 4 and 4a you need.
+
+| Answer | Step 3 (virtual screen) | Step 4 (apps) | Step 4a (projects) |
+|---|---|---|---|
+| **A** | skip | skip | yes |
+| **B** | yes | yes | skip |
+| **C** | yes | yes | yes |
+
+If they only say "yes", ask once more for A, B or C.
 
 ## Step 2 – Download Mime and run its setup check
 
@@ -115,30 +126,34 @@ page." Don't fall back to another download. The plugin later uses this same
 file, and checks its fingerprint again every time it starts it.
 
 Read the lines:
-- **Agent screen FAIL:** there is no virtual monitor yet. Go to step 3.
-  Otherwise skip step 3.
+- **Agent screen NOTE** ("No virtual screen"): normal, Mime works without one.
+  If it says OK, the PC has one already: skip step 3.
 - **Hotkeys FAIL:** another program uses Ctrl+Alt+F12. Tell the person:
   "Another program uses Ctrl+Alt+F12, which Mime needs as its stop
   key. Please close that program and tell me when it's done."
 - **Config NOTE** (no windows allowed): normal. Step 4 deals with it.
 - **Any other FAIL:** stop, and show the person that line and its "->" advice.
 
-## Step 3 – The virtual monitor (only if the check said Agent screen FAIL)
+## Step 3 – The virtual screen (optional)
+
+Skip this step if the person answered **A**, or if the check said Agent screen OK.
 
 ✋ **HAND NEEDED.** Ask:
 
-> Mime needs a virtual monitor: a screen that only I use, so I don't
-> get in your way. For that I'll install the free, signed, open-source
-> **Virtual Display Driver**
-> (github.com/VirtualDrivers/Virtual-Display-Driver).
+> One choice: do you want me to have **a screen of my own**?
+> - **Without it**, I work in your apps where they are on your screen. Your mouse
+>   and keyboard stay yours, but you see the window change while I work in it.
+> - **With it**, I move the window to a virtual screen while I work, and back
+>   when I'm done. You can watch it in a small preview.
 >
-> Windows will ask you to allow it (admin rights). To remove it later:
-> Device Manager → Display adapters → right-click "Virtual Display Driver" →
-> Uninstall device.
+> For that I'd install the free, signed, open-source **Virtual Display Driver**
+> (github.com/VirtualDrivers/Virtual-Display-Driver). Windows will ask you to
+> allow it (admin rights). To remove it later: Device Manager → Display
+> adapters → right-click "Virtual Display Driver" → Uninstall device.
 >
-> **Shall I install it?**
+> **Shall I install it?** You can also add it any time later.
 
-On yes, download **this exact version** and check it twice: its checksum
+On no, go on with step 4. On yes, download **this exact version** and check it twice: its checksum
 must match, and its signature must be valid.
 
 ```powershell
@@ -188,23 +203,25 @@ for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
   $ready = [bool]($report.checks | Where-Object { $_.check -eq 'Agent screen' -and $_.status -eq 'OK' })
   if (-not $ready) { Start-Sleep 10 }
 }
-"virtual monitor ready: $ready"
+"virtual screen ready: $ready"
 ```
 
 If after 10 minutes there is still no
-virtual monitor, tell the person:
+virtual screen, tell the person:
 
 > I don't see the new screen yet. In Virtual Driver Control, does it say
 > **Driver online**? If it does, set "Virtual displays" to **1** and tell me.
 
-When it is ready, tell them: "✓ Virtual monitor ready." The person may move
+When it is ready, tell them: "✓ Virtual screen ready." The person may move
 it in Windows Settings → Display, but doesn't have to.
 
 ## Step 4 – Which apps may I use?
 
+Skip this step if the person answered **A**.
+
 ✋ **HAND NEEDED.** Ask:
 
-> Which apps may I use on my screen? For example: **Notepad** or **Paint**.
+> Which apps may I use? For example: **Notepad** or **Paint**.
 > You can change this later in Mime's settings window.
 >
 > Good to know: in Chrome, Edge and similar apps I can only look (take
@@ -263,18 +280,20 @@ $cfg.allow = $rules
 (The config file was created by the check in step 2. Write it with
 `WriteAllText` as above: Mime can't read a file with a BOM.)
 
-## Step 4a – Do I build games or apps for you?
+## Step 4a – The games and apps I build for you
+
+Skip this step if the person answered **B**.
 
 ✋ **HAND NEEDED.** Ask:
 
-> Do you let me build **games or apps with a window**? Then I can test them on an
-> invisible desktop, so they never open on your screen. For that I need to know:
+> To test what I build on the invisible desktop, so it never opens on your screen,
+> I need to know:
 > 1. the **folder** your projects are in, for example `C:\Users\you\projects`
 > 2. what they run with, for example **Godot** or **Python**
 >
-> If not, just say **no**. You can add this later in Mime's settings window.
+> You can change this later in Mime's settings window.
 
-On "no", go on with step 4b. Otherwise find the full paths:
+Find the full paths:
 
 - **The folder:** it must exist. A whole drive, the person's user folder and Windows'
   own folders are refused by Mime: ask for the projects' own folder.
@@ -382,7 +401,7 @@ Before asking, tell the person what Mime gives them (short), then:
    `& "$env:LOCALAPPDATA\mime\bin\mime-1.3.0.exe" check`. Server should
    say *"Already running in a Claude Code session"*, and the result should be
    *ready*.
-3. **Call `list_windows`.** If it's empty, the allowed apps aren't open.
+3. **Call `list_windows`.** If it's empty, that's normal after answer **A**. Otherwise the allowed apps aren't open.
    That's fine. On this first start, its note lists the apps from step 4 as
    "new since the last start", and the PC plays a short sound. That is
    expected: Mime points out every allow rule it hasn't seen
@@ -392,13 +411,13 @@ Before asking, tell the person what Mime gives them (short), then:
 
 > ✓ Mime is installed.
 >
-> **Try it:** open Notepad and say *"Use Mime to write a shopping list in Notepad"*. I'll do it on my own screen while you keep working.
+> *(only if they allowed an app; name one they allowed)* **Try it:** open Notepad and say *"Use Mime to write a shopping list in Notepad"*. I'll do it in the background while you keep working.
 >
 > *(only if they named a project folder)* Games and apps I build there now open on an invisible desktop. Press **Ctrl+Alt+F10** to watch, and **Open on my screen** there to play.
 >
 > **Your keys:**
 > - **Ctrl+Alt+F12**: stop me at once (windows go back to you)
-> - **Ctrl+Alt+F10**: show/hide the preview of my screen (it has a Stop button)
+> - **Ctrl+Alt+F10**: show/hide the preview, where you can watch me (it has a Stop button)
 > - **Ctrl+Alt+F11**: allow the window in front, until Claude Code closes
 >
 > **Settings** in the preview shows what I may use. There you add or remove apps and project folders, and press **Resume** after a stop.
@@ -444,7 +463,7 @@ if (Test-Path $settingsPath) {
 }
 ```
 
-**The display driver.** ✋ HAND NEEDED, because it needs admin rights. Show this:
+**The display driver** (only if it was installed). ✋ HAND NEEDED, because it needs admin rights. Show this:
 
 > 1. Right-click Start → **Device Manager**.
 > 2. Open **Display adapters**, right-click **Virtual Display Driver** → **Uninstall device**.

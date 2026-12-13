@@ -19,15 +19,15 @@
 </p>
 
 Other computer-use tools take over your screen: the mouse moves by itself,
-windows jump to the front, and you wait until they finish. Mime gives
-Claude Code a monitor of its own, so it can work in your desktop apps while
-you keep using yours.
+windows jump to the front, and you wait until they finish. Mime lets
+Claude Code work in your desktop apps in the background, if you like on a virtual
+screen of its own, while you keep using your PC.
 
 | | Usual computer-use tools | Mime |
 |---|---|---|
 | **Your mouse** | Moves by itself | Never touched |
 | **Your typing** | Windows jump to the front and catch your keys | Stays in your app: 193 of 193 key presses arrived in the test |
-| **Your screen** | Taken over until the agent finishes | Untouched: the agent works on its own virtual monitor |
+| **Your screen** | Taken over until the agent finishes | Nothing jumps to the front. With the optional virtual screen, the agent's windows aren't on yours at all |
 | **Which apps** | Anything on screen | Only the windows you allow |
 
 And when Claude Code **builds a game or app for you**, it tests it on an invisible
@@ -42,8 +42,8 @@ use Claude in Chrome instead: here, browsers can only be looked at (see
 
 > **One sentence is enough:** paste this repository's link into Claude Code
 > and say "install this". Claude Code follows [INSTALL.md](INSTALL.md) and
-> does the work itself. You answer one question, name the apps it may use,
-> and restart Claude Code once.
+> does the work itself. You say what you want to use it for, name your apps or project
+> folder, and restart Claude Code once. No administrator rights needed.
 >
 > Claude Code: read and follow [INSTALL.md](INSTALL.md).
 
@@ -56,12 +56,12 @@ Once it's installed, you ask Claude Code something like:
 Then Claude Code:
 
 1. Sees only the windows you allowed.
-2. Moves the window to its own virtual monitor, without bringing it to the
-   front.
+2. Moves the window to its own virtual screen, without bringing it to the
+   front. (Without that optional screen, it works in the window where it is.)
 3. Looks at it with screenshots, then clicks, types, scrolls and presses
    keys with background messages only, never with your real mouse or
    keyboard.
-4. Moves the window back exactly where it was when it's done.
+4. Moves the window back exactly where it was when it's done, if it moved it.
 
 Meanwhile, you keep working. In the project's "Done test", the user typed
 nonstop while Claude Code filled in and saved a file: all 193 key presses
@@ -113,7 +113,7 @@ project folders and the engines they need, such as `Godot.exe` or `python.exe`.
 |---|---|
 | **Ctrl+Alt+F11** | Allows the window that is in front until Claude Code closes, or removes it again. A "ding" confirms. |
 | **Ctrl+Alt+F12** | Stops everything and puts moved windows back. It stays stopped until you press **Resume** in the [settings](#settings). |
-| **Ctrl+Alt+F10** | Shows or hides the preview, a small window with the agent's screen live. |
+| **Ctrl+Alt+F10** | Shows or hides the preview, a small window where you can watch Claude live (its virtual screen, or the program it runs hidden). |
 
 The preview opens by itself when Claude moves a window to its screen:
 
@@ -244,10 +244,12 @@ Windows gives the desktop app a private copy of such folders. So a file you see 
   1 MB), attached to each [release](https://github.com/ethereal3373/mime/releases).
   The plugin downloads it once and checks its SHA-256 fingerprint before
   every start, so a changed file never runs.
-- **The Virtual Display Driver:**
-  [VirtualDrivers/Virtual-Display-Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver),
+- **Optional, a screen of its own for Claude:** the
+  [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver),
   free, open source and signed. Installing it needs administrator rights
-  once. Mime doesn't contain a driver of its own.
+  once. You only need it if Claude works in your own apps and you don't want to see
+  their windows meanwhile. Games and apps Claude builds never need it. Mime doesn't
+  contain a driver of its own.
 - **Resource use:** 0 % CPU while idle, and about 19 MB of memory.
 
 <details>
@@ -273,11 +275,12 @@ Windows gives the desktop app a private copy of such folders. So a file you see 
 
 [INSTALL.md](INSTALL.md) has every step with its commands. In short:
 
-1. Install the Virtual Display Driver, which needs administrator rights:
-   see [docs/virtual-display-driver.md](docs/virtual-display-driver.md).
-2. In Claude Code, type
+1. In Claude Code, type
    `/plugin install mime --marketplace ethereal3373/mime`.
-3. Restart Claude Code, then allow a window with Ctrl+Alt+F11.
+2. Restart Claude Code, then allow a window with Ctrl+Alt+F11.
+3. Only if you want a virtual screen for Claude: install the Virtual Display Driver,
+   which needs administrator rights, see
+   [docs/virtual-display-driver.md](docs/virtual-display-driver.md).
 4. Check everything. Every line should say OK (or NOTE) and end with
    "RESULT: ready". (The plugin downloaded `mime.exe` at its first start.) In the
    desktop app, ask Claude to run it: only the app finds its private copy there.
@@ -297,7 +300,7 @@ Windows gives the desktop app a private copy of such folders. So a file you see 
 3. Remove the rules `Edit(~/AppData/Local/mime/**)` and
    `Edit(~/AppData/Local/Packages/Claude_*/LocalCache/Local/mime/**)` from
    `permissions.deny` in `%USERPROFILE%\.claude\settings.json`.
-4. To remove the driver too, see
+4. If you installed the driver, to remove it too, see
    [INSTALL.md → Uninstall](INSTALL.md#uninstall).
 
 ## If something goes wrong
