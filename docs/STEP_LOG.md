@@ -3271,3 +3271,19 @@ click) are no longer done. Before, Mime ignored the cancelling and did them anyw
 
 **Tested:** `tests/test_wait.py`, 32 checks: hidden programs, a window of the user's (never in front), Stop, Esc, and closing
 Claude Code during a wait. Not tested: real apps such as Word or Chrome.
+
+## Version 1.4.0, before publishing (2026-12-13)
+
+**In it:** install without the driver, `wait_for_change`, and cancelling with Esc.
+
+**The full hands-off run** on the exact release file ([report](test-results/2026-12-13_2057.md)): 625 checks OK, none failed, 32 of 33
+test files passed. Notepad's corrected check ran for the first time and passed. Idle: 0 s of CPU in 30 s, 9.9 MB.
+
+**The one that didn't:** `test_frame_focus` stopped before its first check, because Windows didn't let the test's own window
+come to the front (the test needs that to start). Run alone right afterwards, on the same code, it passed 3 of 3 times, 9 checks
+each. Probably the same happened before 1.3.0.
+
+**A Windows setting looked at on the way:** on the user's PC, the window in front is protected "forever" from others that want to come
+forward (normally 200 seconds), which may be why that test sometimes can't start. Mime doesn't set this, but it locks the front
+for a few milliseconds before a click, so this was checked: on a fresh GitHub computer the value is 200000 ms before
+and after each of seven tests (`tools/front_lock.py`). So it doesn't come from Mime; what set it on this PC is not known.
