@@ -27,7 +27,8 @@ jobs:
         run: |
           cargo build --release --manifest-path rust/Cargo.toml
           (cd rust && cargo build --release --features fake-clicks-for-tests --target-dir target/for-tests)
-          cargo test --release --manifest-path rust/Cargo.toml 2>&1 | tail -15
+          cargo test --release --no-run --manifest-path rust/Cargo.toml
+          python tools/as_normal_user.py cargo test --release --manifest-path rust/Cargo.toml 2>&1 | tail -15 || true
       - name: The tests
         shell: bash
         env:
