@@ -28,7 +28,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SB_THUMBTRACK, SB_TOP, SB_VERT, SCROLLBAR_COMMAND, SCROLLINFO, SIF_ALL, SIF_PAGE, SIF_POS, SIF_RANGE, SPI_GETWORKAREA,
     SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer,
     SetWindowPos, ShowWindow, SystemParametersInfoW, TranslateMessage, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND,
-    WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SIZE, WM_TIMER,
+    WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCLBUTTONDOWN, WM_MOUSEWHEEL, WM_PAINT, WM_SIZE, WM_TIMER,
     WM_VSCROLL, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW, WS_VSCROLL,
 };
 use windows::core::w;
@@ -618,6 +618,7 @@ unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPA
         }
         WM_ERASEBKGND => LRESULT(1), // we paint everything: no flicker
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize), // a click must not take the focus
+        WM_NCLBUTTONDOWN => look::frame_pressed(hwnd, wparam, lparam), // nor moving and sizing
         WM_LBUTTONDOWN => {
             if win32::real_click() {
                 let (x, y) = place_of(lparam);

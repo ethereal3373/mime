@@ -3124,3 +3124,17 @@ automatic tests cover them, and the try before 1.2.0 did with the old look.
 **To look into:** the Settings window was in front for 15 seconds, without a Windows dialog being
 open. Mime's windows should never take the keyboard, even when clicked. A guess, not checked yet:
 moving or resizing a window by its frame makes Windows activate it. To find out: does 1.2.0 do it too?
+
+## Moving Mime's windows doesn't take the keyboard
+
+**Found:** pressing the title bar or an edge of a Mime window makes Windows activate it, although
+the window refuses the focus in every other way. Version 1.2.0 does it too, so it isn't from the new look.
+
+**Fixed:** while the user moves or sizes a window, Mime answers "no" when Windows wants to activate it
+(`frame_pressed` in `rust/src/look.rs`). On the taskbar and with Alt+Tab it still comes to the front.
+
+**The test** `tests/test_frame_focus.py`: 9 of 9 checks pass; with 1.2.0 the three frame checks fail, as they should.
+
+**Not proven yet:** the presses in the test are posted messages. With them the old version became
+active, but did not come to the front as in the user's try. So a real mouse must still show that
+it stays behind now, and that dragging works as before.

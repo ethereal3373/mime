@@ -8,7 +8,7 @@
 
 use std::time::Instant;
 
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute,
 };
@@ -19,11 +19,13 @@ use windows::Win32::Graphics::Gdi::{
     HFONT, HGDIOBJ, OUT_DEFAULT_PRECIS, SRCCOPY, SelectObject, SetBkMode, SetTextColor, SetViewportOrgEx, TRANSPARENT,
 };
 use windows::Win32::UI::Controls::{SetWindowThemeAttribute, WTA_NONCLIENT, WTA_OPTIONS, WTNCA_NODRAWCAPTION, WTNCA_NODRAWICON};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    KillTimer, MINMAXINFO, PostMessageW, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer,
-    SystemParametersInfoW, WM_TIMER,
+    CallNextHookEx, DefWindowProcW, HCBT_ACTIVATE, HWND_TOP, KillTimer, MINMAXINFO, PostMessageW, SPI_GETCLIENTAREAANIMATION,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer, SetWindowPos, SetWindowsHookExW,
+    SystemParametersInfoW, UnhookWindowsHookEx, WH_CBT, WM_NCLBUTTONDOWN, WM_TIMER,
 };
 use windows::core::{BOOL, w};
 
@@ -97,6 +99,30 @@ pub fn dpi_of(hwnd: HWND) -> i32 {
 pub unsafe fn smallest(lparam: LPARAM, width: i32, height: i32) {
     let info = unsafe { &mut *(lparam.0 as *mut MINMAXINFO) };
     info.ptMinTrackSize = POINT { x: width, y: height };
+}
+
+/// WM_NCLBUTTONDOWN: the user takes the title bar or an edge with the mouse.
+/// Windows moves and sizes the window as always, but it would also make it the
+/// active one, and the keyboard must stay with the program the user works in.
+/// So Windows asks first (a "hook", only for this thread and only until the
+/// mouse button is up), and the answer is no. The taskbar and Alt+Tab still work.
+pub fn frame_pressed(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    unsafe {
+        let _ = SetWindowPos(hwnd, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE); // above the others
+        let hook = SetWindowsHookExW(WH_CBT, Some(dont_activate), None, GetCurrentThreadId());
+        let answer = DefWindowProcW(hwnd, WM_NCLBUTTONDOWN, wparam, lparam); // until the button is up
+        if let Ok(hook) = hook {
+            let _ = UnhookWindowsHookEx(hook);
+        }
+        answer
+    }
+}
+
+unsafe extern "system" fn dont_activate(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HCBT_ACTIVATE as i32 {
+        return LRESULT(1); // no
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
 // --- fonts -------------------------------------------------------------------------------
