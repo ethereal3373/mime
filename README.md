@@ -7,7 +7,7 @@
   <a href="#requirements"><img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6" alt="Windows 10 | 11"></a>
   <a href="INSTALL.md"><img src="https://img.shields.io/badge/Claude%20Code-plugin-D97757" alt="Claude Code plugin"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/MCP-server-555" alt="MCP server"></a>
-  <a href="docs/test-results/README.md"><img src="docs/assets/tests-badge.svg" alt="Tests: 548 checks passing"></a>
+  <a href="docs/test-results/README.md"><img src="docs/assets/tests-badge.svg" alt="Tests: 594 checks passing"></a>
 </p>
 
 <p align="center">
@@ -17,10 +17,6 @@
   <a href="#what-works-and-what-doesnt">What works</a> ·
   <a href="#if-something-goes-wrong">Help</a>
 </p>
-
-> **Coming next:** this page already describes version 1.2.0 (the **Settings** button and
-> **Resume**), which is being tested. For the current release, see
-> [its own guide](https://github.com/ethereal3373/mime/blob/v1.1.1/README.md).
 
 Other computer-use tools take over your screen: the mouse moves by itself,
 windows jump to the front, and you wait until they finish. Mime gives

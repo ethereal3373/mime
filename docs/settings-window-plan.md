@@ -1,6 +1,6 @@
 # Plan: a settings window, and "Resume" after a stop
 
-Written on 2026-12-12 for version 1.2.0. Steps 1 to 5 are done, and the guides of step 6 (2026-12-13).
+Written on 2026-12-12 for version 1.2.0. All steps are done (2026-12-13).
 
 **The goal:** nobody has to edit `config.json` by hand or restart Claude Code to allow
 an app or a project folder, and work can go on after the stop key. Only the user can
@@ -149,8 +149,7 @@ in. It counts as long as that Claude Code runs.
 
 - **The user's short try with a real mouse:** done on 2026-12-13, everything worked (see
   the step log).
-- **Hands-off:** the full test run.
-- **At the release:** remove the "Coming next" note at the top of the README.
+- **Hands-off:** the full test run, done on 2026-12-13: 594 checks, all passed.
 
 ## Decisions for the user
 

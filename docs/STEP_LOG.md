@@ -3090,3 +3090,11 @@ program names and how many entries there were.
 
 The user looked at the list of open windows too and found nothing odd. This closes the
 open question from step 1: the front now goes back after a dialog.
+
+## Version 1.2.0: the full test run and the release
+
+- **First run: 29 of 30 test files passed.** Three checks failed because they were out of
+  date: they expected the old Python version's preview to look exactly like the new one,
+  which now has a Settings button. They compare the STOP button now.
+- **Second run, on the exact file that is released: 30 of 30, 594 checks.**
+- **Idle:** 0 s CPU in 30 s, 9.2 MB.
