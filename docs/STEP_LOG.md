@@ -3207,3 +3207,8 @@ itself is still not tested.
 **Found there: a limit of the guard.** While a window with administrator rights is in front, Windows hides faked keys
 from every normal program, so also from Mime's guard (three checks failed). With a normal window in front it
 catches them: 42 of 42 of Rust's own tests pass. Mime never fakes input anyway; the guard is the second check.
+
+**A really scaled screen: works.** With the user's OK, the virtual screen was set to 150 %, 125 % and back to 100 %. 13 of 13
+checks: both windows grow to 150 % there and get their old size back on a normal screen, a button there does its job, a change
+of the scaling while the window is open counts at once, and the tests for watching, the settings and playing pass
+with the agent's screen at 150 %. The pictures are sharp, nothing is cut off. (The windows were moved by the test, not by hand.)
