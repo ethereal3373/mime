@@ -1,6 +1,6 @@
 # Plan: a settings window, and "Resume" after a stop
 
-Written on 2026-12-12 for version 1.2.0. Nothing of this is built yet.
+Written on 2026-12-12 for version 1.2.0. Step 1 is done (2026-12-13).
 
 **The goal:** nobody has to edit `config.json` by hand or restart Claude Code to allow
 an app or a project folder, and work can go on after the stop key. Only the user can
@@ -40,7 +40,7 @@ The preview (Ctrl+Alt+F10) gets a **Settings** button. It opens this window:
 
 | Question | Answer |
 |---|---|
-| Can Mime tell the user's click from a faked one? | **Partly tested.** Windows can say where a click came from (`GetCurrentInputMessageSource`). Click and key messages sent by a program came back as "unknown", not "hardware". Clicks faked another way should come back as "injected"; that is from Microsoft's documentation, not tested. A real click is tested in step 1. |
+| Can Mime tell the user's click from a faked one? | **Yes, for click messages.** Windows can say where a click came from (`GetCurrentInputMessageSource`). The user's real clicks came back as "hardware", and click messages sent by another program as "unknown". Clicks faked another way (with `SendInput`) should come back as "injected"; that is from Microsoft's documentation, not tested, because Mime never fakes input on the user's screen. |
 | Can settings change while Mime runs? | Not today: they are read once, at the start. Step 2 changes that. |
 | Can a stop be undone? | Not today: nothing clears it while Mime runs. |
 | Does a stop last until Claude Code restarts, as the guides say? | **Not always.** The stop is only kept in Mime's memory. Since 1.1.0, Claude Code starts Mime again by itself if Mime was ended, and a new Mime isn't stopped. Step 5 fixes that. |
@@ -84,7 +84,28 @@ Each step is tested, committed and pushed, then we stop for an OK.
 | **5. Resume** | The Resume button. And a stop stays, even if Mime is ended and started again. | Yes |
 | **6. Finish** | Guides, the full hands-off test run, idle measurement, and 1.2.0 after a separate OK. | Hands-off for the test run only |
 
+## Results of step 1
+
+Tried with `rust/examples/settings_spike.rs`, a small window that isn't part of Mime.
+It ran from inside the Claude desktop app, as Mime does.
+
+| What | Result |
+|---|---|
+| The window opens | Chrome was in front and stayed in front |
+| 9 click messages from another program, sent in 3 ways | All ignored |
+| The user's real clicks on all 3 buttons | All counted; the first two left Chrome in front |
+| Windows' folder dialog | Works, and gives the folder's full path |
+| Mime's own focus check while the dialog opened | Stayed quiet; it only noted that another program came to the front |
+| "Allow" after choosing | Accepted, with a real click |
+
+**One thing to solve in step 4:** after the folder dialog closed, the test window was in
+front instead of Chrome, although it never takes the focus itself. The settings window
+has to give the front back to the program that had it before.
+
 ## Decisions for the user
+
+Both were accepted as suggested (2026-12-12).
+
 
 1. **When may Resume be used?** Suggested: only after the user's own stop (key or button).
    If Mime stopped itself because an action broke a rule, it stays stopped until

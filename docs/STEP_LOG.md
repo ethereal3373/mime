@@ -2940,3 +2940,18 @@ shared folders, so Windows quietly gives them their own. The app doesn't notice.
 prints a line. A program asked only for its version or help is now left alone.
 
 **Released as 1.1.1** (2026-12-12), after 183 checks on exactly the published `mime.exe`.
+
+## Settings window, step 1: trying the risky parts
+
+The plan is in [settings-window-plan.md](settings-window-plan.md). Before building the
+real window, a small test window answered the open questions:
+- **Only real clicks count.** Nine click messages sent by another program were ignored,
+  and the user's own three clicks counted. Windows itself says where a click came from.
+- **The normal folder dialog works**, also from inside the Claude desktop app.
+- **Mime's own focus check isn't disturbed** when that dialog opens.
+- **Found:** after the dialog closes, the window is left in front. The real one has to
+  give the front back to the program the user was in (step 4).
+
+Mime itself hasn't changed in this step, so no idle measurement.
+
+*Spike:* a small throwaway program that answers one question before the real work starts.
