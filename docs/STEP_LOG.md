@@ -3181,3 +3181,29 @@ both full runs used. The badge shows the 605 checks that passed in the second ru
 
 **On the user's PC since 2026-12-13:** checked after the restart. 1.3.0 runs, it is the published file (same SHA-256), the
 settings are kept, and a hidden test program started, was seen and was stopped without showing on the screens.
+
+## The open items after 1.3.0
+
+**The rare crash: a bug in Python, not in Mime.** Found by repeating small programs thousands of times:
+
+| Program | Crashes while closing |
+|---|---|
+| One line of plain Python: `platform.machine()` (it asks Windows through WMI) | 2 of 2000 (Python 3.15), 3 of 1500 (3.13) |
+| The setup check of the old Python version, which used that line | 8 of 1000 |
+| The same check without that line | 0 of 2500 |
+| Plain `tkinter` (opens and closes a window), no Mime code | 1 of 7000 |
+
+- The setup check doesn't use that line any more.
+- The focus test uses `tkinter`. That fits its one crash, but that crash itself left no details.
+- `mime.exe` uses no Python, so users never had this.
+
+**Windows 10: tested on its closest relative.** GitHub has no Windows 10 computers, but free ones with Windows Server
+2022 (build 20348: the same generation, without Windows 11's window colours). The job is
+`.github/workflows/windows-server-2022.yml`. Both windows, the settings, hidden programs, playing them and
+the focus fix work there. The pictures look the same, except that the title bar is a slightly lighter grey and
+the scroll bar is the older, wider one. Not testable there: everything that needs the virtual screen. Windows 10
+itself is still not tested.
+
+**Found there: a limit of the guard.** While a window with administrator rights is in front, Windows hides faked keys
+from every normal program, so also from Mime's guard (three checks failed). With a normal window in front it
+catches them: 42 of 42 of Rust's own tests pass. Mime never fakes input anyway; the guard is the second check.
