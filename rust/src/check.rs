@@ -10,7 +10,7 @@
 //!                    the Rust version needs no Python)
 //!   3. Config        %LOCALAPPDATA%\mime\config.json readable, and how many
 //!                    windows are allowed
-//!   4. Agent screen  the virtual monitor (Virtual Display Driver) is there
+//!   4. Agent screen  the virtual screen, if there is one (it is optional)
 //!   5. Hotkeys       Ctrl+Alt+F12 / F11 / F10 are free (or held by a running
 //!                    Mime, which is fine)
 //!   6. Server        the MCP server starts and offers its 14 tools
@@ -36,7 +36,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::core::w;
 
-use crate::monitors::agent_monitor;
+use crate::monitors::{agent_monitor, named_monitor};
 use crate::paths;
 use crate::projects::Projects;
 use crate::safety::{self, Safety};
@@ -203,12 +203,18 @@ fn check_agent_screen() -> Outcome {
             Err(error) => return ("FAIL", format!("The check itself failed: {error}"), "Report this on GitHub.".into()),
         }
     }
-    let monitor = path.and_then(|path| agent_monitor(&path));
-    match monitor {
+    let named = path.as_ref().map(|path| named_monitor(path)).unwrap_or_default();
+    match path.and_then(|path| agent_monitor(&path)) {
+        None if !named.is_empty() => (
+            "NOTE",
+            format!("The screen named in config.json (agent_monitor) is not there: {named}"),
+            "Correct or remove that line. Until then Claude works in your apps' windows where they are.".into(),
+        ),
         None => (
-            "FAIL",
-            "No virtual monitor found.".into(),
-            "Install the Virtual Display Driver (see INSTALL.md), or name a monitor in config.json with \"agent_monitor\"."
+            "NOTE",
+            "No virtual screen. Mime works without one.".into(),
+            "Games and apps Claude builds run hidden either way. Your own apps stay on your screen while Claude works \
+             in them. To give Claude a screen of its own: INSTALL.md, \"The virtual screen\"."
                 .into(),
         ),
         Some(m) => ok(format!(

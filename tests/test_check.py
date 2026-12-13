@@ -77,7 +77,16 @@ def main():
 
     use_config(json.dumps({"allow": [], "agent_monitor": "\\\\.\\DISPLAY99"}))
     screen = check.check_agent_screen()
-    results.append(("no virtual monitor: FAIL", screen[0] == "FAIL" and "INSTALL.md" in screen[2], screen[0]))
+    results.append(("a screen named in the settings that isn't there: NOTE, and which one",
+                    screen[0] == "NOTE" and "DISPLAY99" in screen[1], screen[0]))
+    use_config(json.dumps({"allow": []}))
+    real, check.agent_monitor = check.agent_monitor, lambda path: None       # a PC without the virtual screen
+    screen = check.check_agent_screen()
+    report = by_name(check.run_checks())
+    check.agent_monitor = real
+    results.append(("no virtual screen: only a NOTE, Mime is ready",
+                    screen[0] == "NOTE" and "INSTALL.md" in screen[2] and all(r["status"] != "FAIL" for r in report.values()),
+                    screen[0]))
 
     taken = user32.RegisterHotKey(None, 0xBEEF, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F12)
     hotkeys = check.check_hotkeys()

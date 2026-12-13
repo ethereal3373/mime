@@ -369,7 +369,7 @@ fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, mar
                 if moved.is_ok() {
                     preview::follow(0); // the agent's screen again
                 }
-                if moved.is_ok() && preview_mode(safety) == "when_used" {
+                if moved.as_ref().is_ok_and(|text| text != actions::NOT_MOVED) && preview_mode(safety) == "when_used" {
                     preview::show(); // so the user can watch the agent work
                 }
                 moved.map(Answer::Text)

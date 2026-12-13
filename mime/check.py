@@ -9,7 +9,7 @@ It looks at, in this order:
   2. Python        3.13 or newer
   3. Config        %LOCALAPPDATA%\\mime\\config.json readable, and how
                    many windows are allowed
-  4. Agent screen  the virtual monitor (Virtual Display Driver) is there
+  4. Agent screen  the virtual screen, if there is one (it is optional)
   5. Hotkeys       Ctrl+Alt+F12 / F11 / F10 are free (or held by a running
                    Mime, which is fine)
   6. Server        the MCP server starts and offers its 8 tools
@@ -30,7 +30,7 @@ import threading
 from ctypes import wintypes
 
 from . import paths
-from .monitors import agent_monitor, safe_python_args, safe_python_env
+from .monitors import agent_monitor, named_monitor, safe_python_args, safe_python_env
 from .safety import (MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_F10, VK_F11, VK_F12, is_blocked_program,
                      is_path, normal_path, running_as_admin, Safety)
 from .win32 import kernel32, user32
@@ -135,10 +135,14 @@ def check_config():
 
 def check_agent_screen():
     monitor = agent_monitor(paths.config_path())
+    named = named_monitor(paths.config_path())
+    if monitor is None and named:
+        return ("NOTE", f"The screen named in config.json (agent_monitor) is not there: {named}",
+                "Correct or remove that line. Until then Claude works in your apps' windows where they are.")
     if monitor is None:
-        return ("FAIL", "No virtual monitor found.",
-                "Install the Virtual Display Driver (see INSTALL.md), or name a monitor in "
-                "config.json with \"agent_monitor\".")
+        return ("NOTE", "No virtual screen. Mime works without one.",
+                "Games and apps Claude builds run hidden either way. Your own apps stay on your screen while Claude "
+                "works in them. To give Claude a screen of its own: INSTALL.md, \"The virtual screen\".")
     return ("OK", f"{monitor['device']} ({monitor['adapter'] or 'from config'}), "
                   f"{monitor['width']}x{monitor['height']} at ({monitor['x']},{monitor['y']})", "")
 

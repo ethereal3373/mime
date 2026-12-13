@@ -102,11 +102,25 @@ def list_monitors():
     return monitors
 
 
+def place_for_windows():
+    """Where Mime's own windows open: the main screen's free area (left, top, right, bottom).
+    The tests name another screen with MIME_WINDOWS_ON, so they don't open over your work."""
+    wanted = os.environ.get("MIME_WINDOWS_ON", "").lower()
+    monitors = list_monitors()
+    named = [m for m in monitors if wanted and m["device"].lower() == wanted]
+    return (named or [m for m in monitors if m["primary"]])[0]["work"]
+
+
+def named_monitor(config_path=None):
+    """The screen named in config.json ("agent_monitor"), or "": the virtual one."""
+    if config_path and Path(config_path).exists():
+        return str(json.loads(Path(config_path).read_text(encoding="utf-8")).get("agent_monitor", ""))
+    return ""
+
+
 def agent_monitor(config_path=None):
     """The agent's screen, or None if there is none."""
-    wanted = ""
-    if config_path and Path(config_path).exists():
-        wanted = str(json.loads(Path(config_path).read_text(encoding="utf-8")).get("agent_monitor", ""))
+    wanted = named_monitor(config_path)
     for monitor in list_monitors():
         if wanted and monitor["device"].lower() == wanted.lower():
             return monitor

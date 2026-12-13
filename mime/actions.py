@@ -38,6 +38,12 @@ from .safety import Safety, Stopped
 from .win32 import user32, gdi32, kernel32
 
 
+# The virtual screen is optional: without it, Claude works in the window where it is.
+NOT_MOVED = ("Not moved: there is no agent screen here (the virtual screen is optional). That is fine: go on with the "
+             "window where it is, all other tools work there. The user may be using it, so tell them once which "
+             "window you work in.")
+
+
 class NotPossible(Exception):
     """This action can't be done in the background (no real-input fallback)."""
 
@@ -474,8 +480,7 @@ class Actions:
         self.safety.check(hwnd)
         monitor = agent_monitor(self.safety.config_path)
         if monitor is None:
-            raise NotPossible("There is no agent screen: the virtual monitor is not installed "
-                              "(and config.json names no agent_monitor).")
+            return NOT_MOVED                     # not an error: Claude would stop there
         try:
             message, guard = self._guarded(hwnd, lambda: self.mover.move_to(hwnd, monitor),
                                           prepare_input=False)

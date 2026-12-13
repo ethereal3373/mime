@@ -39,7 +39,7 @@ import sys
 from . import __version__
 from .mcp_stdio import StdioServer, Image, ToolError
 from .check import mark_server_running, try_take_lead
-from .actions import Actions, Activity, NotPossible, Violation
+from .actions import NOT_MOVED, Actions, Activity, NotPossible, Violation
 from .preview import PreviewControl
 from .monitors import Mover, restore_all
 from . import safety as safety_module
@@ -209,7 +209,7 @@ def move_to_agent_screen(window_id):
     """Move an allowed window onto the agent's own (virtual) monitor, so you can
     work in it without being in the user's way. It is not brought to the front."""
     message = _run("move_to_agent_screen", window_id)
-    if PREVIEW_MODE == "when_used":
+    if PREVIEW_MODE == "when_used" and message != NOT_MOVED:
         preview.show()                    # so the user can watch the agent work
     return message
 

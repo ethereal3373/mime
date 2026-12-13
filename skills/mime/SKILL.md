@@ -5,8 +5,8 @@ description: How to use the Mime tools (list_windows, screenshot_window, click, 
 
 # Using Mime
 
-Mime lets you operate Windows apps **in the background**, on your own
-virtual monitor, while the user keeps using their mouse and keyboard. It never
+Mime lets you operate Windows apps **in the background**, if there is one on your
+own virtual screen, while the user keeps using their mouse and keyboard. It never
 moves the user's cursor or takes the focus, and it can only touch windows the
 user allowed.
 
@@ -19,7 +19,10 @@ To run a game or app that **you are building**, use the skill `run-hidden` inste
    it is in front, or add a rule to their config file. You cannot allow windows
    yourself.
 2. `move_to_agent_screen`: put the window on your own screen, out of the user's
-   way. The user can watch in the preview window (Ctrl+Alt+F10).
+   way. The user can watch in the preview window (Ctrl+Alt+F10). If it answers
+   "Not moved", this PC has no virtual screen (it is optional): go on with the window
+   where it is, and tell the user once which window you work in. Don't ask them to
+   install anything.
 3. `screenshot_window`: look before every action and after anything that
    changes the screen. The picture's top-left pixel is x=0, y=0.
 4. Act:
@@ -31,7 +34,7 @@ To run a game or app that **you are building**, use the skill `run-hidden` inste
    - `scroll` scrolls at x, y.
 5. `screenshot_window` again to check the result.
 6. `move_back` when you are done, so the window returns exactly where the user
-   had it.
+   had it. (Not needed if it wasn't moved.)
 
 ## Rules
 

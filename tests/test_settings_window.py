@@ -25,6 +25,7 @@ import time
 from mime import win32
 from mime.actions import capture_pixels, encode_png
 from mime.check import server_running
+from mime.monitors import agent_monitor
 from tests import test_programs as base
 from tests import test_rust_server as rust
 from tests.test_programs import PROJECT, PYTHON
@@ -223,7 +224,8 @@ def main():
         check("  ...and Claude can use it at once", listed == [int(target)], listed)
         place = win32.window_rect(target)
         error, text, _ = mime.call("move_to_agent_screen", window_id=int(target))
-        check("  ...also on its own screen", not error and win32.window_rect(target) != place, text)
+        stays = agent_monitor() is None          # (no virtual screen here: then it goes on where it is)
+        check("  ...also on its own screen", not error and (win32.window_rect(target) == place) == stays, text)
         remove(hwnd, 1)
         check("removed again: the window comes back to its place", win32.window_rect(target) == place, (win32.window_rect(target), place))
         check("  ...and Claude can't use it any more", mime.call("list_windows")[2]["windows"] == []

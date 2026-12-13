@@ -45,15 +45,15 @@ use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect, GetMessageW, IDC_ARROW, KillTimer,
     LoadCursorW, MA_NOACTIVATE, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SWP_NOACTIVATE, SWP_NOZORDER,
-    SetWindowPos, SetWindowTextW, SPI_GETWORKAREA, SW_SHOWNOACTIVATE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer, ShowWindow,
-    SystemParametersInfoW, TranslateMessage, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ERASEBKGND,
+    SetWindowPos, SetWindowTextW, SW_SHOWNOACTIVATE, SetTimer, ShowWindow,
+    TranslateMessage, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ERASEBKGND,
     WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCLBUTTONDOWN, WM_PAINT, WM_SIZE, WM_TIMER, WNDCLASSW,
     WS_EX_APPWINDOW, WS_EX_DLGMODALFRAME, WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::look::{self, Canvas, FAINT, Fit, Fonts, LINE, PAGE, Pointer, RED, SOFT, SUNKEN, TEXT, YELLOW};
-use crate::monitors::{Monitor, agent_monitor};
+use crate::monitors::{Monitor, agent_monitor, place_for_windows};
 use crate::picture::{self, Frame};
 use crate::programs::Programs;
 use crate::safety::{Safety, Stop};
@@ -284,7 +284,7 @@ fn wide(text: &str) -> Vec<u16> {
 fn title(monitor: &Option<Monitor>) -> String {
     match monitor {
         Some(monitor) => format!("Mime - agent screen ({})", monitor.device.trim_start_matches(['\\', '.'])),
-        None => "Mime - no agent screen".into(),
+        None => "Mime".into(), // (the virtual screen is optional)
     }
 }
 
@@ -320,9 +320,7 @@ fn run(config_path: PathBuf, safety: Arc<Safety>, programs: Arc<Programs>, ready
             })
         });
         // bottom-right corner of the main screen's free area
-        let mut work = RECT::default();
-        let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut RECT as *mut _),
-                                      SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+        let work = place_for_windows();
         let Ok(hwnd) = CreateWindowExW(
             WS_EX_NOACTIVATE | WS_EX_APPWINDOW | WS_EX_DLGMODALFRAME, // (the last: no icon in the title bar)
             w!("MimePreview"),
@@ -690,7 +688,14 @@ fn draw_picture(state: &State, canvas: &mut Canvas, room: RECT) {
                 }
             }
         }
-        (None, None) => nothing(canvas, "No agent screen (virtual monitor not found)"),
+        (None, None) => {
+            // no virtual screen: only hidden programs are shown here
+            canvas.panel(room, radius, SUNKEN, LINE, thick);
+            let (middle, line) = ((room.top + room.bottom) / 2, (22.0 * scale) as i32);
+            canvas.text("Nothing to show yet", RECT { top: middle - line, bottom: middle, ..room }, state.fonts.normal, TEXT, Fit::Center);
+            let hint = "Programs Claude runs hidden appear here";
+            canvas.text(hint, RECT { top: middle, bottom: middle + line, ..room }, state.fonts.small, SOFT, Fit::Center);
+        }
     }
 }
 
@@ -777,7 +782,7 @@ mod tests {
 
     #[test]
     fn titles_like_python() {
-        assert_eq!(title(&None), "Mime - no agent screen");
+        assert_eq!(title(&None), "Mime");
         let monitor = Monitor {
             device: r"\\.\DISPLAY5".into(),
             adapter: String::new(),

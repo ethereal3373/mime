@@ -28,7 +28,7 @@ import time
 from ctypes import wintypes
 
 from . import win32
-from .monitors import agent_monitor
+from .monitors import agent_monitor, place_for_windows
 from .win32 import user32, gdi32, kernel32, LRESULT
 
 WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
@@ -173,12 +173,11 @@ class Preview:
             user32.RegisterClassW(ctypes.byref(window_class))
             _class_registered = True
         # bottom-right corner of the main screen's free area
-        work = wintypes.RECT()
-        user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work), 0)   # SPI_GETWORKAREA
+        _, _, work_right, work_bottom = place_for_windows()
         width, height = self.size
         self.hwnd = user32.CreateWindowExW(
             WS_EX_NOACTIVATE | WS_EX_APPWINDOW, "MimePreview", self._title(),
-            WS_OVERLAPPEDWINDOW, work.right - width - 16, work.bottom - height - 16, width, height,
+            WS_OVERLAPPEDWINDOW, work_right - width - 16, work_bottom - height - 16, width, height,
             None, None, instance, None)
         _previews[self.hwnd] = self
         user32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)      # show, but don't take the focus
@@ -216,7 +215,7 @@ class Preview:
     def _title(self):
         if self.monitor:
             return f"Mime - agent screen ({self.monitor['device'].lstrip(chr(92) + '.')})"
-        return "Mime - no agent screen"
+        return "Mime"
 
     # --- messages from Windows -------------------------------------------------------------
     def _on_message(self, hwnd, message, wparam, lparam):
@@ -298,7 +297,7 @@ class Preview:
             self.frames += 1
         else:
             gdi32.SetTextColor(buffer_dc, 0x00DDDDDD)
-            user32.DrawTextW(buffer_dc, "No agent screen (virtual monitor not found)", -1,
+            user32.DrawTextW(buffer_dc, "There is no agent screen (it is optional)", -1,
                              ctypes.byref(picture), DT_CENTER | DT_VCENTER | DT_SINGLELINE)
         if bar:
             self._draw_bar(buffer_dc, width, height)

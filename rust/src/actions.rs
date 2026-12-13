@@ -557,14 +557,16 @@ pub fn press_keys(safety: &Safety, hwnd: HWND, keys: &str, point: Option<(i64, i
 
 // --- the agent's screen (Rust step 7) ------------------------------------------------------
 
+/// The virtual screen is optional: without it, Claude works in the window where it is.
+pub const NOT_MOVED: &str = "Not moved: there is no agent screen here (the virtual screen is optional). That is fine: go on with the \
+    window where it is, all other tools work there. The user may be using it, so tell them once which window you work in.";
+
 /// Move the window to the agent's screen without activating it (SetWindowPos).
 /// The window isn't made active first: moving needs no keyboard focus.
 pub fn move_to_agent_screen(safety: &Safety, mover: &Mover, hwnd: HWND) -> Result<String, ActionError> {
     safety.check(hwnd)?;
     let Some(monitor) = monitors::agent_monitor(&safety.config_path) else {
-        return Err(not_possible(
-            "There is no agent screen: the virtual monitor is not installed (and config.json names no agent_monitor).",
-        ));
+        return Ok(NOT_MOVED.into()); // not an error: Claude would stop there
     };
     let (moved, guard) = guarded(safety, hwnd, || mover.move_to(hwnd, &monitor))?;
     if safety.is_stopped() || !safety.knows(hwnd) {

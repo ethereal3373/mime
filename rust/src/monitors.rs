@@ -116,16 +116,35 @@ pub fn list_monitors() -> Vec<Monitor> {
         .collect()
 }
 
-/// The agent's screen, or None if there is none.
-pub fn agent_monitor(config_path: &Path) -> Option<Monitor> {
-    let wanted = std::fs::read_to_string(config_path)
+/// Where Mime's own windows open: the main screen's free area. The tests name another
+/// screen with MIME_WINDOWS_ON (e.g. \\.\DISPLAY2), so they don't open over your work.
+pub fn place_for_windows() -> RECT {
+    place_on(&std::env::var("MIME_WINDOWS_ON").unwrap_or_default())
+}
+
+/// The free area of the screen called `wanted`, else of the main one.
+fn place_on(wanted: &str) -> RECT {
+    let monitors = list_monitors();
+    let named = monitors.iter().find(|m| !wanted.is_empty() && m.device.eq_ignore_ascii_case(wanted));
+    let (left, top, right, bottom) = named.or(monitors.iter().find(|m| m.primary)).map_or((0, 0, 1280, 720), |m| m.work);
+    RECT { left, top, right, bottom }
+}
+
+/// The screen named in config.json ("agent_monitor"), or "": the virtual one.
+pub fn named_monitor(config_path: &Path) -> String {
+    std::fs::read_to_string(config_path)
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|config| config.get("agent_monitor").map(|value| match value {
             Value::String(text) => text.clone(),
             other => other.to_string(),
         }))
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// The agent's screen, or None if there is none.
+pub fn agent_monitor(config_path: &Path) -> Option<Monitor> {
+    let wanted = named_monitor(config_path);
     list_monitors().into_iter().find(|monitor| {
         if wanted.is_empty() {
             monitor.adapter.to_lowercase().contains("virtual display")
@@ -384,4 +403,22 @@ pub fn watchdog_main(arguments: &[String]) -> i32 {
     restore_all(Path::new(state_file), false);
     let _ = crate::hidden::remove_bare_account();
     0
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::*;
+    use windows::Win32::UI::WindowsAndMessaging::{SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
+
+    /// In normal use (no MIME_WINDOWS_ON), Mime's windows open on the main screen, as always.
+    #[test]
+    fn normally_on_the_main_screen() {
+        crate::win32::use_real_pixels();
+        let mut main = RECT::default();
+        unsafe {
+            SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&mut main as *mut RECT).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).unwrap();
+        }
+        assert_eq!(place_on(""), main);
+        assert_eq!(place_on("a screen that isn't there"), main);
+    }
 }

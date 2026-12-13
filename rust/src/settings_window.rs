@@ -25,15 +25,16 @@ use windows::Win32::UI::Controls::{SetScrollInfo, SetWindowTheme, WM_MOUSELEAVE}
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect, GetMessageW, GetScrollInfo, IDC_ARROW, LoadCursorW,
     MA_NOACTIVATE, MSG, PostQuitMessage, RegisterClassW, SB_BOTTOM, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP,
-    SB_THUMBTRACK, SB_TOP, SB_VERT, SCROLLBAR_COMMAND, SCROLLINFO, SIF_ALL, SIF_PAGE, SIF_POS, SIF_RANGE, SPI_GETWORKAREA,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer,
-    SetWindowPos, ShowWindow, SystemParametersInfoW, TranslateMessage, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND,
+    SB_THUMBTRACK, SB_TOP, SB_VERT, SCROLLBAR_COMMAND, SCROLLINFO, SIF_ALL, SIF_PAGE, SIF_POS, SIF_RANGE, 
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetTimer,
+    SetWindowPos, ShowWindow, TranslateMessage, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND,
     WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCLBUTTONDOWN, WM_MOUSEWHEEL, WM_PAINT, WM_SIZE, WM_TIMER,
     WM_VSCROLL, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW, WS_VSCROLL,
 };
 use windows::core::w;
 
 use crate::look::{self, BUTTON_HEIGHT, Canvas, Fit, Fonts, Glide, LINE, PAGE, PANEL, Pointer, RED, SOFT, SUNKEN, TEXT};
+use crate::monitors::place_for_windows;
 use crate::pick::{self, Kind};
 use crate::programs::Programs;
 use crate::safety::{self, Safety, Settings, Stop};
@@ -449,8 +450,9 @@ fn run(safety: Arc<Safety>, programs: Arc<Programs>, ready: std::sync::mpsc::Sen
             ..Default::default()
         };
         RegisterClassW(&class); // a second time just fails: the class is already there
+        let work = place_for_windows();
         let Ok(hwnd) = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_APPWINDOW, w!("MimeSettings"), w!("Mime settings"),
-                                       WS_OVERLAPPEDWINDOW | WS_VSCROLL, 0, 0, WIDTH, HEIGHT.1, None, None,
+                                       WS_OVERLAPPEDWINDOW | WS_VSCROLL, work.left, work.top, WIDTH, HEIGHT.1, None, None,
                                        Some(instance.into()), None)
         else {
             let _ = ready.send(());
@@ -476,9 +478,6 @@ fn run(safety: Arc<Safety>, programs: Arc<Programs>, ready: std::sync::mpsc::Sen
             answer: Glide::at(1.0),
         };
         // in the middle of the main screen's free area
-        let mut work = RECT::default();
-        let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut RECT as *mut _),
-                                      SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
         let (left, top, right, bottom) = win32::window_rect(hwnd);
         let client = client_size(hwnd);
         let width = state.scaled(WIDTH).min(work.right - work.left);
