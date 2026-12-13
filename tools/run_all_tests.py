@@ -91,7 +91,7 @@ def main():
         "",
         f"- Note: {args.note or '-'}",
         f"- Commit: `{commit}`" + (" plus changes not committed yet (they are in the next commit)" if changed else ""),
-        f"- Windows {platform.version()}, Python {platform.python_version()}",
+        f"- Windows {".".join(map(str, sys.getwindowsversion()[:3]))}, Python {platform.python_version()}",
         "- Only check names and OK/FAIL are kept here; details are left out because they can",
         "  contain window titles (see tools/run_all_tests.py).",
         "",

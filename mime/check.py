@@ -83,7 +83,9 @@ def check_windows():
         return "FAIL", f"This is {platform.system()}, not Windows.", "Mime works only on Windows 10 or 11."
     build = sys.getwindowsversion().build
     name = "Windows 11" if build >= 22000 else "Windows 10"
-    bits = platform.machine()
+    # Not platform.machine(): it asks Windows through WMI, and then Python itself
+    # crashes in about 1 of 1000 runs while it closes (3.13 and 3.15, see STEP_LOG).
+    bits = os.environ.get("PROCESSOR_ARCHITEW6432") or os.environ.get("PROCESSOR_ARCHITECTURE", "")
     if bits.upper() not in ("AMD64", "ARM64"):
         return "FAIL", f"{name} (build {build}), {bits}", "A 64-bit Windows is needed."
     if running_as_admin():
