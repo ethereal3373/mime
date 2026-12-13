@@ -23,3 +23,4 @@ Every full test run, newest last. Made with `tools/run_all_tests.py`.
 - [2026-12-11 19:03](2026-12-11_1903.md) - 22/22 tests passed - Rust step 12: the full run before 1.0.0, after making the picture comparison fair
 - [2026-12-12 14:14](2026-12-12_1414.md) - 29/29 tests passed - before 1.1.0: programs Claude builds
 - [2026-12-13 14:09](2026-12-13_1409.md) - 29/30 tests passed - before 1.2.0: settings window and Resume
+- [2026-12-13 14:19](2026-12-13_1419.md) - 30/30 tests passed - the exact mime.exe of 1.2.0
