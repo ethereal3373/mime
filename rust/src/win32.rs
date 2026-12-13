@@ -194,6 +194,49 @@ pub fn real_click() -> bool {
     unsafe { GetCurrentInputMessageSource(&mut source) }.is_ok() && source.originId == IMO_HARDWARE
 }
 
+// --- which program started this one ----------------------------------------------------
+
+/// When a process started, in Windows' own count. With the process id it names
+/// one process for good: Windows uses the numbers again.
+pub fn started_at(pid: u32) -> Option<u64> {
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::Threading::GetProcessTimes;
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    let (mut start, mut end, mut kernel, mut user) = Default::default();
+    let asked: windows::core::Result<()> = unsafe { GetProcessTimes(handle, &mut start, &mut end, &mut kernel, &mut user) };
+    let _ = unsafe { CloseHandle(handle) };
+    asked.ok()?;
+    let number = |time: FILETIME| u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime);
+    (number(end) == 0).then(|| number(start)) // (an end: only a handle keeps it in the list)
+}
+
+/// The program this Mime works for (Claude Code): the one that started it, not
+/// counting cmd.exe, which runs bin/mime.cmd. As (process id, when it started).
+pub fn host() -> Option<(u32, u64)> {
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+    };
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }.ok()?;
+    let mut parents = std::collections::HashMap::new();
+    let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+    let mut more = unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok();
+    while more {
+        parents.insert(entry.th32ProcessID, entry.th32ParentProcessID);
+        more = unsafe { Process32NextW(snapshot, &mut entry) }.is_ok();
+    }
+    let _ = unsafe { CloseHandle(snapshot) };
+    let mut pid = std::process::id();
+    for _ in 0..8 {
+        let child_started = started_at(pid)?;
+        pid = *parents.get(&pid)?;
+        let started = started_at(pid).filter(|&started| started <= child_started)?; // (else: its number was used again)
+        if process_name(pid).to_lowercase() != "cmd.exe" {
+            return Some((pid, started));
+        }
+    }
+    None
+}
+
 // --- making a window active inside its own program (see actions.rs) --------------
 
 /// The thread that owns a window (its "program", as far as input goes).

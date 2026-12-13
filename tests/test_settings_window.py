@@ -210,6 +210,46 @@ def main():
         fronts = {win32.process_name(pid).lower() for pid in watch.fronts if base.alive(pid)}
         check("the whole time: Mime never came to the front", "mime.exe" not in fronts, fronts)
 
+        # --- stop and resume -----------------------------------------------------------------------------------
+        resume = HEADING + TEXT
+        mime.end()
+        rust.write_config(wanted)
+        mime = server("Rust for tests")
+        hwnd = press_settings(mime)[0]
+        mime.call("start_program", program=PYTHON, folder=str(PROJECT), arguments=["window.py", "Mime test"])
+        mime.press_stop_key()
+        time.sleep(1.5)
+        about = mime.call("list_programs")[2]
+        check("the stop key ends everything, and Claude is told only the user can resume", about["programs"][0]["status"] == "ended"
+              and about["note"].startswith("STOPPED by the user") and "Resume" in about["note"], about)
+        picture(hwnd, "settings-stopped")
+        mime.process.kill()                          # as if somebody ended Mime to get rid of the stop
+        mime.process.wait(10)
+        time.sleep(0.5)
+        servers.append(rust.Running("Rust", keep_stop=True))
+        mime = servers[-1]
+        check("Mime is ended and started again: still stopped", mime.call("list_windows")[2]["note"].startswith("STOPPED by the user"))
+        press_preview_key(mime)
+        preview = previews(mime)[0]
+        click_at(preview, 40, client_size(preview)[1] - BAR_HEIGHT // 2)
+        time.sleep(0.7)
+        check("  ...and the real mime.exe doesn't even open the settings for a faked click", settings_windows(mime) == [])
+        mime.process.kill()
+        mime.process.wait(10)
+        time.sleep(0.5)
+        servers.append(rust.Running("Rust for tests", keep_stop=True))
+        mime = servers[-1]
+        mime.call("list_windows")
+        hwnd = press_settings(mime)[0]
+        press_left(hwnd, resume)
+        picture(hwnd, "settings-resumed")
+        note = mime.call("list_windows")[2]["note"]
+        check("'Resume' lets Claude go on", "STOPPED" not in note, note)
+        error, text, data = mime.call("start_program", program=PYTHON, folder=str(PROJECT), arguments=["window.py", "Mime test"])
+        check("  ...really: it can start programs again", not error and data["status"] == "running", text)
+        mime.press_stop_key()
+        check("  ...and the stop key works a second time", mime.call("list_programs")[2]["note"].startswith("STOPPED by the user"))
+
         # --- a long list ------------------------------------------------------------------------------------
         mime.end()
         wanted["allow"] = [{"program": f"program{number}.exe"} for number in range(20)]

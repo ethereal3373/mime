@@ -83,6 +83,7 @@ CONFIG = SCRATCH / "test-rust-config.json"
 TEST_EXE = ROOT / "rust" / "target" / "for-tests" / "release" / "mime.exe"
 SERVERS = {"Python": [sys.executable, "-P", "-m", "mime.server"], "Rust": [str(RUST_EXE), "serve"]}
 SEEN_RULES = SCRATCH / "test-rust-config.seen-rules.json"   # the servers' memory of the rules
+STOP_FILE = CONFIG.with_suffix(".stopped.json")
 
 
 def write_config(data):
@@ -193,8 +194,10 @@ def configs():
 class Running:
     """One server, kept running, spoken to with raw JSON lines (like Claude Code)."""
 
-    def __init__(self, who):
+    def __init__(self, who, keep_stop=False):
         self.who = who
+        if not keep_stop:                        # (else a stop in an earlier test would still count)
+            STOP_FILE.unlink(missing_ok=True)
         self.process = subprocess.Popen({**SERVERS, "Rust for tests": [str(TEST_EXE), "serve"]}[who], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                                         env={**os.environ, "MIME_CONFIG": str(CONFIG)})
@@ -1128,8 +1131,7 @@ def safety_checks(check):
         check(f"{who}: the stop key empties the list", len(before[2]["windows"]) == 1
               and after[2]["windows"] == [] and after[2]["note"].startswith("STOPPED by the user"), after[1][:100])
         stopped[who] = (after[2]["note"], action[:2])
-    check("after the stop key: the same answers from both", stopped["Python"] == stopped["Rust"],
-          f"{stopped['Python']} / {stopped['Rust']}")
+    check("  ...and Rust names the way to go on", "Resume" in stopped["Rust"][0], stopped["Rust"][0])
     check("  ...and actions answer STOPPED", stopped["Rust"][1][0] and stopped["Rust"][1][1].startswith("STOPPED: "),
           stopped["Rust"][1][1][:80])
 
@@ -1147,8 +1149,9 @@ def safety_checks(check):
         if held:
             win32.user32.UnregisterHotKey(None, 99)
     check("stop key taken by another program: both refuse everything", held
-          and unavailable["Python"] == unavailable["Rust"] and unavailable["Rust"]["windows"] == []
-          and unavailable["Rust"]["note"].startswith("STOPPED"), str(unavailable)[:200])
+          and unavailable["Python"]["windows"] == unavailable["Rust"]["windows"] == []
+          and all(answer["note"].startswith("STOPPED") for answer in unavailable.values()), str(unavailable)[:400])
+    check("  ...and Rust says which key it is", "another program" in unavailable["Rust"]["note"], unavailable["Rust"]["note"])
 
     # The notice about new rules: once, then remembered, and Python and Rust share the memory.
     forget_seen_rules()

@@ -41,7 +41,7 @@ use windows::core::w;
 
 use crate::pick::{self, Kind};
 use crate::programs::Programs;
-use crate::safety::{self, Safety, Settings};
+use crate::safety::{self, Safety, Settings, Stop};
 use crate::settings::{self, Change, List};
 use crate::win32;
 
@@ -71,6 +71,8 @@ enum Action {
     Forget(isize),
     /// Show the open windows to choose from.
     OpenWindows,
+    /// Let Claude go on after the user's stop.
+    Resume,
     /// Windows' dialog for a project folder or a program.
     Ask(Kind),
     Back,
@@ -90,6 +92,30 @@ enum Line {
     Buttons(Buttons),
     /// The preview: (text, what it sets, chosen now)
     Choice(Vec<(&'static str, &'static str, bool)>),
+}
+
+/// The first lines while Mime is stopped.
+fn stopped_lines(why: Stop) -> Vec<Line> {
+    let text = |text: &str| Line::Text(text.into(), SOFT);
+    match why {
+        Stop::No => Vec::new(),
+        Stop::ByUser => vec![
+            Line::Heading("Mime is stopped"),
+            text("You pressed stop. Claude can do nothing with Mime until you resume. Programs that ran hidden have ended, and moved \
+                  windows are back."),
+            Line::Buttons(vec![("Resume", Action::Resume)]),
+        ],
+        Stop::ByGuard => vec![
+            Line::Heading("Mime stopped itself"),
+            text("An action broke one of Mime's rules, so it stopped everything. Claude was told which one. This can't be resumed: \
+                  restart Claude Code to go on."),
+        ],
+        Stop::NoStopKey => vec![
+            Line::Heading("Mime is stopped"),
+            text("Another program uses Mime's stop key, Ctrl+Alt+F12, and without it Mime does nothing. Close that program or give it \
+                  another key, then restart Claude Code."),
+        ],
+    }
 }
 
 /// The whole list, from the settings that count now.
@@ -126,8 +152,9 @@ fn lines(safety: &Safety) -> Vec<Line> {
         warning: false,
         buttons: vec![("Remove", Action::Forget(number))],
     }));
-    let mut all = section("Apps Claude may use", apps, "None. (Ctrl+Alt+F11 allows just the window in front.)",
-                          ("+ Allow an open window...", Action::OpenWindows));
+    let mut all = stopped_lines(safety.why_stopped());
+    all.extend(section("Apps Claude may use", apps, "None. (Ctrl+Alt+F11 allows just the window in front.)",
+                          ("+ Allow an open window...", Action::OpenWindows)));
     all.extend(section("Project folders: programs in them may run, hidden", shown(List::Folders), "None.",
                        ("+ Add a folder...", Action::Ask(Kind::Folder))));
     all.extend(section("Programs from elsewhere those projects need", shown(List::Programs), "None.",
@@ -474,6 +501,10 @@ fn clicked(hwnd: HWND, x: i32, y: i32) {
             Ok(None) => ("Nothing was chosen.".to_string(), true),
             Err(error) => (error, false),
         },
+        Action::Resume => match safety.resume() {
+            Ok(()) => ("Resumed. Claude can go on.".to_string(), true),
+            Err(error) => (error, false),
+        },
         Action::Back => ("Nothing was changed.".to_string(), true),
     };
     with_state(|state| {
@@ -606,7 +637,7 @@ fn draw(state: &mut State, dc: HDC, width: i32, height: i32) {
     // One button at `left`; gives where it ends.
     let mut press = |text: &str, action: &Action, left: i32, top: i32| {
         let button = RECT { left, top, right: left + s(width_of(text)), bottom: top + s(BUTTON_HEIGHT) };
-        fill(dc, &button, if text == "Allow" { BLUE } else { GREY });
+        fill(dc, &button, if ["Allow", "Resume"].contains(&text) { BLUE } else { GREY });
         draw_text(dc, text, button, WHITE, in_button);
         buttons.push((button, action.clone()));
         button.right

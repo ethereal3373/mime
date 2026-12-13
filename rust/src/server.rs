@@ -111,10 +111,8 @@ fn list_windows(safety: &Safety, notice: &[String]) -> Value {
         })
         .collect();
     let broken = safety.settings().unreadable.as_deref().map(unreadable);
-    let mut note = String::from(if safety.is_stopped_by_guard() {
-        safety::GUARD_REFUSAL
-    } else if safety.is_stopped() {
-        "STOPPED by the user - no actions possible."
+    let mut note = String::from(if safety.is_stopped() {
+        safety.stopped_refusal()
     } else if safety.elevated {
         safety::ADMIN_REFUSAL
     } else if let Some(broken) = &broken {
@@ -181,6 +179,9 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>, programs
         running.stop_all("the user's stop key");
         monitors::restore_all(&paths::state_file(), false);
     });
+    if safety.recall_stop() {
+        eprintln!("mime: still stopped, as before this start");
+    }
     safety.reload(); // another session's window may have changed the settings
     let new_rules = safety.new_rules_since_last_start(true);
     if !new_rules.is_empty() {

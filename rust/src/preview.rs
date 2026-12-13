@@ -56,7 +56,7 @@ use windows::core::{HSTRING, PCWSTR, w};
 use crate::monitors::{Monitor, agent_monitor};
 use crate::picture::{self, Frame};
 use crate::programs::Programs;
-use crate::safety::Safety;
+use crate::safety::{Safety, Stop};
 use crate::win32;
 
 const BAR_HEIGHT: i32 = 40; // the strip at the bottom: status text + stop button
@@ -622,7 +622,11 @@ fn draw_bar(state: &mut State, dc: HDC, width: i32, height: i32, red: HBRUSH, gr
         draw_text(dc, "Open on my screen", open, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
     let status = if stopped {
-        "STOPPED - the agent can do nothing until the tool restarts".to_string()
+        if state.safety.why_stopped() == Stop::ByUser {
+            "STOPPED - Settings has the Resume button"
+        } else {
+            "STOPPED - restart Claude Code to go on"
+        }.to_string()
     } else if let Some(text) = said {
         text
     } else {

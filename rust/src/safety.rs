@@ -8,13 +8,15 @@
 //!   - it is one of Office's risky windows (macros, dialogs, sign-in),
 //!   - Mime runs as administrator,
 //!   - the user pressed the stop key (Ctrl+Alt+F12): then nothing is allowed
-//!     until Mime is restarted. There is deliberately no "resume" key.
+//!     until they press Resume in Mime's settings window or restart Claude Code.
+//!     Until then it stays stopped, also if Mime itself is ended and started
+//!     again. A stop by Mime's own guard can't be resumed.
 //! The agent can NOT change any of this: there is no tool for it.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use serde_json::{Map, Value};
 use windows::Win32::Foundation::HWND;
@@ -72,10 +74,26 @@ pub const FILE_BROWSER_REFUSAL: &str = "This is an Open/Save dialog (or a window
 
 pub const OFFICE_REFUSAL: &str = "This is one of Office's own windows that Mime never uses: the macro editor, a classic Office dialog (Macros, Font, Find and Replace...), Options with the Trust Center, or a sign-in or account pop-up. Macros can start other programs and sign-ins belong to the user. Work in the document and the ribbon instead, or ask the user to do this step themselves.";
 
-pub const STOPPED_REFUSAL: &str = "STOPPED by the user (stop key Ctrl+Alt+F12 or the preview's STOP button). Restart the tool to continue.";
+pub const STOPPED_REFUSAL: &str = "STOPPED by the user (stop key Ctrl+Alt+F12 or the preview's STOP button). Only the user can let you go on: Ctrl+Alt+F10 opens Mime's preview, there \"Settings\", then \"Resume\". Tell them, and don't look for another way.";
 
 /// The user pressed nothing: an action broke a rule (its own answer says which).
-pub const GUARD_REFUSAL: &str = "STOPPED by Mime's own guard, not by the user: an earlier action broke one of its rules (its answer says which). Tell the user. Restart the tool to continue.";
+pub const GUARD_REFUSAL: &str = "STOPPED by Mime's own guard, not by the user: an earlier action broke one of its rules (its answer says which). Tell the user. It stays stopped until they restart Claude Code.";
+
+pub const NO_KEY_REFUSAL: &str = "STOPPED: another program on this PC uses Mime's stop key (Ctrl+Alt+F12), and without its stop key Mime does nothing. Tell the user: they can close that program or give it another key, then restart Claude Code.";
+
+/// Why Mime is stopped. A higher number is never replaced by a lower one.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+#[repr(u8)]
+pub enum Stop {
+    /// It isn't.
+    No = 0,
+    /// The stop key or the STOP button: only this one can be resumed.
+    ByUser = 1,
+    /// An action broke a rule.
+    ByGuard = 2,
+    /// The stop key couldn't be registered.
+    NoStopKey = 3,
+}
 
 /// The short sounds Windows plays (MessageBeep). They never take the focus.
 const BEEP_OK: u32 = 0x00;
@@ -331,9 +349,8 @@ pub struct Safety {
     /// The file's text these settings came from. Held while they change.
     loaded: Mutex<String>,
     pub elevated: bool,
-    /// Set by the stop key; never cleared while Mime runs.
-    stopped: AtomicBool,
-    by_guard: AtomicBool,
+    /// A `Stop`. Only resume() ever clears it.
+    stopped: AtomicU8,
     /// Windows allowed with Ctrl+Alt+F11: window number -> (process id, program).
     hotkey_allowed: Mutex<HashMap<isize, (u32, String)>>,
     /// What happened when the hotkeys were registered (for the log).
@@ -357,8 +374,7 @@ impl Safety {
             now: RwLock::new(Arc::new(settings)),
             loaded: Mutex::new(text),
             elevated,
-            stopped: AtomicBool::new(false),
-            by_guard: AtomicBool::new(false),
+            stopped: AtomicU8::new(Stop::No as u8),
             hotkey_allowed: Mutex::new(HashMap::new()),
             hotkey_status: Mutex::new("not started".into()),
             on_stop: Mutex::new(Vec::new()),
@@ -438,13 +454,26 @@ impl Safety {
         false
     }
 
+    pub fn why_stopped(&self) -> Stop {
+        match self.stopped.load(Ordering::SeqCst) {
+            0 => Stop::No,
+            1 => Stop::ByUser,
+            2 => Stop::ByGuard,
+            _ => Stop::NoStopKey,
+        }
+    }
+
     pub fn is_stopped(&self) -> bool {
-        self.stopped.load(Ordering::SeqCst)
+        self.why_stopped() != Stop::No
+    }
+
+    fn set_stopped(&self, why: Stop) {
+        self.stopped.fetch_max(why as u8, Ordering::SeqCst);
     }
 
     /// The stop key failed to register: without it Mime must not act at all.
     pub fn refuse_everything(&self) {
-        self.stopped.store(true, Ordering::SeqCst);
+        self.set_stopped(Stop::NoStopKey);
     }
 
     fn hotkey_allowed(&self) -> std::sync::MutexGuard<'_, HashMap<isize, (u32, String)>> {
@@ -531,9 +560,10 @@ impl Safety {
 
     // --- what the hotkeys do ------------------------------------------------------------
 
-    /// Ctrl+Alt+F12: refuse everything from now on, until Mime is restarted.
+    /// Ctrl+Alt+F12: refuse everything from now on, until the user resumes.
     pub fn stop(&self, reason: &str) {
-        self.stopped.store(true, Ordering::SeqCst);
+        self.set_stopped(Stop::ByUser);
+        self.remember_stop();
         beep(BEEP_STOP);
         eprintln!("mime: STOPPED {reason}");
         for action in self.on_stop.lock().unwrap_or_else(|p| p.into_inner()).iter() {
@@ -543,17 +573,62 @@ impl Safety {
 
     /// Stop because an action broke a rule.
     pub fn stop_by_guard(&self) {
-        self.by_guard.store(true, Ordering::SeqCst);
+        self.set_stopped(Stop::ByGuard);
         self.stop("because the guard caught a rule break");
     }
 
-    pub fn is_stopped_by_guard(&self) -> bool {
-        self.by_guard.load(Ordering::SeqCst)
+    /// The user's Resume button. Nothing else calls this; there is no tool for it.
+    pub fn resume(&self) -> Result<(), String> {
+        if self.why_stopped() != Stop::ByUser {
+            return Err("This stop can't be resumed here. Restart Claude Code.".into());
+        }
+        match std::fs::remove_file(self.stop_file()) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(format!("Mime can't resume: {error}")),
+            _ => {}
+        }
+        // (not if the guard stopped Mime in this very moment)
+        let _ = self.stopped.compare_exchange(Stop::ByUser as u8, Stop::No as u8, Ordering::SeqCst, Ordering::SeqCst);
+        beep(BEEP_OK);
+        eprintln!("mime: resumed by the user");
+        Ok(())
+    }
+
+    /// Where a stop is remembered, next to the config file.
+    fn stop_file(&self) -> PathBuf {
+        self.config_path.with_extension("stopped.json")
+    }
+
+    /// Claude Code starts Mime again by itself if it was ended. The stop must not
+    /// be forgotten then, so it is written down, with the Claude Code it belongs to.
+    fn remember_stop(&self) {
+        let Some((pid, started)) = win32::host().filter(|_| self.config_path.exists()) else { return };
+        let text = serde_json::json!({"why": self.why_stopped() as u8, "claude_pid": pid, "claude_started": started}).to_string();
+        if let Err(error) = std::fs::write(self.stop_file(), text) {
+            eprintln!("mime: can't remember the stop: {error}");
+        }
+    }
+
+    /// At the start (or when taking over): still stopped? A stop lasts as long as
+    /// the Claude Code it happened in. True if so.
+    pub fn recall_stop(&self) -> bool {
+        let Ok(text) = std::fs::read_to_string(self.stop_file()) else { return false };
+        let data: Value = serde_json::from_str(&text).unwrap_or_default();
+        let pid = data["claude_pid"].as_u64().unwrap_or(0) as u32;
+        if data["claude_started"].as_u64().is_none_or(|started| win32::started_at(pid) != Some(started)) {
+            let _ = std::fs::remove_file(self.stop_file());
+            return false;
+        }
+        self.set_stopped(if data["why"] == Stop::ByUser as u8 { Stop::ByUser } else { Stop::ByGuard });
+        true
     }
 
     /// What every action answers once Mime is stopped.
     pub fn stopped_refusal(&self) -> &'static str {
-        if self.is_stopped_by_guard() { GUARD_REFUSAL } else { STOPPED_REFUSAL }
+        match self.why_stopped() {
+            Stop::ByGuard => GUARD_REFUSAL,
+            Stop::NoStopKey => NO_KEY_REFUSAL,
+            _ => STOPPED_REFUSAL,
+        }
     }
 
     /// Run `action` whenever Mime is stopped (the stop key or a rule break).
@@ -700,6 +775,41 @@ mod tests {
         assert!(!safety.is_allowed(notepad), "after stop: nothing is allowed");
         assert!(safety.allowed_windows().is_empty());
         assert!(matches!(safety.check(notepad), Err(Refusal::Stopped(_))));
+    }
+
+    #[test]
+    fn a_stop_outlives_mime_but_not_claude_code() {
+        let folder = std::env::temp_dir().join(format!("mime-stop-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let config = folder.join("config.json");
+        std::fs::write(&config, "{}").unwrap();
+        let start = || {
+            let safety = Safety::load(&config).unwrap();
+            let recalled = safety.recall_stop();
+            (safety, recalled)
+        };
+        let (first, recalled) = start();
+        assert!(!recalled && !first.is_stopped() && first.resume().is_err());
+        first.stop("by the test");
+        let (second, recalled) = start(); // Mime was ended and started again
+        assert!(recalled && second.why_stopped() == Stop::ByUser);
+        second.resume().unwrap();
+        assert!(!second.is_stopped() && !start().1, "resumed for good");
+
+        second.stop_by_guard();
+        assert!(second.resume().is_err() && second.is_stopped());
+        second.stop("by the user, afterwards");
+        let (third, recalled) = start();
+        assert!(recalled && third.why_stopped() == Stop::ByGuard, "still the guard's stop");
+        assert_eq!(third.stopped_refusal(), GUARD_REFUSAL);
+
+        // Claude Code was restarted: the one in the file is gone.
+        let file = config.with_extension("stopped.json");
+        let text = std::fs::read_to_string(&file).unwrap();
+        let (_, started) = win32::host().expect("cargo started this test");
+        std::fs::write(&file, text.replace(&started.to_string(), &(started - 1).to_string())).unwrap();
+        assert!(!start().1 && !file.exists());
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

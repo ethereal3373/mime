@@ -3041,3 +3041,24 @@ build gives a fixed answer. 35 Rust tests.
 
 **Not tested yet:** the two real Windows dialogs from this window, and giving the front back.
 They need a real click, so they are part of the user's short try at the end.
+
+## Settings window, step 5: Resume, and a stop that lasts
+
+- **Resume.** After the stop key or the STOP button, the settings window says "Mime is
+  stopped" at the top, with a **Resume** button. Claude Code no longer has to be restarted.
+  Claude is told that only the user can resume, and where.
+- **A stop by Mime's own guard can't be resumed.** If an action broke a rule, Mime stays
+  stopped until Claude Code restarts. The same if another program holds the stop key;
+  Mime used to call that "stopped by the user", now it says what is wrong.
+- **A stop can't be lost by accident any more.** Since 1.1.0 Claude Code starts Mime again
+  by itself if it was ended, and the new Mime had forgotten the stop. Now the stop is
+  written down, next to the settings, with the Claude Code it happened in, and counts as
+  long as that one runs. **This also closes a way around the stop key:** ending Mime
+  is no longer enough.
+
+**What it can't do:** like the settings file, the note about the stop is a file, and
+Claude's terminal commands could delete it.
+
+**Tests.** `test_settings_window` has 36 checks now; one ends Mime while it is stopped and
+starts it again. With the other tests this touches: 224 checks, all passed, and 36 Rust
+tests. **Idle:** 0 s CPU in 30 s, 9.2 MB.
