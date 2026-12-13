@@ -30,6 +30,11 @@ start other programs** (terminals, File Explorer, Claude Code itself,
 password managers…). It has no network connections of its own, and it
 refuses to work as administrator.
 
+**The settings window:** only the user can allow more or resume after a stop. The window's
+buttons ignore clicks that programs send, the agent has no tool for it, and a folder or
+program chosen in Windows' dialog only counts after a real click on "Allow". A stop is
+remembered as long as that Claude Code runs, so ending Mime doesn't undo it.
+
 **Programs the agent builds:** Mime can start programs on an invisible desktop, but
 only in project folders you listed, and programs from elsewhere only if you listed
 them. Terminals and the like are never started, not even if listed. Such a program
@@ -43,6 +48,9 @@ It can't protect against:
   anything you can.
 - **An agent that you allowed to run any command or edit any file** in
   Claude Code. It can already do more than Mime can.
+- **Terminal commands that change Mime's files.** The settings and the note about a stop are
+  ordinary files of yours. The install adds Claude Code rules against editing them, but a
+  terminal command could still do it. Mime warns about rules it hasn't seen before.
 - **A window that Claude opens another way.** The check before terminal commands is a
   reminder for a willing agent, not a wall.
 

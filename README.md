@@ -18,6 +18,10 @@
   <a href="#if-something-goes-wrong">Help</a>
 </p>
 
+> **Coming next:** this page already describes version 1.2.0 (the **Settings** button and
+> **Resume**), which is being tested. For the current release, see
+> [its own guide](https://github.com/ethereal3373/mime/blob/v1.1.1/README.md).
+
 Other computer-use tools take over your screen: the mouse moves by itself,
 windows jump to the front, and you wait until they finish. Mime gives
 Claude Code a monitor of its own, so it can work in your desktop apps while
@@ -85,13 +89,8 @@ Mime it doesn't:
 - **Claude does this by itself.** It is told at the start of each session, and a
   check stops terminal commands that would open such a window on your screen.
 
-**You choose where this is allowed.** Add your project folders, and the engines they
-need, to [Mime's settings file](#where-the-settings-are), then restart Claude Code:
-
-```json
-"project_folders": ["C:\\Users\\me\\projects"],
-"project_programs": ["C:\\Godot\\Godot.exe", "C:\\Python314\\python.exe"]
-```
+**You choose where this is allowed.** In [Mime's settings](#settings), add your
+project folders and the engines they need, such as `Godot.exe` or `python.exe`.
 
 <details>
 <summary>What works, and what doesn't</summary>
@@ -103,8 +102,8 @@ need, to [Mime's settings file](#where-the-settings-are), then restart Claude Co
   switch in the game that leaves the mouse free.
 - **You hear the sound**, unless Claude starts the game muted, as it is told to.
 - **The clipboard is shared** with you.
-- **A program built on Chrome** (Electron apps too) needs its own entry:
-  `{"program": "C:\\...\\chrome.exe", "chromium": true}`.
+- **A program built on Chrome** (Electron apps too) runs with a weaker protection. The
+  settings window recognises it and says so before you allow it.
 - **The check before commands** is a reminder, not a wall. It only looks at commands
   in your project folders, and a script that starts another script can slip through.
 - **Everything ends** when Claude Code closes or you press the stop key. Only the
@@ -116,39 +115,48 @@ need, to [Mime's settings file](#where-the-settings-are), then restart Claude Co
 
 | Keys | What they do |
 |---|---|
-| **Ctrl+Alt+F11** | Allows the window that is in front, or removes it again. A "ding" confirms. |
-| **Ctrl+Alt+F12** | Stops everything and puts moved windows back. It stays stopped until Claude Code restarts. |
+| **Ctrl+Alt+F11** | Allows the window that is in front until Claude Code closes, or removes it again. A "ding" confirms. |
+| **Ctrl+Alt+F12** | Stops everything and puts moved windows back. It stays stopped until you press **Resume** in the [settings](#settings). |
 | **Ctrl+Alt+F10** | Shows or hides the preview, a small window with the agent's screen live. |
 
 The preview opens by itself when Claude moves a window to its screen:
 
 - **Yellow ring:** shows where the agent last acted.
 - **STOP button:** does the same as Ctrl+Alt+F12.
+- **Settings button:** opens [Mime's settings](#settings).
 - **No focus stealing:** the preview never takes the focus, so clicking it
   doesn't interrupt your typing.
 
+## Settings
+
+Press **Ctrl+Alt+F10** for the preview, then **Settings**. There you can:
+
+- **Allow an app:** pick one of your open windows. Choose "Only this title" or "All its
+  windows".
+- **Add a project folder**, and the programs your projects need.
+- **Remove** anything again.
+- **Resume** after you pressed stop.
+- Choose when the preview opens.
+
+Every change counts at once, without a restart. **Only your own mouse works in this
+window:** it ignores clicks made by programs, and Claude has no tool to open or use it.
+
 <details>
-<summary>Allow an app permanently</summary>
+<summary>Good to know</summary>
 
-Add a rule to [Mime's settings file](#where-the-settings-are) (only you edit this
-file):
-
-```json
-"allow": [ {"program": "notepad.exe", "title_contains": ""} ]
-```
-
-- **One exact program file:** give its full path, for example
-  `{"program": "C:\\Program Files\\MyApp\\myapp.exe"}`. Then no other file
-  with the same name matches.
-- **Microsoft Store apps:** use the plain name, because their folder changes
-  with every update.
+- **If Mime stopped itself**, because an action broke one of its rules, there is no
+  Resume. Restart Claude Code.
+- **On-screen keyboards and some assistive tools** make clicks that Windows doesn't count
+  as a real mouse. Use the settings file instead.
+- **Microsoft Store apps** aren't offered: many of them share one helper program.
 
 </details>
 
 ### Where the settings are
 
-The easiest way: ask Claude *"open Mime's settings file for me"*. It knows the right
-file, and you make the changes. By hand:
+The window writes a file, which you can also edit by hand. Ask Claude *"open Mime's
+settings file for me"*: it knows the right one, and you make the changes. Restart Claude
+Code afterwards.
 
 | You use | The file |
 |---|---|
@@ -156,7 +164,8 @@ file, and you make the changes. By hand:
 | **Claude Code in a terminal** | `%LOCALAPPDATA%\mime\config.json` |
 
 Windows gives the desktop app a private copy of such folders. So a file you see in
-`%LOCALAPPDATA%\mime` may not be the one Mime reads. Restart Claude Code after a change.
+`%LOCALAPPDATA%\mime` may not be the one Mime reads.
+[config.example.json](config.example.json) shows every setting.
 
 ## What works, and what doesn't
 
@@ -204,7 +213,10 @@ Windows gives the desktop app a private copy of such folders. So a file you see 
 - **Block list:** programs that could start other programs can never be
   allowed, not even by you. So Mime can't be used to get around
   Claude Code's permission prompts.
-- **Stop key and STOP button:** always available.
+- **Stop key and STOP button:** always available. Only you can resume, and a stop stays
+  even if Mime itself is ended and started again.
+- **Only real clicks change the settings:** clicks that programs send to Mime's settings
+  window are ignored.
 - **The guard:** every action is checked. If it caused any fake key or
   mouse event, or brought a window to the front, Mime stops
   itself.
@@ -297,8 +309,8 @@ Windows gives the desktop app a private copy of such folders. So a file you see 
 | What you see | What to do |
 |---|---|
 | **Claude says "BUSY"** | Another Claude Code session is using Mime: close it, or use that one |
-| **Claude says "STOPPED"** | The stop key or the STOP button was pressed: restart Claude Code |
-| **Claude sees no windows** | Allow one with Ctrl+Alt+F11 while it is in front |
+| **Claude says "STOPPED"** | You pressed the stop key or the STOP button. To go on: Ctrl+Alt+F10 → **Settings** → **Resume**. If there is no Resume button, the window says why |
+| **Claude sees no windows** | Allow one with Ctrl+Alt+F11 while it is in front, or for good in the [settings](#settings) |
 | **Something else** | Run the check above and look for FAIL lines, which say what to do. Still stuck? [Open an issue](https://github.com/ethereal3373/mime/issues) with the check's output, which contains no window contents |
 
 More help is in [INSTALL.md](INSTALL.md#if-something-goes-wrong).

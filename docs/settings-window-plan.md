@@ -1,6 +1,6 @@
 # Plan: a settings window, and "Resume" after a stop
 
-Written on 2026-12-12 for version 1.2.0. Steps 1 to 5 are done (2026-12-13).
+Written on 2026-12-12 for version 1.2.0. Steps 1 to 5 are done, and the guides of step 6 (2026-12-13).
 
 **The goal:** nobody has to edit `config.json` by hand or restart Claude Code to allow
 an app or a project folder, and work can go on after the stop key. Only the user can
@@ -86,7 +86,8 @@ Each step is tested, committed and pushed, then we stop for an OK.
 
 ## Results of step 1
 
-Tried with `rust/examples/settings_spike.rs`, a small window that isn't part of Mime.
+Tried with a small window that isn't part of Mime (`settings_spike.rs`, removed again once
+the real window was there).
 It ran from inside the Claude desktop app, as Mime does.
 
 | What | Result |
@@ -132,10 +133,28 @@ clicks, to prove that nothing happens.
 **For the hands-off run:** a real app's window that comes back from Claude's screen when the
 app is removed. (Tested so far with a window on the invisible desktop.)
 
+## Results of step 4
+
+`rust/src/pick.rs` lists the open windows and asks with Windows' dialogs. The front goes back
+to the program that had it. A rule names the full path, or only the file name if the path
+carries a version number that changes with updates.
+
+## Results of step 5
+
+Resume works after the user's own stop only. The stop is written to `config.stopped.json`,
+next to the settings, with the process number and start time of the Claude Code it happened
+in. It counts as long as that Claude Code runs.
+
+## Left for the end
+
+- **The user's short try with a real mouse:** the Settings button, both Windows dialogs (and
+  the front going back), Allow, and Resume.
+- **Hands-off:** the full test run, and a real app's window coming back after Remove.
+- **At the release:** remove the "Coming next" note at the top of the README.
+
 ## Decisions for the user
 
 Both were accepted as suggested (2026-12-12).
-
 
 1. **When may Resume be used?** Suggested: only after the user's own stop (key or button).
    If Mime stopped itself because an action broke a rule, it stays stopped until

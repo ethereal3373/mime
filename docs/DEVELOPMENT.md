@@ -52,6 +52,8 @@ server with the official client, so the two stay compatible
 | `rust/src/programs.rs` | `start_program`, `list_programs`, `stop_program` |
 | `rust/src/play.rs` | pictures, clicks, keys and the mouse in those programs |
 | `rust/src/hidden.rs` | the invisible desktop those programs run on, and their limits |
+| `rust/src/settings.rs` | changing `config.json` safely while Mime runs |
+| `rust/src/settings_window.rs`, `pick.rs` | the user's settings window, and what they can choose there |
 | `.claude-plugin/`, `skills/` | the Claude Code plugin, the marketplace and the usage skill |
 | `tests/` | tests that drive real windows (see below) |
 | `tools/` | measuring, the Done test, the test-report tool |

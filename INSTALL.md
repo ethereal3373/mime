@@ -205,7 +205,7 @@ it in Windows Settings → Display, but doesn't have to.
 ✋ **HAND NEEDED.** Ask:
 
 > Which apps may I use on my screen? For example: **Notepad** or **Paint**.
-> You can change this later.
+> You can change this later in Mime's settings window.
 >
 > Good to know: in Chrome, Edge and similar apps I can only look (take
 > screenshots), not click or type. Classic Windows apps work best. For your
@@ -272,7 +272,7 @@ $cfg.allow = $rules
 > 1. the **folder** your projects are in, for example `C:\Users\you\projects`
 > 2. what they run with, for example **Godot** or **Python**
 >
-> If not, just say **no**. You can add this later.
+> If not, just say **no**. You can add this later in Mime's settings window.
 
 On "no", go on with step 4b. Otherwise find the full paths:
 
@@ -399,9 +399,11 @@ Before asking, tell the person what Mime gives them (short), then:
 > **Your keys:**
 > - **Ctrl+Alt+F12**: stop me at once (windows go back to you)
 > - **Ctrl+Alt+F10**: show/hide the preview of my screen (it has a red STOP button)
-> - **Ctrl+Alt+F11**: allow the window in front, until the next restart
+> - **Ctrl+Alt+F11**: allow the window in front, until Claude Code closes
 >
-> Claude Code will ask before each Mime action. To change which apps I may use, or to stop the approval questions, just ask me how.
+> **Settings** in the preview shows what I may use. There you add or remove apps and project folders, and press **Resume** after a stop.
+>
+> Claude Code will ask before each Mime action. To stop the approval questions, just ask me how.
 
 If the person later asks how to stop the approval questions, explain:
 - they themselves add `"mcp__plugin_mime_mime"` to
@@ -458,8 +460,8 @@ More detail (command line, black-screen recovery):
 | What you see | What to do |
 |---|---|
 | Tools answer **BUSY** | Another Claude Code session is using Mime. Tell the person to close it, or use that session. |
-| Tools answer **STOPPED** | The stop key or STOP button was pressed. Restart Claude Code. |
-| `start_program` says the folder isn't allowed | The person adds it to `project_folders` in Mime's settings file and restarts Claude Code. Give them the full path that Mime names (in its start message, and in the setup check's Config line): in the desktop app it is a private copy that their own terminal and Explorer don't find under `%LOCALAPPDATA%\mime`. |
+| Tools answer **STOPPED** | The person pressed the stop key or the STOP button. Only they can go on: Ctrl+Alt+F10 → **Settings** → **Resume**. If there is no Resume button, the window says why, and Claude Code must be restarted. |
+| `start_program` says the folder isn't allowed | The person adds it: Ctrl+Alt+F10 → **Settings** → **Add a folder**. It counts at once. |
 | `list_windows` is empty | No allowed app is open. Open one, or allow a window with Ctrl+Alt+F11. |
 | The plugin's server doesn't start | Run step 2 again: it downloads and checks `mime.exe` (if the download is blocked, e.g. by a company network or an antivirus, tell the person). Then reconnect as in step 7. |
 | A screen stays black after a graphics-driver update | Uninstall the virtual driver (Safe Mode if needed), update, reinstall. See the driver doc. |

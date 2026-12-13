@@ -3062,3 +3062,14 @@ Claude's terminal commands could delete it.
 **Tests.** `test_settings_window` has 36 checks now; one ends Mime while it is stopped and
 starts it again. With the other tests this touches: 224 checks, all passed, and 36 Rust
 tests. **Idle:** 0 s CPU in 30 s, 9.2 MB.
+
+## Settings window, step 6: the guides
+
+- **README, INSTALL, SECURITY and both skills** now explain the settings window and
+  Resume instead of editing a file and restarting Claude Code.
+- They describe 1.2.0, which isn't released yet. A note at the top of the README says so
+  and links to the guide of the current release. It goes away with the release.
+- The little test window from step 1 is gone: the real window does its job.
+
+**Still to do for 1.2.0:** a short try with the user's real mouse, the full hands-off test
+run, and the user's OK to publish.
