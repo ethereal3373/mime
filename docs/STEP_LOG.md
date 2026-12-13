@@ -3073,3 +3073,20 @@ tests. **Idle:** 0 s CPU in 30 s, 9.2 MB.
 
 **Still to do for 1.2.0:** a short try with the user's real mouse, the full hands-off test
 run, and the user's OK to publish.
+
+## Settings window: the user's try with a real mouse
+
+With the real `mime.exe` (not the tests' build) and made-up settings. Recorded were only
+program names and how many entries there were.
+
+| What the user did | What was recorded |
+|---|---|
+| Settings, in the preview | the window opened; the Claude app stayed in front |
+| Add a folder, in Windows' dialog | the dialog had the front, then the Claude app had it back at once |
+| Allow | only now was the folder in the file |
+| Add a program, then Cancel | nothing changed, and the front went back again |
+| The stop key, then Resume | stopped for 4 seconds, then running again |
+| Remove | the folder was out of the file |
+
+The user looked at the list of open windows too and found nothing odd. This closes the
+open question from step 1: the front now goes back after a dialog.

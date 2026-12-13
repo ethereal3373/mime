@@ -147,9 +147,9 @@ in. It counts as long as that Claude Code runs.
 
 ## Left for the end
 
-- **The user's short try with a real mouse:** the Settings button, both Windows dialogs (and
-  the front going back), Allow, and Resume.
-- **Hands-off:** the full test run, and a real app's window coming back after Remove.
+- **The user's short try with a real mouse:** done on 2026-12-13, everything worked (see
+  the step log).
+- **Hands-off:** the full test run.
 - **At the release:** remove the "Coming next" note at the top of the README.
 
 ## Decisions for the user
