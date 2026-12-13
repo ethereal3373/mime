@@ -34,6 +34,10 @@ run through Bash or PowerShell as always.
    - `move_mouse`, `drag`: only the program notices, the user's mouse doesn't move.
    - The program runs on in real time between your calls. If that makes testing
      hard, give it a test switch (a pause key, slow motion, a fixed random seed).
+   - `wait_for_change`: instead of picture after picture, wait until a level has loaded
+     (`until="still"`) or a message appears (`until="change"`). Games move all the time,
+     so give the part to watch (`x`, `y`, `width`, `height`). It also answers when
+     the window closes or the program opens another one.
 5. `list_programs`: what it printed since then. `screenshot_window`: what it shows.
 6. `stop_program` when you are done, and before you start a new version. At most 8
    run at once. All of them end when Claude Code closes.

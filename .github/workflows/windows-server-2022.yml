@@ -37,7 +37,7 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: |
           python tools/as_normal_user.py 'rust\target\release\mime.exe' check || true
-          for t in test_without_screen test_check test_settings_window test_watch test_programs test_play; do
+          for t in test_without_screen test_wait test_check test_settings_window test_watch test_programs test_play; do
             echo "=== $t"
             python tools/as_normal_user.py python -m tests.$t --picture 2>&1 || echo "EXIT $?"
           done

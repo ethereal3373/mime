@@ -129,7 +129,20 @@ pub fn capture_pixels(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
 /// has it too). So: pictures until two in a row are the same, at most
 /// SETTLE_TRIES; if none match, the one seen most often.
 pub fn steady_pixels(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
-    settle(|| capture_pixels(hwnd), SETTLE_TRIES)
+    steady(&|| capture_pixels(hwnd))
+}
+
+/// The same for pictures taken in another way.
+pub fn steady<T: PartialEq>(take: &dyn Fn() -> Option<T>) -> Option<T> {
+    settle(take, SETTLE_TRIES)
+}
+
+/// The window's pixels with a 0 in each unused fourth byte, so two pictures can
+/// simply be compared.
+pub fn comparable_pixels(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
+    let (mut pixels, width, height) = capture_pixels(hwnd)?;
+    pixels.chunks_exact_mut(4).for_each(|pixel| pixel[3] = 0);
+    Some((pixels, width, height))
 }
 
 /// How many pictures steady_pixels takes at most.
@@ -196,6 +209,20 @@ pub fn encode_png(bgra: &[u8], width: u32, height: u32) -> Vec<u8> {
     png
 }
 
+/// A PNG made by encode_png (no others) -> its pixels, as comparable_pixels gives them.
+pub fn decode_png(png: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
+    let number = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
+    let (width, height, length) = (number(16)?, number(20)?, number(33)? as usize);
+    let rows = miniz_oxide::inflate::decompress_to_vec_zlib(png.get(41..41 + length)?).ok()?;
+    let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
+    for row in rows.chunks_exact(width as usize * 3 + 1) {
+        for pixel in row[1..].chunks_exact(3) {
+            pixels.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 0]);
+        }
+    }
+    (pixels.len() == width as usize * height as usize * 4).then_some((pixels, width, height))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,5 +254,7 @@ mod tests {
         let data_length = u32::from_be_bytes(png[33..37].try_into().unwrap()) as usize;
         let rows = miniz_oxide::inflate::decompress_to_vec_zlib(&png[41..41 + data_length]).unwrap();
         assert_eq!(rows, vec![0, 3, 2, 1, 30, 20, 10]);
+        assert_eq!(decode_png(&png), Some((bgra.to_vec(), 2, 1)));
+        assert_eq!(decode_png(&png[..45]), None);
     }
 }

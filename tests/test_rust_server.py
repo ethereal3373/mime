@@ -974,8 +974,8 @@ def run_check(who, config=None, env=None, text=False):
     process = subprocess.run(command + ([] if text else ["--json"]), cwd=ROOT, capture_output=True,
                              timeout=120, env={**environment, "PYTHONPATH": str(ROOT)})
     output = process.stdout.decode("utf-8", "replace")
-    if who == "Rust":                  # 6 tools more than the Python version, on purpose
-        output = output.replace("offers its 14 tools", "offers its 8 tools")
+    if who == "Rust":                  # 7 tools more than the Python version, on purpose
+        output = output.replace("offers its 15 tools", "offers its 8 tools")
     return process.returncode, (output if text else json.loads(output))
 
 
@@ -1211,8 +1211,8 @@ def main():
     check("same protocol version", python["protocol"] == rust["protocol"], f"{python['protocol']} / {rust['protocol']}")
     # (the Rust version then goes on about programs Claude builds: test_programs.py)
     check("same instructions for Claude", rust["instructions"].startswith(python["instructions"]))
-    check("same 8 tools, descriptions and arguments (plus 6 new ones in Rust)",
-          python["tools"] == rust["tools"][:8] and len(rust["tools"]) == 14,
+    check("same 8 tools, descriptions and arguments (plus 7 new ones in Rust)",
+          python["tools"] == rust["tools"][:8] and len(rust["tools"]) == 15,
           f"{[t['name'] for t in python['tools']]} / {[t['name'] for t in rust['tools']]}")
     check("same refusal for a window that isn't allowed", python["others"] == rust["others"],
           f"{python['others']} / {rust['others']}")

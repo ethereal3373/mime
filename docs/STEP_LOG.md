@@ -3239,3 +3239,30 @@ windows and the small test window don't open over the work on the main one. In n
 
 **Seen once, not explained:** in one run of `tests/test_watch.py` the check "a program that hangs: the preview's STOP button
 still ends it, at once" failed. 22 runs after it passed, and I kept too little of the output to know why.
+
+## Wait until something changes (2026-12-13, for the next version)
+
+**Why:** to see when a page has loaded or a game's level has started, Claude had to take picture after picture. Now it asks
+once: the new tool `wait_for_change` answers when there is something to see (15 tools now, Rust version only).
+
+- `until="change"`: the window looks different from **the last picture Claude got**. So a change between its click and the start
+  of the wait isn't missed.
+- `until="still"`: the window has looked the same for a second (loading or an animation is over).
+- `x`, `y`, `width`, `height`: only this part counts, e.g. a status line in a game that always moves.
+- It also answers when the window closes or its program opens another window. After 30 seconds (at most 60) it says
+  that nothing changed. The answer brings the new picture, so no extra screenshot is needed.
+- It only looks. The stop key, the allow list and the block list count during the whole wait.
+
+**What doesn't count as a change:** a blinking text cursor, and the title bar's colours. The first test found the second one:
+Windows recolours the title bar whenever you click into or out of a window, and blinks it when a program wants attention. The
+title's *text* does count. Apps that draw their own title bar (Office, Chrome, the new Notepad) can still give a
+false "changed" when you click into or out of them; watching only a part avoids it.
+
+**Cancelling works now, for all tools.** Pressing Esc in Claude Code ends a wait at once, and calls still in the queue (say, a
+click) are no longer done. Before, Mime ignored the cancelling and did them anyway.
+
+**What it costs:** 10 seconds of waiting use 0.16 s of one processor core for a small window, and 0.47 s for one of
+2556 x 1419. Mime looks two to five times a second, less often the longer a look takes.
+
+**Tested:** `tests/test_wait.py`, 32 checks: hidden programs, a window of the user's (never in front), Stop, Esc, and closing
+Claude Code during a wait. Not tested: real apps such as Word or Chrome.

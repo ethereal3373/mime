@@ -58,9 +58,9 @@ Then Claude Code:
 1. Sees only the windows you allowed.
 2. Moves the window to its own virtual screen, without bringing it to the
    front. (Without that optional screen, it works in the window where it is.)
-3. Looks at it with screenshots, then clicks, types, scrolls and presses
-   keys with background messages only, never with your real mouse or
-   keyboard.
+3. Looks at it with screenshots, or waits until something in it changes. Then it
+   clicks, types, scrolls and presses keys with background messages only, never
+   with your real mouse or keyboard.
 4. Moves the window back exactly where it was when it's done, if it moved it.
 
 Meanwhile, you keep working. In the project's "Done test", the user typed
@@ -316,8 +316,8 @@ More help is in [INSTALL.md](INSTALL.md#if-something-goes-wrong).
 
 ## How it works
 
-Mime is a small MCP server, written in Rust, with 14 tools: `list_windows`,
-`screenshot_window`, `click`, `type_text`, `scroll`, `press_keys`,
+Mime is a small MCP server, written in Rust, with 15 tools: `list_windows`,
+`screenshot_window`, `click`, `type_text`, `scroll`, `press_keys`, `wait_for_change`,
 `move_to_agent_screen` and `move_back`, and for programs Claude builds
 `start_program`, `list_programs`, `stop_program`, `hold_keys`, `move_mouse` and
 `drag`.

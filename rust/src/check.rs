@@ -13,7 +13,7 @@
 //!   4. Agent screen  the virtual screen, if there is one (it is optional)
 //!   5. Hotkeys       Ctrl+Alt+F12 / F11 / F10 are free (or held by a running
 //!                    Mime, which is fine)
-//!   6. Server        the MCP server starts and offers its 14 tools
+//!   6. Server        the MCP server starts and offers its 15 tools
 //!
 //! It only reads and asks; it changes nothing (apart from creating an empty
 //! config.json the very first time, like the server does).
@@ -41,10 +41,10 @@ use crate::paths;
 use crate::projects::Projects;
 use crate::safety::{self, Safety};
 
-const TOOLS: [&str; 14] = [
+const TOOLS: [&str; 15] = [
     "list_windows", "screenshot_window", "click", "type_text", "scroll", "press_keys", "move_to_agent_screen",
     "move_back", "start_program", "list_programs", "stop_program",
-    "hold_keys", "move_mouse", "drag",
+    "hold_keys", "move_mouse", "drag", "wait_for_change",
 ];
 
 /// (status, what was found, what to do). status: OK, NOTE, FAIL.

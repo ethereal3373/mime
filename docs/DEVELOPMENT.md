@@ -51,6 +51,7 @@ server with the official client, so the two stay compatible
 | `rust/src/projects.rs` | only in the Rust version: which folders and programs the user lets the agent start from |
 | `rust/src/programs.rs` | `start_program`, `list_programs`, `stop_program` |
 | `rust/src/play.rs` | pictures, clicks, keys and the mouse in those programs |
+| `rust/src/wait.rs` | `wait_for_change`: waiting until a window changes or is still (only in the Rust version) |
 | `rust/src/hidden.rs` | the invisible desktop those programs run on, and their limits |
 | `rust/src/settings.rs` | changing `config.json` safely while Mime runs |
 | `rust/src/settings_window.rs`, `pick.rs` | the user's settings window, and what they can choose there |

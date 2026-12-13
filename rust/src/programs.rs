@@ -308,6 +308,11 @@ impl Programs {
         }
     }
 
+    /// The visible windows of one program.
+    pub fn windows(&self, id: u64) -> Vec<HWND> {
+        self.state().windows(id)
+    }
+
     /// One program, or all of them, as Claude gets them.
     pub fn describe(&self, only: Option<u64>) -> Vec<Value> {
         let state = self.state();

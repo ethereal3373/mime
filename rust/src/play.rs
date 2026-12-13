@@ -27,7 +27,7 @@ use crate::win32;
 
 /// The checks before every action. A minimized window is opened again: the
 /// user can't do it, and nobody sees it.
-fn prepare(safety: &Safety, hwnd: HWND) -> Result<(), String> {
+pub fn prepare(safety: &Safety, hwnd: HWND) -> Result<(), String> {
     if safety.is_stopped() {
         return Err(safety.stopped_refusal().into());
     }
@@ -51,7 +51,7 @@ fn prepare(safety: &Safety, hwnd: HWND) -> Result<(), String> {
     Ok(())
 }
 
-const ONE_COLOUR: &str = "Every pixel of this picture has the same colour. If the program should show more: windows \
+pub const ONE_COLOUR: &str = "Every pixel of this picture has the same colour. If the program should show more: windows \
 drawn with OpenGL can't be photographed here. Start it with Vulkan or Direct3D instead (Godot: --rendering-driver \
 vulkan), or let it save its own pictures. Or it was still starting: try again.";
 
@@ -68,7 +68,7 @@ pub fn screenshot(safety: &Safety, desktop: &Desktop, hwnd: HWND) -> Result<Answ
 }
 
 /// True if the middle of the picture (without the frame) has a single colour.
-fn one_colour(pixels: &[u8], width: u32, height: u32) -> bool {
+pub fn one_colour(pixels: &[u8], width: u32, height: u32) -> bool {
     let (width, height) = (width as usize, height as usize);
     if width < 100 || height < 100 {
         return false;

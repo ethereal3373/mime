@@ -91,7 +91,7 @@ fn is_text_field(hwnd: HWND) -> bool {
 }
 
 /// The checks before every action (Python: Actions._prepare).
-fn prepare(safety: &Safety, hwnd: HWND, needs_input: bool) -> Result<(), ActionError> {
+pub fn prepare(safety: &Safety, hwnd: HWND, needs_input: bool) -> Result<(), ActionError> {
     safety.check(hwnd)?;
     if win32::is_minimized(hwnd) {
         return Err(not_possible(

@@ -8,8 +8,11 @@
 //!
 //! Tool calls run on ONE worker thread, one after the other (Windows input
 //! tricks need that), so the main thread can still answer pings meanwhile.
+//! When the user presses Esc, Claude Code cancels its calls ("notifications/
+//! cancelled"): one that still waits for its turn is then never done.
 
 use std::io::{BufRead, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
@@ -135,6 +138,25 @@ impl Output {
     }
 }
 
+/// The tool calls not finished yet, in order (the first one runs): their id, and
+/// whether they were cancelled.
+static CALLS: Mutex<Vec<(Value, bool)>> = Mutex::new(Vec::new());
+/// Claude Code closed the connection.
+static CLOSING: AtomicBool = AtomicBool::new(false);
+
+fn unfinished_calls() -> std::sync::MutexGuard<'static, Vec<(Value, bool)>> {
+    CALLS.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Nobody waits for the running call's answer any more. Calls that take long ask this.
+pub fn call_is_over() -> bool {
+    CLOSING.load(Ordering::SeqCst) || first_is_cancelled()
+}
+
+fn first_is_cancelled() -> bool {
+    unfinished_calls().first().is_some_and(|(_, cancelled)| *cancelled)
+}
+
 impl Server {
     /// Answer messages until stdin closes; then wait for the calls still running.
     /// `on_start` runs first, on the worker thread, before any call.
@@ -148,8 +170,12 @@ impl Server {
             .spawn(move || {
                 on_start();
                 for (id, params) in waiting {
-                    let result = call(&tools, &*handler, &params);
-                    worker_output.send(json!({"jsonrpc": "2.0", "id": id, "result": result}));
+                    // (a cancelled call gets no answer: MCP wants it so)
+                    let result = (!first_is_cancelled()).then(|| call(&tools, &*handler, &params));
+                    let cancelled = unfinished_calls().remove(0).1;
+                    if let (Some(result), false) = (result, cancelled) {
+                        worker_output.send(json!({"jsonrpc": "2.0", "id": id, "result": result}));
+                    }
                 }
             })
             .expect("can't start the worker thread");
@@ -166,6 +192,7 @@ impl Server {
                 Ok(item) => self.handle(item, &output, &calls),
             }
         }
+        CLOSING.store(true, Ordering::SeqCst); // a long wait ends now
         drop(calls); // no more calls: the worker ends after the last one
         let _ = worker.join();
     }
@@ -182,6 +209,10 @@ impl Server {
             return;
         };
         let Some(id) = object.get("id").cloned() else {
+            if method == "notifications/cancelled" {
+                let wanted = &object.get("params").unwrap_or(&Value::Null)["requestId"];
+                unfinished_calls().iter_mut().filter(|(id, _)| id == wanted).for_each(|(_, cancelled)| *cancelled = true);
+            }
             return; // a notification: nothing to answer
         };
         let params = object.get("params").filter(|params| params.is_object()).cloned().unwrap_or(json!({}));
@@ -203,6 +234,7 @@ impl Server {
                 match quick.unwrap_or_else(|_| Some("{}".into())) {
                     Some(text) => output.send(json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": text}]}})),
                     None => {
+                        unfinished_calls().push((id.clone(), false));
                         let _ = calls.send((id, params));
                     }
                 }

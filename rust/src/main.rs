@@ -39,6 +39,7 @@ mod safety;
 mod server;
 mod settings;
 mod settings_window;
+mod wait;
 mod win32;
 
 /// The version written in Cargo.toml, copied in when the program is built.

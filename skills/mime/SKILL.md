@@ -1,6 +1,6 @@
 ---
 name: mime
-description: How to use the Mime tools (list_windows, screenshot_window, click, type_text, scroll, press_keys, move_to_agent_screen, move_back) to operate a Windows app in the background while the user keeps working. Use when the user asks you to do something in a desktop app "on the second screen", "in the background", or with Mime.
+description: How to use the Mime tools (list_windows, screenshot_window, click, type_text, scroll, press_keys, wait_for_change, move_to_agent_screen, move_back) to operate a Windows app in the background while the user keeps working. Use when the user asks you to do something in a desktop app "on the second screen", "in the background", or with Mime.
 ---
 
 # Using Mime
@@ -32,7 +32,15 @@ To run a game or app that **you are building**, use the skill `run-hidden` inste
      `replace_all=true` replaces the whole field.
    - `press_keys` presses keys like "enter", "tab", "ctrl+s" or "ctrl+shift+z".
    - `scroll` scrolls at x, y.
-5. `screenshot_window` again to check the result.
+5. `screenshot_window` again to check the result. If it takes a while (a page
+   loads, a file is saved, an export runs), use `wait_for_change` instead of
+   picture after picture:
+   - `until="change"`: answers when the window looks different from your last
+     picture of it. Take a picture before you act, so it knows what you saw.
+   - `until="still"`: answers when nothing has moved for a second.
+   - `x`, `y`, `width`, `height`: watch only that part, for example a status line.
+   - It waits at most 60 seconds: call it again for longer. The answer brings the
+     new picture.
 6. `move_back` when you are done, so the window returns exactly where the user
    had it. (Not needed if it wasn't moved.)
 
