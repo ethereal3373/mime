@@ -13,6 +13,8 @@
 //! New in 1.1.0, not in the Python version (programs the agent builds):
 //!   projects.rs what may be started             programs.rs start, list, stop
 //!   hidden.rs  the invisible desktop they run on
+//! And since 1.2.0:
+//!   settings.rs changing config.json while Mime runs (only the user can)
 
 mod actions;
 mod check;
@@ -31,6 +33,7 @@ mod programs;
 mod projects;
 mod safety;
 mod server;
+mod settings;
 mod win32;
 
 /// The version written in Cargo.toml, copied in when the program is built.

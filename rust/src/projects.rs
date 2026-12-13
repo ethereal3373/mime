@@ -12,8 +12,8 @@
 //!
 //! This limits what the agent can START. It can't limit what a started program
 //! does: like any program, it can reach the user's files and the internet.
-//! The lists are read once, at start; links are followed then, so swapping an
-//! allowed folder for a link to another place later changes nothing.
+//! Links are followed when the lists are read, so swapping an allowed folder for
+//! a link to another place later changes nothing.
 
 use std::path::{Path, PathBuf};
 
@@ -144,6 +144,17 @@ impl Projects {
         // the part that exists, with links followed
         place.ancestors().find_map(|part| real_path(part).ok())
             .is_some_and(|real| self.folders.iter().any(|folder| is_within(&real, folder)))
+    }
+
+    /// Is a request that was checked earlier still allowed now?
+    pub fn allows(&self, launch: &Launch) -> bool {
+        let inside = |place: &Path| self.folders.iter().any(|folder| is_within(place, folder));
+        let same = |path: &Path| is_within(path, &launch.program) && is_within(&launch.program, path);
+        let listed = self.programs.iter().find(|(path, _)| same(path));
+        inside(&launch.folder) && match listed {
+            Some((_, chromium)) => *chromium == launch.chromium,
+            None => inside(&launch.program) && !launch.chromium,
+        }
     }
 
     /// A program the user listed, by its path or just its name ("godot").

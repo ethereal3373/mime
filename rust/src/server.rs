@@ -109,17 +109,22 @@ fn list_windows(safety: &Safety, notice: &[String]) -> Value {
             })
         })
         .collect();
+    let broken = safety.settings().unreadable.as_deref().map(unreadable);
     let mut note = String::from(if safety.is_stopped_by_guard() {
         safety::GUARD_REFUSAL
     } else if safety.is_stopped() {
         "STOPPED by the user - no actions possible."
     } else if safety.elevated {
         safety::ADMIN_REFUSAL
+    } else if let Some(broken) = &broken {
+        broken
     } else if !windows.is_empty() {
         "Only these windows can be used."
     } else {
         "No windows are allowed yet. Ask the user to allow one (Ctrl+Alt+F11 on that window, or a rule in config.json)."
     });
+    let there = safety.rule_descriptions(); // (the user may have removed some since)
+    let notice: Vec<&str> = notice.iter().filter(|rule| there.contains(*rule)).map(String::as_str).collect();
     if !notice.is_empty() {
         note.push_str(&format!(
             " TELL THE USER FIRST: these allow rules in Mime's config.json are new since its last start: {}. If they didn't add them themselves, they should remove them before you continue.",
@@ -175,6 +180,7 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>, programs
         running.stop_all("the user's stop key");
         monitors::restore_all(&paths::state_file(), false);
     });
+    safety.reload(); // another session's window may have changed the settings
     let new_rules = safety.new_rules_since_last_start(true);
     if !new_rules.is_empty() {
         safety.beep_attention(); // the "attention" sound; takes no focus
@@ -213,11 +219,16 @@ fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety,
     if words.iter().chain(&play_words).any(|word| word.contains('\0')) {
         return Err("An argument contains a character Windows doesn't allow.".into());
     }
-    let launch = safety.projects.check(text("program"), text("folder"))?;
+    let launch = safety.settings().projects.check(text("program"), text("folder"))?;
     mover.ensure_watchdog(); // it cleans up after a crash, so it runs before anything is started
     const NOBODY_YET: u32 = u32::MAX; // the program doesn't exist yet
     let ((result, processes), report) = guard::watch(NOBODY_YET, || {
-        let result = programs.start(&launch, &words, &play_words, || safety.is_stopped());
+        let result = programs.start(&launch, &words, &play_words, || {
+            if safety.is_stopped() {
+                return Some(safety.stopped_refusal().into());
+            }
+            (!safety.settings().projects.allows(&launch)).then(|| "The user has just removed this from Mime's settings.".into())
+        });
         let mut processes = Vec::new();
         if let Ok(id) = result {
             programs.wait_for_window(id, Duration::from_secs(5));
@@ -243,14 +254,22 @@ fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety,
     Ok(Answer::Data(about))
 }
 
+/// Nothing is allowed, because the settings file is broken.
+fn unreadable(error: &str) -> String {
+    format!("Mime can't read its settings file, so nothing is allowed. Tell the user: {} - {error}", paths::settings_file())
+}
+
 /// list_programs. Without an allowed folder, the note says how to get one.
 fn list_programs(safety: &Safety, programs: &Programs) -> Value {
+    let settings = safety.settings();
     let note = if safety.is_stopped() {
         safety.stopped_refusal().to_string()
-    } else if safety.projects.is_empty() {
+    } else if let Some(error) = &settings.unreadable {
+        unreadable(error)
+    } else if settings.projects.is_empty() {
         projects::no_folder()
     } else {
-        "These run on the invisible desktop. All of them end when Claude Code closes.".to_string()
+        format!("These run on the invisible desktop. All of them end when Claude Code closes. {}", settings.projects.summary())
     };
     json!({"programs": programs.describe(None), "note": note})
 }
@@ -386,14 +405,14 @@ pub fn main() -> i32 {
     let server = Server {
         name: "mime".into(),
         version: env!("CARGO_PKG_VERSION").into(),
-        instructions: instructions(&safety.projects),
+        instructions: instructions(&safety.settings().projects),
         tools: serde_json::from_str(TOOLS).expect("the tool list above is valid JSON"),
         quick: {
             let safety = Arc::clone(&safety);
             Box::new(move |name, arguments| {
                 let text = |key: &str| arguments[key].as_str().unwrap_or_default();
                 (name == "check_command").then(|| {
-                    commands::hook_answer(&safety.projects, text("command"), text("folder"), text("tool")).to_string()
+                    commands::hook_answer(&safety.settings().projects, text("command"), text("folder"), text("tool")).to_string()
                 })
             })
         },

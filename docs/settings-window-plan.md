@@ -1,6 +1,6 @@
 # Plan: a settings window, and "Resume" after a stop
 
-Written on 2026-12-12 for version 1.2.0. Step 1 is done (2026-12-13).
+Written on 2026-12-12 for version 1.2.0. Steps 1 and 2 are done (2026-12-13).
 
 **The goal:** nobody has to edit `config.json` by hand or restart Claude Code to allow
 an app or a project folder, and work can go on after the stop key. Only the user can
@@ -101,6 +101,21 @@ It ran from inside the Claude desktop app, as Mime does.
 **One thing to solve in step 4:** after the folder dialog closed, the test window was in
 front instead of Chrome, although it never takes the focus itself. The settings window
 has to give the front back to the program that had it before.
+
+## Results of step 2
+
+The new file is `rust/src/settings.rs`. Nothing in Mime uses it yet except its tests:
+the window comes in step 3, and there is no tool for it.
+
+- Rule 4 became stricter: if `config.json` was changed by something else since Mime read
+  it, the window saves **nothing** and says so. Otherwise a rule somebody else added
+  could slip in together with the user's own change.
+- A server that waited for another session reads the file again when it takes over.
+  Before, it would have kept the old settings.
+
+**To solve in step 3:** a window of a removed app may still be on Claude's screen; it has
+to go back. And apps allowed with Ctrl+Alt+F11 should be in the list too, or "Remove"
+would not seem to work for them.
 
 ## Decisions for the user
 

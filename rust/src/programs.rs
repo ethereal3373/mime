@@ -17,7 +17,6 @@ use windows::Win32::Foundation::{HANDLE, HWND};
 
 use crate::hidden::{self, Desktop, Order, Started};
 use crate::projects::Launch;
-use crate::safety;
 use crate::win32;
 
 /// More at once is probably a mistake (a program started again and again).
@@ -70,14 +69,14 @@ impl Programs {
         self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Start a program; gives its number. `is_stopped` is asked while nothing
-    /// else can start or stop programs, so none slips through as the user stops
-    /// Mime.
+    /// Start a program; gives its number. `refused` is asked while nothing else
+    /// can start or stop programs, so none slips through as the user stops Mime
+    /// or removes its folder.
     pub fn start(self: &Arc<Self>, launch: &Launch, arguments: &[String], play_arguments: &[String],
-                 is_stopped: impl Fn() -> bool) -> Result<u64, String> {
+                 refused: impl Fn() -> Option<String>) -> Result<u64, String> {
         let mut state = self.state();
-        if is_stopped() {
-            return Err(safety::STOPPED_REFUSAL.into());
+        if let Some(why) = refused() {
+            return Err(why);
         }
         if state.programs.iter().filter(|program| program.running.is_some()).count() >= MOST_RUNNING {
             return Err(format!("{MOST_RUNNING} programs are already running. Stop one first (stop_program)."));
@@ -289,6 +288,23 @@ impl Programs {
         }
         if !self.wait_for_end(None, Duration::from_secs(5)) {
             eprintln!("mime: some programs on the invisible desktop have not ended yet");
+        }
+    }
+
+    /// End the programs the user no longer allows (a removed project folder).
+    pub fn end_unless(&self, allowed: impl Fn(&Launch) -> bool, by: &'static str) {
+        let mut ending = Vec::new();
+        for program in &mut self.state().programs {
+            if let Some(started) = program.running.as_ref().filter(|_| !allowed(&program.launch)) {
+                started.job.end();
+                program.ended_by = by;
+                ending.push(program.id);
+            }
+        }
+        for id in ending {
+            if !self.wait_for_end(Some(id), Duration::from_secs(5)) {
+                eprintln!("mime: program {id} is no longer allowed, but has not ended yet");
+            }
         }
     }
 

@@ -268,6 +268,30 @@ def main():
         note = mime.call("list_windows")[2]["note"]
         check("a new project folder is reported to the user", "TELL THE USER" in note and "starting programs in the folder" in note, note)
         mime.end()
+
+        # --- the settings changed while this session's server was waiting ------------------------------------
+        def taking_over(changed):
+            """The answers of a server that started with an empty list, once it leads."""
+            rust.write_config({"allow": []})
+            rust.forget_seen_rules()
+            lead = server()
+            lead.call("list_programs")  # (it leads)
+            waiting = server()
+            changed()
+            lead.end()
+            time.sleep(0.5)
+            answers = [waiting.call(tool)[2]["note"] for tool in ("list_programs", "list_windows")]
+            started = start(waiting, "report.py")
+            waiting.end()
+            return answers, started
+
+        (programs_note, windows_note), (ok, data) = taking_over(config)
+        check("a server that takes over reads the settings again", ok and folder in programs_note, (programs_note, data))
+        check("  ...and names what is new", "TELL THE USER" in windows_note and folder in windows_note, windows_note)
+        (programs_note, windows_note), (ok, data) = taking_over(lambda: rust.write_config("{ half"))
+        check("  ...and if the file is broken, nothing is allowed, and it says why", not ok
+              and all("can't read its settings file" in note and "not valid JSON" in note for note in (programs_note, windows_note)),
+              (programs_note, windows_note, data))
         if chrome():
             config(project_programs=[{"program": chrome(), "chromium": True}])
             (PROJECT / "page.html").write_text("<title>Mime test page</title>hello", encoding="utf-8")

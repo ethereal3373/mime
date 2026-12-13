@@ -13,10 +13,10 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, RwLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::UI::Shell::IsUserAnAdmin;
@@ -241,13 +241,90 @@ fn window_identity(hwnd: HWND) -> (u32, String) {
     (pid, win32::process_name(pid).to_lowercase())
 }
 
+/// Everything config.json allows. It never changes: a change makes a new one
+/// and swaps it in, so nobody ever sees half a change.
+#[derive(Default)]
+pub struct Settings {
+    rules: Vec<Rule>,
+    /// What the agent may start on the invisible desktop (projects.rs).
+    pub projects: Projects,
+    /// Entries that were left out, and why.
+    pub problems: Vec<String>,
+    /// The file couldn't be read (then nothing is allowed).
+    pub unreadable: Option<String>,
+}
+
+/// The file's text; "" if there is no file.
+pub fn read_settings_file(path: &Path) -> Result<String, String> {
+    match std::fs::read_to_string(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        read => read.map_err(|error| error.to_string()),
+    }
+}
+
+pub fn parse(text: &str) -> Result<Map<String, Value>, String> {
+    if text.is_empty() {
+        return Ok(Map::new());
+    }
+    match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
+        Ok(Value::Object(data)) => Ok(data),
+        Ok(_) => Err("config.json must be a JSON object { ... }".into()),
+        Err(error) => Err(format!("config.json is not valid JSON: {error}")),
+    }
+}
+
+impl Settings {
+    pub fn from_text(text: &str) -> Result<Settings, String> {
+        Settings::from_map(&parse(text)?)
+    }
+
+    pub fn from_map(data: &Map<String, Value>) -> Result<Settings, String> {
+        let projects = Projects::from_config(data)?;
+        let mut settings = Settings { problems: projects.ignored.clone(), projects, ..Default::default() };
+        let rules = match data.get("allow") {
+            None => Vec::new(),
+            Some(Value::Array(rules)) => rules.clone(),
+            Some(_) => return Err("\"allow\" in config.json must be a list [ ... ]".into()),
+        };
+        for rule in &rules {
+            let rule = rule.as_object().ok_or("each rule in \"allow\" must be an object { ... }")?;
+            let program = python_text(rule.get("program")).trim().to_string();
+            if program.is_empty() {
+                settings.problems.push("a rule in \"allow\" names no program".into());
+                continue;
+            }
+            let path = if program.contains('\\') || program.contains('/') { normal_path(&program) } else { String::new() };
+            let name = if path.is_empty() {
+                program.to_lowercase()
+            } else {
+                path.rsplit('\\').next().unwrap_or_default().to_string()
+            };
+            if is_blocked_program(&name) {
+                settings.problems.push(format!("{name} can never be allowed (it could start other programs)"));
+                continue;
+            }
+            let title_contains = python_text(rule.get("title_contains")).to_lowercase();
+            settings.rules.push(Rule { program: name, path, title_contains });
+        }
+        Ok(settings)
+    }
+
+    /// For the log: what was left out.
+    fn print_problems(&self) {
+        for problem in &self.problems {
+            eprintln!("mime: ignored in config.json: {problem}");
+        }
+    }
+}
+
 /// Shared by the threads (tool calls and hotkeys): everything that can change
 /// while Mime runs is behind a lock or is an atomic (safe across threads) flag.
 pub struct Safety {
     pub config_path: PathBuf,
-    rules: Vec<Rule>,
-    /// What the agent may start on the invisible desktop (projects.rs).
-    pub projects: Projects,
+    /// What counts now. Read it with settings().
+    now: RwLock<Arc<Settings>>,
+    /// The file's text these settings came from. Held while they change.
+    loaded: Mutex<String>,
     pub elevated: bool,
     /// Set by the stop key; never cleared while Mime runs.
     stopped: AtomicBool,
@@ -267,66 +344,76 @@ impl Safety {
         if elevated {
             eprintln!("mime: runs as administrator -> refusing all actions");
         }
-        let mut safety = Safety {
+        let text = read_settings_file(config_path)?;
+        let settings = Settings::from_text(&text)?;
+        settings.print_problems();
+        Ok(Safety {
             config_path: config_path.to_path_buf(),
-            rules: Vec::new(),
-            projects: Projects::default(),
+            now: RwLock::new(Arc::new(settings)),
+            loaded: Mutex::new(text),
             elevated,
             stopped: AtomicBool::new(false),
             by_guard: AtomicBool::new(false),
             hotkey_allowed: Mutex::new(HashMap::new()),
             hotkey_status: Mutex::new("not started".into()),
             on_stop: Mutex::new(Vec::new()),
-        };
-        if !config_path.exists() {
-            return Ok(safety);
+        })
+    }
+
+    /// What counts right now. Ask again for every decision: it can change.
+    pub fn settings(&self) -> Arc<Settings> {
+        Arc::clone(&self.now.read().unwrap_or_else(|p| p.into_inner()))
+    }
+
+    fn set(&self, settings: Settings) {
+        *self.now.write().unwrap_or_else(|p| p.into_inner()) = Arc::new(settings);
+    }
+
+    /// For settings.rs: `make` gets the text of the last read file, and gives
+    /// the new text and settings (None: nothing changes). One at a time.
+    pub fn replace_settings(&self, make: impl FnOnce(&str) -> Result<Option<(String, Settings)>, String>) -> Result<(), String> {
+        let mut loaded = self.loaded.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some((text, settings)) = make(&loaded)? {
+            self.set(settings);
+            *loaded = text;
         }
-        let text = std::fs::read_to_string(config_path).map_err(|error| error.to_string())?;
-        let data: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
-            .map_err(|error| format!("config.json is not valid JSON: {error}"))?;
-        let data = data.as_object().ok_or("config.json must be a JSON object { ... }")?;
-        safety.projects = Projects::from_config(data)?;
-        for problem in &safety.projects.ignored {
-            eprintln!("mime: ignored in config.json: {problem}");
-        }
-        let rules = match data.get("allow") {
-            None => Vec::new(),
-            Some(Value::Array(rules)) => rules.clone(),
-            Some(_) => return Err("\"allow\" in config.json must be a list [ ... ]".into()),
-        };
-        for rule in &rules {
-            let rule = rule.as_object().ok_or("each rule in \"allow\" must be an object { ... }")?;
-            let program = python_text(rule.get("program")).trim().to_string();
-            if program.is_empty() {
-                continue; // a rule must at least name the program
+        Ok(())
+    }
+
+    /// Read the file again, for a server that takes over from another session's:
+    /// the user may have changed settings there. If it can't be read, nothing is
+    /// allowed (the old settings may hold something the user removed).
+    pub fn reload(&self) {
+        let mut loaded = self.loaded.lock().unwrap_or_else(|p| p.into_inner());
+        let read = read_settings_file(&self.config_path).and_then(|text| {
+            if text == *loaded { Ok(None) } else { Settings::from_text(&text).map(|settings| Some((text, settings))) }
+        });
+        match read {
+            Ok(None) => {}
+            Ok(Some((text, settings))) => {
+                settings.print_problems();
+                self.set(settings);
+                *loaded = text;
             }
-            let path = if program.contains('\\') || program.contains('/') { normal_path(&program) } else { String::new() };
-            let name = if path.is_empty() {
-                program.to_lowercase()
-            } else {
-                path.rsplit('\\').next().unwrap_or_default().to_string()
-            };
-            if is_blocked_program(&name) {
-                eprintln!("mime: the rule for {name} is ignored - that program can never be allowed (it could start other programs)");
-                continue;
+            Err(error) => {
+                eprintln!("mime: the settings can't be read, so nothing is allowed: {error}");
+                self.set(Settings { unreadable: Some(error), ..Default::default() });
             }
-            let title_contains = python_text(rule.get("title_contains")).to_lowercase();
-            safety.rules.push(Rule { program: name, path, title_contains });
         }
-        Ok(safety)
     }
 
     pub fn rule_count(&self) -> usize {
-        self.rules.len()
+        self.settings().rules.len()
     }
 
     fn matches_rule(&self, hwnd: HWND, program: &str, pid: u32) -> bool {
-        if self.rules.is_empty() {
+        let settings = self.settings();
+        if settings.rules.is_empty() {
             return false;
         }
         let title = win32::window_text(hwnd).to_lowercase();
         let mut full_path: Option<String> = None;
-        for rule in &self.rules {
+        for rule in &settings.rules {
             if rule.program != program || !title.contains(&rule.title_contains) {
                 continue;
             }
@@ -494,13 +581,10 @@ impl Safety {
         self.config_path.with_file_name(format!("{stem}.seen-rules.json"))
     }
 
-    /// Allow rules that weren't there at the last start, as short descriptions.
-    /// The leading server calls this at start: if the list isn't empty it beeps
-    /// and tells the agent to tell the user, so a rule that someone or something
-    /// else added gets noticed. No remembered list yet counts as "all new".
-    /// remember=false only looks (for the setup check).
-    pub fn new_rules_since_last_start(&self, remember: bool) -> Vec<String> {
-        let now: std::collections::BTreeSet<String> = self
+    /// Everything that is allowed now, as short descriptions.
+    pub fn rule_descriptions(&self) -> std::collections::BTreeSet<String> {
+        let settings = self.settings();
+        settings
             .rules
             .iter()
             .map(|rule| {
@@ -511,8 +595,17 @@ impl Safety {
                     format!("{base} (title contains \"{}\")", rule.title_contains)
                 }
             })
-            .chain(self.projects.descriptions())
-            .collect();
+            .chain(settings.projects.descriptions())
+            .collect()
+    }
+
+    /// Allow rules that weren't there at the last start, as short descriptions.
+    /// The leading server calls this at start: if the list isn't empty it beeps
+    /// and tells the agent to tell the user, so a rule that someone or something
+    /// else added gets noticed. No remembered list yet counts as "all new".
+    /// remember=false only looks (for the setup check).
+    pub fn new_rules_since_last_start(&self, remember: bool) -> Vec<String> {
+        let now = self.rule_descriptions();
         let path = self.seen_rules_path();
         let seen: HashSet<String> = std::fs::read_to_string(&path)
             .ok()

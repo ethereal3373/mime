@@ -2955,3 +2955,37 @@ real window, a small test window answered the open questions:
 Mime itself hasn't changed in this step, so no idle measurement.
 
 *Spike:* a small throwaway program that answers one question before the real work starts.
+
+## Settings window, step 2: settings that can change while Mime runs
+
+Until now Mime read `config.json` once, at the start. Now a change can count at once.
+There is nothing to see yet: the window comes in step 3.
+
+**What happens with a change** (`rust/src/settings.rs`)
+1. Mime checks that the file is still the one it read. If something else changed it,
+   nothing is saved.
+2. The new entry is checked by the same code that reads the file, so a terminal or a
+   whole drive is refused, with the reason.
+3. The file is saved: Mime writes a new file and swaps it in, so it is never half
+   written. Entries Mime doesn't know stay as they are.
+4. The change counts at once. Programs on the invisible desktop whose folder was
+   removed are ended.
+
+**Also better now**
+- With two Claude Code sessions, the one that takes over reads the settings again, and
+  names new rules as at every start. If the file is broken, it allows nothing and says why.
+- `list_programs` names the project folders that count now.
+
+**The agent can't reach this.** There is no tool for it, and nothing in Mime calls it yet.
+
+**Tests.** 5 new Rust tests (31 in all), each with a settings file of its own; one of them
+removes a project folder while its program runs, and only that program ends.
+`test_programs` (46 checks) has 3 new ones for the takeover. With the other tests that
+this touches: 186 checks, all passed. Swapping the file was also tried in the private
+folder of the Claude desktop app. Not run yet: the tests that need the Notepad window;
+they come with the hands-off run in step 6.
+
+**Idle:** 0 s CPU in 30 s, 9.1 MB.
+
+*Snapshot:* the settings are one object that never changes. A change makes a new one and
+swaps it in, so no part of Mime ever sees half a change.
