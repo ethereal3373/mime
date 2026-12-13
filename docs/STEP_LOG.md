@@ -3178,3 +3178,6 @@ of counting. That corrected check has not been run with Notepad yet.
 
 With the user's OK: the new look, and moving Mime's windows no longer takes the keyboard. `mime.exe` is the exact file
 both full runs used. The badge shows the 605 checks that passed in the second run (2 did not, see above).
+
+**On the user's PC since 2026-12-13:** checked after the restart. 1.3.0 runs, it is the published file (same SHA-256), the
+settings are kept, and a hidden test program started, was seen and was stopped without showing on the screens.
