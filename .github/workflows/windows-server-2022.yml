@@ -42,6 +42,13 @@ jobs:
           done
           echo "=== test_frame_focus"
           python tools/as_normal_user.py python -m tests.test_frame_focus 2>&1 || echo "EXIT $?"
+      - name: The guard with a normal window in front
+        shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          python tools/as_normal_user.py python tools/with_normal_window_in_front.py cargo test --release --manifest-path rust/Cargo.toml 2>&1 | tail -12 || true
+          python tools/as_normal_user.py python tools/with_normal_window_in_front.py python -m tests.test_play 2>&1 | grep -v "^OK" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
