@@ -71,7 +71,7 @@ if ($claude) { & $claude plugin list 2>$null | Select-String 'mime' }
 
 ## Step 1 – One question for everything
 
-✋ **HAND NEEDED.** Ask this, with a yes/no choice if your interface has one:
+✋ **HAND NEEDED.** Ask this, with A, B, C and "No" to choose from if your interface can do that:
 
 > I'll set up Mime for you. I will:
 > 1. download **Mime**: one small program (`mime.exe`, about 1 MB, no admin

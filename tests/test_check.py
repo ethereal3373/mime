@@ -52,9 +52,11 @@ def main():
     use_config(json.dumps({"allow": [{"program": "notepad.exe"}], "preview": "when_used"}))
     Safety(CONFIG).new_rules_since_last_start()     # as if Mime had started with it before
     report = by_name(check.run_checks())
+    # (the virtual screen is optional: a NOTE on a PC without it)
+    wanted = {"Agent screen": "OK" if check.agent_monitor(CONFIG) else "NOTE"}
     results.append(("good setup: all 6 checks, all OK",
                     list(report) == ["Windows", "Python", "Config", "Agent screen", "Hotkeys", "Server"]
-                    and all(r["status"] == "OK" for r in report.values()),
+                    and all(r["status"] == wanted.get(name, "OK") for name, r in report.items()),
                     ", ".join(f"{n} {r['status']}" for n, r in report.items())))
     code, out = cli()
     results.append(("command says ready, exit code 0", code == 0 and "RESULT: ready" in out, f"exit {code}"))

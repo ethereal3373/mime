@@ -3215,3 +3215,27 @@ with the agent's screen at 150 %. The pictures are sharp, nothing is cut off. (T
 
 **Still open: resizing with a real mouse.** The windows were opened for a second try, but the record shows no move or
 resize. The automatic checks pass (posted messages).
+
+## Install without the driver (2026-12-13, for the next version)
+
+Until now the install guide always wanted the virtual screen, and its driver needs administrator rights. But games and
+apps Claude builds never use it, and everything else also works in a window that stays where it is. So it is optional now:
+
+- **Setup check:** without the virtual screen it says NOTE ("Mime works without one") and *ready*. Before: FAIL, *not ready*.
+- **Claude's move to its own screen** answers "Not moved ... go on with the window where it is" instead of an error, so Claude
+  doesn't stop there. No empty preview opens either.
+- **Preview window:** "Nothing to show yet. Programs Claude runs hidden appear here" instead of "virtual monitor not found".
+- **Install guide:** first asks what Mime is for (games and apps Claude builds, your own apps, or both) and skips
+  what isn't needed. The driver is offered only for your own apps, with what it changes.
+
+**Tested:** `tests/test_without_screen.py`, 23 checks: looking, clicking and typing in the window where it is, never in
+front, no fake input, the same answers from both versions. On this PC the missing screen is simulated (the settings name a
+screen that doesn't exist). On GitHub's Windows Server 2022 there really is none.
+
+**Not tested yet:** the new guide from start to end on a fresh PC, and the full hands-off run.
+
+**Tests open Mime on the second monitor.** At the user's wish: `tests/__init__.py` names the second real screen, so Mime's
+windows and the small test window don't open over the work on the main one. In normal use nothing changes.
+
+**Seen once, not explained:** in one run of `tests/test_watch.py` the check "a program that hangs: the preview's STOP button
+still ends it, at once" failed. 22 runs after it passed, and I kept too little of the output to know why.
