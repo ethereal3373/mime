@@ -3212,3 +3212,6 @@ catches them: 42 of 42 of Rust's own tests pass. Mime never fakes input anyway; 
 checks: both windows grow to 150 % there and get their old size back on a normal screen, a button there does its job, a change
 of the scaling while the window is open counts at once, and the tests for watching, the settings and playing pass
 with the agent's screen at 150 %. The pictures are sharp, nothing is cut off. (The windows were moved by the test, not by hand.)
+
+**Still open: resizing with a real mouse.** The windows were opened for a second try, but the record shows no move or
+resize. The automatic checks pass (posted messages).
