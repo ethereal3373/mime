@@ -203,7 +203,7 @@ pub fn wait(safety: &Safety, window: &Window, wish: &Wish) -> Result<Answer, Str
         let png = picture::encode_png(&pixels.0, pixels.1, pixels.2);
         remember(window.hwnd, &png, &(window.family)());
         if window.hidden && play::one_colour(&pixels.0, pixels.1, pixels.2) {
-            note = format!("{note} {}", play::ONE_COLOUR);
+            note = format!("{note} {}", play::blank_note(window.hwnd));
         }
         Ok(Answer::ImageWithNote(png, note))
     };

@@ -1,7 +1,7 @@
 """
 test_play_games.py - real games on the invisible desktop, seen and played only
 through Mime: a 3D Godot game (Vulkan, Direct3D 12, and OpenGL, which can't be
-photographed) and a web page in Chrome. Each is skipped if it isn't installed.
+photographed without a helper: test_opengl.py) and a web page in Chrome. Each is skipped if it isn't installed.
 
 Godot is looked for in MIME_TEST_GODOT, then in the folder Godot in your user
 folder. You can use the PC normally while it runs.
@@ -91,7 +91,7 @@ def main():
             notes = [part["text"] for part in result["content"] if part["type"] == "text"]
             if driver == "opengl3":
                 check("Godot, OpenGL: the picture is blank, and Mime says why and what to do",
-                      result["content"][0]["type"] == "image" and notes and "Vulkan" in notes[0], notes)
+                      result["content"][0]["type"] == "image" and notes and "Vulkan" in notes[0] and "helper" in notes[0], notes)
             else:
                 first = mime.picture(window)
                 width, height, colour = unpack(first)

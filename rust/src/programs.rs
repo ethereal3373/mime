@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use windows::Win32::Foundation::{HANDLE, HWND};
 
+use crate::handed;
 use crate::hidden::{self, Desktop, Order, Started};
 use crate::projects::Launch;
 use crate::win32;
@@ -101,6 +102,7 @@ impl Programs {
             arguments,
             folder: &launch.folder,
             chromium: launch.chromium,
+            variable: handed::variable(),
             input: HANDLE(nothing.as_raw_handle()),
             output: HANDLE(writer.as_raw_handle()),
         })?);
@@ -368,6 +370,7 @@ impl State {
         let (any, any_without_badge) = (!running.is_empty(), running.iter().any(|program| !program.chromium));
         if !any {
             self.desktop = None;
+            handed::tidy_up();
         }
         if !any_without_badge {
             if let Err(error) = hidden::remove_bare_account() {

@@ -18,6 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{MSG, PM_NOREMOVE, PeekMessageW, SW
 
 use crate::actions;
 use crate::guard;
+use crate::handed;
 use crate::hidden::Desktop;
 use crate::mcp::Answer;
 use crate::picture;
@@ -51,9 +52,19 @@ pub fn prepare(safety: &Safety, hwnd: HWND) -> Result<(), String> {
     Ok(())
 }
 
-pub const ONE_COLOUR: &str = "Every pixel of this picture has the same colour. If the program should show more: windows \
-drawn with OpenGL can't be photographed here. Start it with Vulkan or Direct3D instead (Godot: --rendering-driver \
-vulkan), or let it save its own pictures. Or it was still starting: try again.";
+const ONE_COLOUR: &str = "Every pixel of this picture has the same colour. If the program should show more: windows \
+drawn with OpenGL can't be photographed here as they are. Give the program Mime's small picture helper (the skill \
+run-hidden says how), or start it with Vulkan or Direct3D 12 (Godot: --rendering-driver vulkan). Or it was still \
+starting: try again.";
+
+const NOT_HANDED: &str = "Every pixel of this picture has the same colour. The program has Mime's picture helper. If it should show \
+more: the helper must be called for every picture the program draws, after drawing and before the buffers are swapped, and \
+the program must not be stuck.";
+
+/// What to say with a picture that has a single colour.
+pub fn blank_note(hwnd: HWND) -> &'static str {
+    if handed::is_ready(win32::process_id(hwnd)) { NOT_HANDED } else { ONE_COLOUR }
+}
 
 /// A picture of the window, as PNG bytes in memory.
 pub fn screenshot(safety: &Safety, desktop: &Desktop, hwnd: HWND) -> Result<Answer, String> {
@@ -64,18 +75,12 @@ pub fn screenshot(safety: &Safety, desktop: &Desktop, hwnd: HWND) -> Result<Answ
         .ok_or_else(|| picture::why_not(hwnd, "The picture failed (the window may just have closed). Look again with list_programs."))?;
     let png = picture::encode_png(&pixels, width, height);
     // The frame and title bar are not the program's own drawing: look inside it.
-    Ok(if one_colour(&pixels, width, height) { Answer::ImageWithNote(png, ONE_COLOUR.into()) } else { Answer::Image(png) })
+    Ok(if one_colour(&pixels, width, height) { Answer::ImageWithNote(png, blank_note(hwnd).into()) } else { Answer::Image(png) })
 }
 
 /// True if the middle of the picture (without the frame) has a single colour.
 pub fn one_colour(pixels: &[u8], width: u32, height: u32) -> bool {
-    let (width, height) = (width as usize, height as usize);
-    if width < 100 || height < 100 {
-        return false;
-    }
-    let at = |x: usize, y: usize| &pixels[(y * width + x) * 4..(y * width + x) * 4 + 3];
-    let first = at(20, 60);
-    (60..height - 20).all(|y| (20..width - 20).all(|x| at(x, y) == first))
+    width >= 100 && height >= 100 && picture::one_colour(pixels, width as i32, (20, 60, width as i32 - 20, height as i32 - 20))
 }
 
 // --- sending input --------------------------------------------------------------------------

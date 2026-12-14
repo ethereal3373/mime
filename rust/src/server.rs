@@ -20,6 +20,7 @@ use serde_json::{Map, Value, json};
 
 use crate::commands;
 use crate::guard;
+use crate::handed;
 use crate::hidden;
 use crate::hotkeys::{self, Hotkeys, Marker};
 use crate::mcp::{Answer, Server, ToolError};
@@ -179,6 +180,7 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>, programs
     if leftovers > 0 {
         eprintln!("mime: put {leftovers} window(s) back after an earlier crash");
     }
+    handed::remove_leftovers();
     if hidden::remove_bare_account().unwrap_or(false) {
         eprintln!("mime: removed the temporary permission an earlier crash left behind");
     }

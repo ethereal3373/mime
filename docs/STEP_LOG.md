@@ -3384,3 +3384,27 @@ and a program that doesn't react never counts as "still".
 
 **Tested:** `tests/test_wait.py`, 37 checks: 5 new ones with a program that is busy for 6 seconds and one that is stuck for good. (In the run
 before, the test's own window was minimized, so its 5 checks failed; nothing in the code was changed for that.)
+
+## Pictures of OpenGL programs (2026-12-14, for the next version)
+
+**Why:** a program that draws with OpenGL ran on the invisible desktop, but every picture of it was blank, for Claude and in your
+preview.
+
+**What I tried first:** one more way to get the picture from Windows, the surface it keeps for each window. It exists, but the
+game's picture isn't in it. With the attempts from the first experiments, that makes it clear: the graphics driver doesn't give these
+pictures to Windows at all. Going into the running program from outside would work, but that is what viruses do, so Mime doesn't.
+
+**What works:** the program hands its picture over itself. Claude builds these programs, so it can copy a small helper file
+into them: one for Godot, one for Python. When the window's picture is blank, Mime asks, and the program answers with what it has
+just drawn. Started in any other way, the helper does nothing.
+
+**New concept.** *Environment variable:* a small named text that a program gets when it starts. Only programs started by Mime
+get `MIME_PICTURES`, so the helper knows when it has something to do.
+
+- **On the disk:** this is the only case where a window's picture is in a file, for a few milliseconds, in your temporary folder.
+  Only pictures of programs Claude started, and it is deleted as soon as it is read. Said in SECURITY.md too.
+- **Limits:** Claude must add the helper, so it doesn't help with finished programs whose code it can't change. Unity, C++ and
+  others need a few lines of their own; docs/opengl-pictures.md says which.
+
+**Tested:** `tests/test_opengl.py`, 15 checks: the colours in the right places, a click, waiting, the preview, nothing left on the
+disk, Godot with OpenGL. By hand also pygame with moderngl: right picture, 0.04 seconds each. Only on this PC's NVIDIA card.

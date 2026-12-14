@@ -70,8 +70,7 @@ if they say that is fine.
 
 ## What doesn't work, so you don't look for a bug in your program
 
-- **A blank picture** usually means OpenGL. Start it with Vulkan or Direct3D, or let
-  the program save its own pictures.
+- **A blank picture** usually means OpenGL: see below.
 - **Games that lock the mouse to look around** don't notice `move_mouse`. Add a test
   switch that leaves the mouse free.
 - **Games that ask only `GetAsyncKeyState`** get no keys. Read the window's key
@@ -83,6 +82,27 @@ if they say that is fine.
   switch in pygame).
 - **The clipboard is shared** with the user. Don't let a test change it.
 - Open/Save dialogs and terminals are refused, also here.
+
+## Programs that draw with OpenGL
+
+Windows can't photograph them here: the picture stays blank, though the program runs.
+
+- **If it can also use Vulkan or Direct3D 12**, start it that way: nothing to change.
+  Godot: `--rendering-driver vulkan`.
+- **If it needs OpenGL** (Godot's Compatibility renderer, also for web games; pygame
+  with `pygame.OPENGL`; moderngl, pyglet, PyOpenGL), add Mime's small helper from this
+  skill's folder. It hands the picture over when Mime asks, and does nothing when the
+  program is started in another way. Then `screenshot_window`, `wait_for_change` and the
+  user's preview work as always.
+  - Godot: copy `mime_picture.gd` into the project, and add to `project.godot`:
+    `[autoload]` and under it `MimePicture="*res://mime_picture.gd"`.
+  - Python: copy `mime_picture.py` next to the program, `import mime_picture`, and call
+    `mime_picture.hand_over()` once per picture, after drawing and **before**
+    `pygame.display.flip()` (or the swap of your library).
+  - Other languages: the same in a few lines, see
+    https://github.com/ethereal3373/mime/blob/main/docs/opengl-pictures.md
+- It is an extra file in the user's project: tell them once what it is for, and take it
+  out if they don't want it.
 
 ## Rules
 

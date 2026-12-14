@@ -5,7 +5,7 @@
 //! to Claude as `window_id`.
 
 use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HWND, LPARAM, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::ScreenToClient;
+use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
@@ -31,6 +31,16 @@ pub fn id_of(hwnd: HWND) -> i64 {
 /// The other way round: Claude's number as a window's handle.
 pub fn window_of(id: i64) -> HWND {
     HWND(id as isize as *mut std::ffi::c_void)
+}
+
+/// A window's inside, without the frame and the title bar: where it begins in the
+/// window's picture, and its size (x, y, width, height).
+pub fn inside(hwnd: HWND) -> (i32, i32, i32, i32) {
+    let (mut size, mut corner) = (RECT::default(), POINT::default());
+    let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::GetClientRect(hwnd, &mut size) };
+    let _ = unsafe { ClientToScreen(hwnd, &mut corner) };
+    let (left, top, _, _) = window_rect(hwnd);
+    (corner.x - left, corner.y - top, size.right, size.bottom)
 }
 
 /// A window's title (or a control's text).

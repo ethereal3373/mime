@@ -55,6 +55,7 @@ server with the official client, so the two stay compatible
 | `rust/src/hidden.rs` | the invisible desktop those programs run on, and their limits |
 | `rust/src/settings.rs` | changing `config.json` safely while Mime runs |
 | `rust/src/settings_window.rs`, `pick.rs` | the user's settings window, and what they can choose there |
+| `rust/src/handed.rs` | pictures of OpenGL programs, handed over by the program itself ([how](opengl-pictures.md)) |
 | `rust/src/history.rs` | what Claude did, for the user: only in memory, without what was typed |
 | `rust/src/updates.rs` | is there a newer Mime? Off by default, the only use of the internet |
 | `rust/src/shortcuts.rs` | which keys the three shortcuts are, and which ones they can be |
@@ -99,7 +100,8 @@ desktop) can run while you use the PC. It needs only a built `mime.exe`.
 The same goes for `tests.test_watch` (the preview; it opens in the corner of your
 main screen for a minute), `tests.test_play` (seeing and playing them) and
 `tests.test_play_games` (a Godot game and Chrome, if installed; set
-`MIME_TEST_GODOT` to Godot's `.exe`).
+`MIME_TEST_GODOT` to Godot's `.exe`), and to `tests.test_opengl` (the helper for
+pictures of OpenGL programs).
 
 Also while you use the PC: `tests.test_commands` (the check before Claude's
 commands) and `tests.test_claude_code` (the plugin inside the real Claude Code, with

@@ -91,9 +91,10 @@ project folders and the engines they need, such as `Godot.exe` or `python.exe`.
 <details>
 <summary>What works, and what doesn't</summary>
 
-- **Tested with** Godot (Vulkan and Direct3D 12), Tkinter and Chrome.
-- **Pictures stay blank** for programs that draw with OpenGL. Claude then uses Vulkan
-  or Direct3D instead, if the program can.
+- **Tested with** Godot (Vulkan, Direct3D 12 and OpenGL), pygame, Tkinter and Chrome.
+- **Programs that draw with OpenGL** can't be photographed by Windows. Claude uses Vulkan or
+  Direct3D instead, or adds a small helper file to the program that hands its pictures to
+  Mime ([how](docs/opengl-pictures.md)). Ready for Godot and Python.
 - **Looking around with a locked mouse**, as in first-person games, needs a test
   switch in the game that leaves the mouse free.
 - **You hear the sound**, unless Claude starts the game muted, as it is told to.

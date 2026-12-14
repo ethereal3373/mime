@@ -13,6 +13,7 @@
 //! New in 1.1.0, not in the Python version (programs the agent builds):
 //!   projects.rs what may be started             programs.rs start, list, stop
 //!   hidden.rs  the invisible desktop they run on
+//!   handed.rs  pictures of OpenGL programs, which they hand over themselves
 //! And since 1.2.0:
 //!   settings.rs changing config.json while Mime runs
 //!   settings_window.rs the user's window for that   pick.rs what they can choose there
@@ -28,6 +29,7 @@ mod mcp;
 mod look;
 mod monitors;
 mod office;
+mod handed;
 mod hidden;
 mod history;
 mod hotkeys;

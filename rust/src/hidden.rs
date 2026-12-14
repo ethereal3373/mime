@@ -20,7 +20,9 @@
 //! lacks the right. It covers the program itself, not always what it starts.
 
 use std::ffi::c_void;
-use std::path::Path;
+use std::ffi::OsString;
+use std::os::windows::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use windows::Win32::Foundation::{
@@ -50,7 +52,7 @@ use windows::Win32::System::StationsAndDesktops::{
     OpenWindowStationW, SetThreadDesktop,
 };
 use windows::Win32::System::Threading::{
-    CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW, CREATE_SUSPENDED, CreateProcessAsUserW, CreateProcessW, DeleteProcThreadAttributeList,
+    CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, CreateProcessW, DeleteProcThreadAttributeList,
     EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess, GetExitCodeProcess, InitializeProcThreadAttributeList,
     LPPROC_THREAD_ATTRIBUTE_LIST, OpenProcessToken, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION,
     ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW, TerminateProcess, UpdateProcThreadAttribute,
@@ -453,9 +455,26 @@ pub struct Order<'a> {
     pub arguments: &'a [String],
     pub folder: &'a Path,
     pub chromium: bool,
+    /// One more environment variable for it.
+    pub variable: Option<(&'static str, PathBuf)>,
     /// They become the program's stdin, and its stdout and stderr.
     pub input: HANDLE,
     pub output: HANDLE,
+}
+
+/// Mime's own environment variables plus one, the way CreateProcess wants them:
+/// "NAME=value", each with a 0 after it and another 0 at the end, sorted by name.
+fn environment(variable: &(&'static str, PathBuf)) -> Vec<u16> {
+    let mut all: Vec<(String, OsString)> = std::env::vars_os().map(|(name, value)| (name.to_string_lossy().into_owned(), value)).collect();
+    all.retain(|(name, _)| !name.eq_ignore_ascii_case(variable.0));
+    all.push((variable.0.into(), variable.1.clone().into_os_string()));
+    all.sort_by_key(|(name, _)| name.to_uppercase());
+    let mut block = Vec::new();
+    for (name, value) in all {
+        block.extend(name.encode_utf16().chain(['=' as u16]).chain(value.encode_wide()).chain([0]));
+    }
+    block.push(0);
+    block
 }
 
 /// Start a program on the desktop. For programs without the badge this first
@@ -494,15 +513,17 @@ pub fn start(desktop: &Desktop, order: &Order) -> Result<Started, String> {
     let (program, folder) = (HSTRING::from(order.program.as_os_str()), HSTRING::from(order.folder.as_os_str()));
     let start_info = std::ptr::from_ref(&info).cast::<STARTUPINFOW>();
     // Suspended: it runs only once it is inside the job.
-    let flags = CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
+    let flags = CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT;
+    let variables = order.variable.as_ref().map(environment);
+    let variables = variables.as_ref().map(|block| block.as_ptr().cast::<c_void>());
     let line = Some(PWSTR(line.as_mut_ptr()));
     let mut made = PROCESS_INFORMATION::default();
     if order.chromium {
-        unsafe { CreateProcessW(&program, line, None, None, true, flags, None, &folder, start_info, &mut made) }
+        unsafe { CreateProcessW(&program, line, None, None, true, flags, variables, &folder, start_info, &mut made) }
     } else {
         let (token, _) = token_without_badge()?;
         unsafe {
-            CreateProcessAsUserW(Some(token.0), &program, line, None, None, true, flags, None, &folder, start_info, &mut made)
+            CreateProcessAsUserW(Some(token.0), &program, line, None, None, true, flags, variables, &folder, start_info, &mut made)
         }
     }
     .map_err(problem)?;

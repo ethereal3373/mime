@@ -43,7 +43,10 @@ them. Terminals and the like are never started, not even if listed. Such a progr
 runs with your rights and can read and write your files, like any program you start:
 **the invisible desktop keeps it out of your way, it is not a sandbox.** It can't
 control your windows, or lock your mouse (programs marked `"chromium": true` have
-fewer of these limits, because Chrome doesn't start with them).
+fewer of these limits, because Chrome doesn't start with them). Pictures of windows never
+go to the disk, with one exception: a program that draws with OpenGL and has Mime's helper
+hands its own picture over in a temporary file, which Mime deletes as soon as it has read
+it ([details](docs/opengl-pictures.md)).
 
 It can't protect against:
 - **Programs that already run as you** (for example malware). They can do

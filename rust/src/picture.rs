@@ -1,5 +1,6 @@
 //! picture.rs - a window's picture as PNG bytes (like capture_pixels and
-//! encode_png in mime/actions.py). Kept in memory only, never saved to disk.
+//! encode_png in mime/actions.py). Kept in memory only, never saved to disk
+//! (the one exception: handed.rs).
 //!
 //! PrintWindow asks the window to draw itself into a picture of its own, so
 //! it works even when other windows cover it, and the screen isn't touched.
@@ -7,11 +8,12 @@
 use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC, CreateSolidBrush, DIB_RGB_COLORS,
-    DeleteDC, DeleteObject, FillRect, GetDC, GetDIBits, HALFTONE, ReleaseDC, SRCCOPY, SelectObject, SetBrushOrgEx,
-    SetStretchBltMode, StretchBlt,
+    DeleteDC, DeleteObject, FillRect, GetDC, GetDIBits, HALFTONE, HBITMAP, HDC, ReleaseDC, SRCCOPY, SelectObject, SetBrushOrgEx,
+    SetStretchBltMode, StretchBlt, StretchDIBits,
 };
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 
+use crate::handed;
 use crate::win32;
 
 pub const NO_REACTION: &str = "The program doesn't react right now: it is busy, or stuck. So there is no picture of it. Try again in a few seconds.";
@@ -82,7 +84,7 @@ pub fn compose(windows: &[HWND], fit: (i32, i32), background: u32) -> Option<Fra
         for &(hwnd, (left, top, right, bottom)) in windows.iter().rev() {
             let bitmap = CreateCompatibleBitmap(screen, right - left, bottom - top);
             let old = SelectObject(memory, bitmap.into());
-            if PrintWindow(hwnd, memory, PW_RENDERFULLCONTENT).as_bool() {
+            if print(hwnd, memory, bitmap, right - left, bottom - top) {
                 let place = |length: i32| (length as f64 * scale) as i32;
                 let _ = StretchBlt(result, place(left - x), place(top - y), small(right - left), small(bottom - top),
                                    Some(memory), 0, 0, right - left, bottom - top, SRCCOPY);
@@ -101,6 +103,43 @@ pub fn compose(windows: &[HWND], fit: (i32, i32), background: u32) -> Option<Fra
     Some(Frame { pixels, width, height, x, y, scale })
 }
 
+/// Have the window draw itself into our picture. If the inside stays blank and
+/// its program can hand over its picture (handed.rs), that one is put there.
+fn print(hwnd: HWND, memory: HDC, bitmap: HBITMAP, width: i32, height: i32) -> bool {
+    if !unsafe { PrintWindow(hwnd, memory, PW_RENDERFULLCONTENT) }.as_bool() {
+        return false;
+    }
+    let pid = win32::process_id(hwnd);
+    if !handed::is_ready(pid) {
+        return true;
+    }
+    let (left, top, inside_width, inside_height) = win32::inside(hwnd);
+    let mut pixels = vec![0u8; width as usize * height as usize * 4];
+    unsafe { GetDIBits(memory, bitmap, 0, height as u32, Some(pixels.as_mut_ptr().cast()), &mut header_of(width, height), DIB_RGB_COLORS) };
+    if inside_width < 1 || inside_height < 1 || !one_colour(&pixels, width, (left, top, left + inside_width, top + inside_height)) {
+        return true;
+    }
+    if let Some(picture) = handed::ask(pid) {
+        unsafe {
+            SetStretchBltMode(memory, HALFTONE);
+            let _ = SetBrushOrgEx(memory, 0, 0, None);
+            StretchDIBits(memory, left, top, inside_width, inside_height, 0, 0, picture.width, picture.height,
+                          Some(picture.pixels.as_ptr().cast()), &header_of(picture.width, picture.height), DIB_RGB_COLORS, SRCCOPY);
+        }
+    }
+    true
+}
+
+/// True if this part of the picture (left, top, right, bottom) has a single colour.
+pub fn one_colour(pixels: &[u8], width: i32, part: (i32, i32, i32, i32)) -> bool {
+    let at = |x: i32, y: i32| {
+        let place = (y * width + x) as usize * 4;
+        pixels.get(place..place + 3)
+    };
+    let first = at(part.0, part.1);
+    (part.1..part.3).all(|y| (part.0..part.2).all(|x| at(x, y) == first))
+}
+
 /// The window's pixels: (blue, green, red, unused) 4 bytes each, row by row
 /// from the top, plus width and height. None if PrintWindow failed
 /// or the window doesn't react.
@@ -116,7 +155,7 @@ pub fn capture_pixels(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
         let memory = CreateCompatibleDC(Some(screen));
         let bitmap = CreateCompatibleBitmap(screen, width, height);
         let old = SelectObject(memory, bitmap.into());
-        let printed = PrintWindow(hwnd, memory, PW_RENDERFULLCONTENT).as_bool();
+        let printed = print(hwnd, memory, bitmap, width, height);
         if printed {
             let mut header = header_of(width, height);
             GetDIBits(memory, bitmap, 0, height as u32, Some(pixels.as_mut_ptr().cast()), &mut header, DIB_RGB_COLORS);
