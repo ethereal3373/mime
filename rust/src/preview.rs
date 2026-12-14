@@ -57,6 +57,7 @@ use crate::monitors::{Monitor, agent_monitor, place_for_windows};
 use crate::picture::{self, Frame};
 use crate::programs::Programs;
 use crate::safety::{Safety, Stop};
+use crate::updates;
 use crate::win32;
 
 // Sizes in pixels on a screen without scaling; `scaled` adapts them.
@@ -760,7 +761,10 @@ fn draw_bar(state: &mut State, canvas: &mut Canvas, bar: RECT) {
         (Stop::ByGuard | Stop::NoStopKey, ..) => ("Stopped", "Restart Claude Code to go on".into()),
         (_, Some(text), _) => ("", text),
         (_, _, Some(point)) => ("Running", format!("Last action: {}", point.what)),
-        _ => ("Running", "Agent idle".into()),
+        _ => match updates::newer(&state.safety) {
+            Some(version) => ("Running", format!("Version {version} is out: see Settings")),
+            None => ("Running", "Agent idle".into()),
+        },
     };
     let dot = if stopped { RED } else if working { TEXT } else { FAINT };
     let mut text = RECT { left: bar.left + s(EDGE + 2), right, ..bar };

@@ -143,6 +143,8 @@ fn list_windows(safety: &Safety, notice: &[String]) -> Value {
 struct Lead {
     hotkeys: Option<Hotkeys>,
     new_rules_notice: Vec<String>,
+    /// Claude was told that there is a newer Mime (once per session is enough).
+    told_update: bool,
     /// Moves windows to the agent's screen; the watchdog starts with the first move.
     mover: Option<Mover>,
 }
@@ -267,6 +269,19 @@ fn unreadable(error: &str) -> String {
     format!("Mime can't read its settings file, so nothing is allowed. Tell the user: {} - {error}", paths::settings_file())
 }
 
+/// If the user wants to know about newer versions: Claude tells them, once. The
+/// answer gets one more field for it.
+fn with_update_news(mut answer: Value, lead: &mut Lead, safety: &Safety) -> Answer {
+    if !lead.told_update {
+        if let Some(newest) = updates::newer(safety) {
+            answer["newer_mime"] = json!(format!("Mime {newest} is out (this is {}). Tell the user this once. Update only if they ask you to (the skill mime says how).",
+                                                 updates::Version::this_one()));
+            lead.told_update = true;
+        }
+    }
+    Answer::Data(answer)
+}
+
 /// list_programs. Without an allowed folder, the note says how to get one.
 fn list_programs(safety: &Safety, programs: &Programs) -> Value {
     let settings = safety.settings();
@@ -330,14 +345,18 @@ fn do_call(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marke
     }
     updates::look_if_due(safety);
     if name == "list_windows" {
-        return Ok(Answer::Data(list_windows(safety, &lead.new_rules_notice)));
+        let list = list_windows(safety, &lead.new_rules_notice);
+        return Ok(with_update_news(list, &mut lead, safety));
     }
     match name {
         "start_program" => {
             let mover = lead.mover.as_ref().expect("the lead has a mover");
-            return start_program(arguments, mover, safety, programs).map_err(ToolError);
+            return match start_program(arguments, mover, safety, programs).map_err(ToolError)? {
+                Answer::Data(about) => Ok(with_update_news(about, &mut lead, safety)),
+                other => Ok(other),
+            };
         }
-        "list_programs" => return Ok(Answer::Data(list_programs(safety, programs))),
+        "list_programs" => return Ok(with_update_news(list_programs(safety, programs), &mut lead, safety)),
         "stop_program" => {
             let id = arguments.get("program_id").and_then(Value::as_u64).unwrap_or(0);
             return programs.stop(id).map(Answer::Text).map_err(ToolError);

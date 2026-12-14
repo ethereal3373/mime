@@ -227,7 +227,7 @@ fn updates_card(safety: &Safety) -> Card {
     let row = match known.newer() {
         _ if known.asking => Row::Hint("Asking GitHub...".into()),
         Some(newest) => Row::Entry {
-            name: format!("Version {newest} is there. This is {this}."),
+            name: format!("Version {newest} is out. You have {this}."),
             note: "To update, ask Claude: \"Update the Mime plugin\"".into(),
             warning: false,
             buttons: vec![("What's new", Action::WhatIsNew(newest))],
@@ -1004,8 +1004,8 @@ fn draw(state: &mut State, canvas: &mut Canvas, width: i32, height: i32) {
         }
         None => canvas.text("Only your own clicks count here. Claude can't use this window.", place, fonts.small, SOFT, Fit::Left),
     }
-    if cfg!(feature = "fake-clicks-for-tests") && state.shown == Page::History {
-        show_history_to_the_tests(&state.cards);
+    if cfg!(feature = "fake-clicks-for-tests") {
+        show_rows_to_the_tests(&state.cards);
     }
     if buttons != state.buttons {
         tell_the_tests(&buttons);
@@ -1025,15 +1025,23 @@ fn tell_the_tests(buttons: &[Button]) {
     }
 }
 
-/// The same for the lines of the history: only the tests' own build.
-fn show_history_to_the_tests(cards: &[Card]) {
-    if let Ok(file) = std::env::var("MIME_TEST_HISTORY") {
-        let list: Vec<Value> = cards.iter().flat_map(|card| &card.rows).filter_map(|row| match row {
-            Row::Done { when, program, title, what, problem } => Some(json!([when, program, title, what, problem])),
-            _ => None,
-        }).collect();
-        let _ = std::fs::write(file, Value::Array(list).to_string());
-    }
+/// The same for what the page says: only the tests' own build.
+fn show_rows_to_the_tests(cards: &[Card]) {
+    let write = |variable: &str, rows: Vec<Value>| {
+        if let Ok(file) = std::env::var(variable) {
+            let _ = std::fs::write(file, Value::Array(rows).to_string());
+        }
+    };
+    let rows = || cards.iter().flat_map(|card| card.rows.iter().map(move |row| (card.heading, row)));
+    write("MIME_TEST_HISTORY", rows().filter_map(|(_, row)| match row {
+        Row::Done { when, program, title, what, problem } => Some(json!([when, program, title, what, problem])),
+        _ => None,
+    }).collect());
+    write("MIME_TEST_ROWS", rows().filter_map(|(heading, row)| match row {
+        Row::Hint(text) | Row::Text(text, _) => Some(json!([heading, text, ""])),
+        Row::Entry { name, note, .. } => Some(json!([heading, name, note])),
+        _ => None,
+    }).collect());
 }
 
 #[cfg(test)]
