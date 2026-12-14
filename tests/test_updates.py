@@ -104,6 +104,11 @@ def main():
         check("by default nothing is asked", GitHub.asked == [] and "newer_mime" not in answer[2], GitHub.asked)
         check("  ...and the settings say that it is off", "Turned on, Mime asks GitHub once a day" in updates_row(), updates_row())
         picture(hwnd, "updates-off")
+        press(hwnd, "Turn off")                  # the sounds: the card above this one
+        check("(next to it) the sounds can be turned off", now().get("sounds") is False, now())
+        picture(hwnd, "sounds-off")
+        press(hwnd, "Turn on")
+        check("  ...and on again", now().get("sounds") is True and "look_for_updates" not in now(), now())
 
         # --- on ----------------------------------------------------------------------------------
         press(hwnd, "Turn on")
@@ -163,7 +168,7 @@ def main():
         check("without internet: it says so, and Mime waits for nothing", "couldn't be reached" in said and took < 0.5, (said, took))
 
         # --- off again ---------------------------------------------------------------------------------------
-        press(hwnd, "Turn off")
+        press(hwnd, "Turn off", 1)      # (the first one is for the sounds)
         said = updates_row(lambda text: "Turned on" in text)
         check("'Turn off' is saved, and nothing is left", now()["look_for_updates"] is False and "Turned on" in said and not REMEMBERED.exists(),
               (now(), said))

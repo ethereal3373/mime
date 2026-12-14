@@ -47,7 +47,7 @@ use crate::win32;
 
 // Sizes in pixels on a screen without scaling; `scaled` adapts them.
 const WIDTH: i32 = 640;
-const HEIGHT: (i32, i32) = (400, 860); // as high as the page needs, within these
+const HEIGHT: (i32, i32) = (400, 940); // as high as the page needs, within these
 const SMALLEST: (i32, i32) = (520, 320);
 const WIDEST: i32 = 720; // a wider window gets more margin, not longer lines
 const EDGE: i32 = 20; // beside the cards
@@ -210,6 +210,7 @@ fn cards(safety: &Safety) -> Vec<Card> {
             ..Default::default()
         },
         Card { heading: "Shortcut keys", about: "They work in every program", rows: shortcut_rows(), ..Default::default() },
+        sounds_card(safety.settings().silent),
         updates_card(safety),
     ]);
     all
@@ -271,6 +272,12 @@ fn change_shortcut(safety: &Safety, programs: &Programs, what: For, new: Shortcu
         safety.stop_key_works();
     }
     Ok(())
+}
+
+/// One line only. The sounds: for the keys, and at a start with rules that are new.
+fn sounds_card(silent: bool) -> Card {
+    let (about, button) = if silent { ("Off", "Turn on") } else { ("On, for the keys and for new rules", "Turn off") };
+    Card { heading: "Sounds", about, buttons: vec![(button, Action::Change(Change::Sounds(silent)))], ..Default::default() }
 }
 
 /// Off until the user turns it on: nothing else in Mime uses the internet.
@@ -715,7 +722,7 @@ fn clicked(hwnd: HWND, x: i32, y: i32) {
                 if matches!(change, Change::Updates(true)) { updates::look_now(&safety) } else { updates::forget(&safety) }
                 ("Saved.".to_string(), true)
             }
-            Ok(()) if matches!(change, Change::Preview(_)) => ("Saved.".to_string(), true),
+            Ok(()) if matches!(change, Change::Preview(_) | Change::Sounds(_)) => ("Saved.".to_string(), true),
             Ok(()) if matches!(change, Change::Add(..)) => ("Added. It counts from now on.".to_string(), true),
             Ok(()) => ("Removed. It counts from now on.".to_string(), true),
             Err(error) => (error, false),

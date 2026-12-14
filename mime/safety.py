@@ -320,10 +320,15 @@ class Safety:
             return []
         return [hwnd for hwnd in win32.top_level_windows() if self.is_allowed(hwnd)]
 
+    def beep(self, kind):
+        """Not if the user turned the sounds off (or the tests did, with MIME_SILENT)."""
+        if self.options.get("sounds") is not False and "MIME_SILENT" not in os.environ:
+            user32.MessageBeep(kind)
+
     # --- what the hotkeys do -------------------------------------------------------
     def stop(self, reason="by the user (Ctrl+Alt+F12)"):
         self.stopped.set()
-        user32.MessageBeep(BEEP_STOP)
+        self.beep(BEEP_STOP)
         print(f"mime: STOPPED {reason}", file=sys.stderr)
         for action in self.on_stop:
             try:
@@ -339,7 +344,7 @@ class Safety:
         identity = window_identity(hwnd)
         if (self.elevated or is_blocked_program(identity[1]) or blocked_inner_program(hwnd)
                 or has_file_browser(hwnd) or is_office_risky(hwnd)):
-            user32.MessageBeep(BEEP_STOP)    # refused: this program can never be allowed
+            self.beep(BEEP_STOP)    # refused: this program can never be allowed
             print("mime: that window can't be allowed "
                   + ("(running as administrator)" if self.elevated
                      else "(it is an Office macro, dialog or sign-in window)" if is_office_risky(hwnd)
@@ -348,10 +353,10 @@ class Safety:
         with self.lock:
             if self.hotkey_allowed.get(hwnd) == identity:
                 del self.hotkey_allowed[hwnd]
-                user32.MessageBeep(BEEP_REMOVED)
+                self.beep(BEEP_REMOVED)
             else:
                 self.hotkey_allowed[hwnd] = identity
-                user32.MessageBeep(BEEP_OK)
+                self.beep(BEEP_OK)
 
 
 class HotkeyThread(threading.Thread):

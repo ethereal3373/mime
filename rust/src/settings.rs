@@ -51,6 +51,7 @@ pub enum Change {
     Shortcut(For, Shortcut),
     /// Ask once a day whether there is a newer Mime?
     Updates(bool),
+    Sounds(bool),
 }
 
 pub const CHANGED_ELSEWHERE: &str = "The settings file was changed outside this window since Mime read it. Nothing was saved. Check the file, then restart Claude Code.";
@@ -116,6 +117,9 @@ fn changed(text: &str, change: &Change) -> Result<Option<String>, String> {
         }
         Change::Updates(on) => {
             data.insert("look_for_updates".into(), Value::from(*on));
+        }
+        Change::Sounds(on) => {
+            data.insert("sounds".into(), Value::from(*on));
         }
     }
     serde_json::to_string_pretty(&data).map(|text| Some(text + "\n")).map_err(|error| error.to_string())
@@ -193,6 +197,18 @@ mod tests {
         make(&Change::Remove(List::Folders, place.game())).unwrap();
         assert!(safety.rule_count() == 0 && safety.settings().projects.is_empty());
         assert!(!place.0.join("config.json.new").exists());
+    }
+
+    #[test]
+    fn sounds_can_be_turned_off_and_on() {
+        let place = Place::new("sounds", &json!({"allow": []}));
+        let (safety, programs) = (Safety::load(&place.file()).unwrap(), Programs::default());
+        assert!(!safety.settings().silent, "they are on until the user turns them off");
+        change(&safety, &programs, &Change::Sounds(false)).unwrap();
+        assert!(safety.settings().silent);
+        assert_eq!(place.now(), json!({"allow": [], "sounds": false}));
+        change(&safety, &programs, &Change::Sounds(true)).unwrap();
+        assert!(!safety.settings().silent);
     }
 
     #[test]

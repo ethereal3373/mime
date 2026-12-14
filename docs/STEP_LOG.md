@@ -3408,3 +3408,13 @@ get `MIME_PICTURES`, so the helper knows when it has something to do.
 
 **Tested:** `tests/test_opengl.py`, 15 checks: the colours in the right places, a click, waiting, the preview, nothing left on the
 disk, Godot with OpenGL. By hand also pygame with moderngl: right picture, 0.04 seconds each. Only on this PC's NVIDIA card.
+
+## Mime can be silent (2026-12-14, for the next version)
+
+**Why (the user's wish):** Mime makes a sound at a start when it finds rules it hasn't seen before. My tests start it again and again,
+each time with new rules, so it kept sounding while the user was trying to concentrate.
+
+**Now:** Settings, **Sounds**, "Turn off" (`"sounds": false` in `config.json`). It covers every sound Mime makes, also the one for
+the stop key. Nothing gets lost: Claude still tells you about new rules, and the preview shows a stop.
+
+**Tested:** one unit test and 2 checks in `tests/test_updates.py`: the button saves it, and it counts at once. Not tested: listening.

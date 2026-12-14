@@ -154,6 +154,11 @@ window:** it ignores clicks made by programs, and Claude has no tool to open or 
 
 </details>
 
+### Sounds
+
+Mime makes a short sound when you stop or allow something with the keys, and when it
+starts with rules it hasn't seen before. **Settings → Sounds → Turn off** makes it silent.
+
 ### Updates
 
 **Settings → Updates** is off. Turn it on, and Mime asks GitHub once a day whether there is

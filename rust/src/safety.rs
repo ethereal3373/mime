@@ -109,10 +109,6 @@ const BEEP_STOP: u32 = 0x10;
 const BEEP_ATTENTION: u32 = 0x30;
 const BEEP_REMOVED: u32 = 0x40;
 
-pub fn beep(kind: u32) {
-    let _ = unsafe { MessageBeep(MESSAGEBOX_STYLE(kind)) };
-}
-
 /// Why an action on a window is refused (the words Claude gets).
 pub enum Refusal {
     Stopped(String),
@@ -283,6 +279,8 @@ pub struct Settings {
     pub shortcuts: Shortcuts,
     /// May Mime ask once a day whether there is a newer version? (updates.rs)
     pub look_for_updates: bool,
+    /// No sounds ("sounds": false in the file).
+    pub silent: bool,
     /// Entries that were left out, and why.
     pub problems: Vec<String>,
     /// The file couldn't be read (then nothing is allowed).
@@ -318,6 +316,7 @@ impl Settings {
         let mut settings = Settings { problems: projects.ignored.clone(), projects, ..Default::default() };
         settings.shortcuts = Shortcuts::from_config(data, &mut settings.problems);
         settings.look_for_updates = data.get("look_for_updates") == Some(&Value::Bool(true)); // anything else: off
+        settings.silent = data.get("sounds") == Some(&Value::Bool(false)); // anything else: they are on
         let rules = match data.get("allow") {
             None => Vec::new(),
             Some(Value::Array(rules)) => rules.clone(),
@@ -593,7 +592,7 @@ impl Safety {
             Stop::ByGuard => history::note_user("Mime stopped itself"),
             _ => history::note_user("You pressed stop"),
         }
-        beep(BEEP_STOP);
+        self.beep(BEEP_STOP);
         eprintln!("mime: STOPPED {reason}");
         for action in self.on_stop.lock().unwrap_or_else(|p| p.into_inner()).iter() {
             action();
@@ -618,7 +617,7 @@ impl Safety {
         // (not if the guard stopped Mime in this very moment)
         let _ = self.stopped.compare_exchange(Stop::ByUser as u8, Stop::No as u8, Ordering::SeqCst, Ordering::SeqCst);
         history::note_user("You pressed Resume");
-        beep(BEEP_OK);
+        self.beep(BEEP_OK);
         eprintln!("mime: resumed by the user");
         Ok(())
     }
@@ -683,7 +682,7 @@ impl Safety {
         if self.elevated || is_mimes_own(hwnd) || is_blocked_program(&identity.1) || blocked_inner_program(hwnd).is_some()
             || has_file_browser(hwnd) || office
         {
-            beep(BEEP_STOP); // refused: this window can never be allowed
+            self.beep(BEEP_STOP); // refused: this window can never be allowed
             let why = if self.elevated {
                 "(running as administrator)"
             } else if is_mimes_own(hwnd) {
@@ -700,10 +699,10 @@ impl Safety {
         let key = hwnd.0 as isize;
         if by_hotkey.get(&key) == Some(&identity) {
             by_hotkey.remove(&key);
-            beep(BEEP_REMOVED);
+            self.beep(BEEP_REMOVED);
         } else {
             by_hotkey.insert(key, identity);
-            beep(BEEP_OK);
+            self.beep(BEEP_OK);
         }
     }
 
@@ -756,8 +755,15 @@ impl Safety {
         now.into_iter().filter(|rule| !seen.contains(rule)).collect()
     }
 
+    /// Not if the user turned the sounds off (or the tests did, with MIME_SILENT).
+    fn beep(&self, kind: u32) {
+        if !self.settings().silent && std::env::var_os("MIME_SILENT").is_none() {
+            let _ = unsafe { MessageBeep(MESSAGEBOX_STYLE(kind)) };
+        }
+    }
+
     pub fn beep_attention(&self) {
-        beep(BEEP_ATTENTION);
+        self.beep(BEEP_ATTENTION);
     }
 }
 

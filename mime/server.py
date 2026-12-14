@@ -91,7 +91,7 @@ def _lead_if_free():
     new_rules = safety.new_rules_since_last_start()
     if new_rules:
         _new_rules_notice.extend(new_rules)
-        safety_module.user32.MessageBeep(0x30)   # the "attention" sound; takes no focus
+        safety.beep(0x30)   # the "attention" sound; takes no focus
         print(f"mime: allow rules new since the last start: {'; '.join(new_rules)}",
               file=sys.stderr)
     if PREVIEW_MODE == "at_start":
