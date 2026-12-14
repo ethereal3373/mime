@@ -24,6 +24,7 @@ use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::UI::Shell::IsUserAnAdmin;
 use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetForegroundWindow, MESSAGEBOX_STYLE};
 
+use crate::history;
 use crate::projects::Projects;
 use crate::win32;
 
@@ -564,6 +565,10 @@ impl Safety {
     pub fn stop(&self, reason: &str) {
         self.set_stopped(Stop::ByUser);
         self.remember_stop();
+        match self.why_stopped() {
+            Stop::ByGuard => history::note_user("Mime stopped itself"),
+            _ => history::note_user("You pressed stop"),
+        }
         beep(BEEP_STOP);
         eprintln!("mime: STOPPED {reason}");
         for action in self.on_stop.lock().unwrap_or_else(|p| p.into_inner()).iter() {
@@ -588,6 +593,7 @@ impl Safety {
         }
         // (not if the guard stopped Mime in this very moment)
         let _ = self.stopped.compare_exchange(Stop::ByUser as u8, Stop::No as u8, Ordering::SeqCst, Ordering::SeqCst);
+        history::note_user("You pressed Resume");
         beep(BEEP_OK);
         eprintln!("mime: resumed by the user");
         Ok(())

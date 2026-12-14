@@ -3297,3 +3297,30 @@ real apps (Word, Chrome), resizing with a real mouse, Windows 10 itself.
 **On the user's PC since 2026-12-14:** checked after the restart. 1.4.0 runs, it is the published file (same SHA-256), the
 settings are kept, the setup check says ready. A hidden test program changed 4 seconds after a key press, and one
 `wait_for_change` answered with the new picture.
+
+## A history of what Claude did (2026-12-14, for the next version)
+
+**Why:** you could watch Claude live in the preview, but not look up afterwards what it did while you were working.
+
+**Where:** Ctrl+Alt+F10, **Settings**, **History**. One line per action, the newest first: the time, the program, the window's title and
+the kind of action. What was refused is red and says why. The user's stop and resume are in it too.
+
+**The user's choice: only until Claude Code closes.** So it is only in memory (at most 300 lines), and nothing is written to disk.
+
+- **Nothing can be forgotten:** every tool call passes one place in the program (`call_tool`), and that is where it is noted.
+- **Typed text is never noted.** A single key is only "pressed a key", because Claude could type a password key by key. Shortcuts
+  and keys like Enter have names.
+- **A gap found while building:** the new Notepad uses the first line of an unsaved note as the window's title, so typed text could
+  have come in as a title. Now, once Claude has typed in a window, a title that changes is left out.
+- **Claude can't reach it:** no tool for it, and Mime's own windows are closed to Claude, as before.
+
+**Also corrected:** if preparing a window for a click brings it to the front, Mime stops itself. It was remembered as the user's
+stop ("You pressed stop", with a Resume button). Now it counts as what it is: a broken rule, without Resume.
+
+**Tests open their windows on the main screen again** (the user's wish). `MIME_TESTS_ON=second` brings them to the second one.
+
+**Tested:** `tests/test_history.py`, 23 checks: every kind of action, a made-up password that must be in no line and in no file, Clear,
+new lines while the page is open, and after a restart. Also again: settings 40/40, waiting 32/32, without the virtual
+screen 23/23, unit tests 50/50. Idle: 0 s of CPU in 30 s, 9.4 MB. The test of both servers (`test_rust_server`) ran without its
+Notepad, Word and Excel windows, so its checks that need them failed; they belong to the hands-off run before the next release.
+Not tested: the Notepad title case in the real Notepad, only its rule in a unit test.

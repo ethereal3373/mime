@@ -180,7 +180,7 @@ fn make_active_quietly(safety: &Safety, hwnd: HWND) -> Result<(), ActionError> {
     }
     sleep(Duration::from_millis(50));
     if win32::foreground_window() != front {
-        safety.stop("because preparing a window brought it to the front");
+        safety.stop_by_guard(); // (a rule break, not the user's stop)
         return Err(ActionError::Violation(
             "Preparing the window for background input brought it to the front. Everything is STOPPED.".into(),
         ));

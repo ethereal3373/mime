@@ -37,6 +37,7 @@ use crate::look::{self, BUTTON_HEIGHT, Canvas, Fit, Fonts, Glide, LINE, PAGE, PA
 use crate::monitors::place_for_windows;
 use crate::pick::{self, Kind};
 use crate::programs::Programs;
+use crate::history;
 use crate::safety::{self, Safety, Settings, Stop};
 use crate::settings::{self, Change, List};
 use crate::win32;
@@ -53,6 +54,10 @@ const TITLE: i32 = 58; // "Settings"
 const HEADER: i32 = 56; // a card's title and what it is about
 const ENTRY: i32 = 48;
 const HINT: i32 = 40;
+const DONE: i32 = 32; // one line of the history
+const WHEN: i32 = 52; // in it: the time, then the program
+const WHERE: i32 = 130;
+const WHAT: i32 = 210; // at its right end
 const FOOT: i32 = 40; // the strip at the bottom
 const LOOK_AGAIN_MS: u32 = 1000; // Ctrl+Alt+F11 may change the list
 const LOOK_AGAIN_TIMER: usize = 1;
@@ -72,6 +77,18 @@ enum Action {
     /// Windows' dialog for a project folder or a program.
     Ask(Kind),
     Back,
+    /// What Claude did (history.rs).
+    History,
+    ClearHistory,
+}
+
+/// Which page is shown.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Page {
+    Settings,
+    History,
+    /// One after a click, e.g. the open windows. It doesn't change by itself.
+    Other,
 }
 
 type Buttons = Vec<(&'static str, Action)>;
@@ -99,6 +116,8 @@ enum Row {
     Entry { name: String, note: String, warning: bool, buttons: Buttons },
     /// Buttons of their own, from the left.
     Buttons(Buttons),
+    /// One line of the history: when, the program, its window, what, and whether it wasn't done.
+    Done { when: String, program: String, title: String, what: String, problem: bool },
 }
 
 /// The first card while Mime is stopped.
@@ -184,6 +203,34 @@ fn cards(safety: &Safety) -> Vec<Card> {
         },
     ]);
     all
+}
+
+/// What Claude did, the newest first.
+fn history_page() -> Vec<Card> {
+    let today = history::now();
+    let (mut now, mut before) = (Vec::new(), Vec::new());
+    for entry in history::entries() {
+        let time = entry.time;
+        let is_today = (time.year, time.month, time.day) == (today.year, today.month, today.day);
+        let clock = format!("{:02}:{:02}", time.hour, time.minute);
+        let what = match entry.problem {
+            Some(problem) => format!("{}: {problem}", entry.words()),
+            None => entry.words(),
+        };
+        let row = Row::Done {
+            when: if is_today { clock } else { format!("{}/{} {clock}", time.day, time.month) },
+            program: if entry.by_user { what.clone() } else { entry.place.program.trim_end_matches(".exe").to_string() },
+            title: entry.place.title,
+            what: if entry.by_user { String::new() } else { what },
+            problem: entry.problem.is_some(),
+        };
+        if is_today { now.push(row) } else { before.push(row) }
+    }
+    if now.is_empty() && before.is_empty() {
+        now.push(Row::Hint("Nothing yet. What Claude does with Mime appears here.".into()));
+    }
+    [("Today", now), ("Earlier", before)].into_iter().filter(|(_, rows)| !rows.is_empty())
+        .map(|(heading, rows)| Card { heading, rows, ..Default::default() }).collect()
 }
 
 /// The page to choose an open window. A snapshot: nothing moves under the mouse.
@@ -321,8 +368,7 @@ struct State {
     safety: Arc<Safety>,
     programs: Arc<Programs>,
     cards: Vec<Card>,
-    /// The settings are shown; else one of the other pages, which don't change.
-    on_list: bool,
+    shown: Page,
     buttons: Vec<Button>,
     scroll: i32,
     /// What came of the last click, and whether it worked.
@@ -367,6 +413,7 @@ impl State {
             }
             Row::Entry { .. } => self.scaled(ENTRY),
             Row::Buttons(_) => self.scaled(BUTTON_HEIGHT + 22),
+            Row::Done { .. } => self.scaled(DONE),
         }
     }
 
@@ -386,15 +433,16 @@ impl State {
         self.scaled(TITLE) + cards + self.scaled(EDGE - GAP)
     }
 
-    fn turn_to(&mut self, page: Vec<Card>) {
-        (self.cards, self.on_list, self.scroll, self.said) = (page, false, 0, None);
+    fn turn_to(&mut self, shown: Page, page: Vec<Card>) {
+        (self.cards, self.shown, self.scroll, self.said) = (page, shown, 0, None);
         self.page = Glide::at(0.0);
         self.page.to(1.0);
     }
 
+    /// The settings again, with an answer at the bottom.
     fn say(&mut self, said: (String, bool)) {
-        if !self.on_list {
-            (self.on_list, self.scroll) = (true, 0);
+        if self.shown != Page::Settings {
+            (self.shown, self.scroll) = (Page::Settings, 0);
             self.page = Glide::at(0.0);
             self.page.to(1.0);
         }
@@ -403,14 +451,24 @@ impl State {
         self.answer.to(1.0);
     }
 
-    /// Read the settings again. True if something changed.
-    fn look_again(&mut self) -> bool {
-        if !self.on_list {
+    /// Read the settings (or the history) again. True if something changed.
+    /// `width`: of the window.
+    fn look_again(&mut self, width: i32) -> bool {
+        let now = match self.shown {
+            Page::Settings => cards(&self.safety),
+            Page::History => history_page(),
+            Page::Other => return false,
+        };
+        let changed = now != self.cards;
+        if !changed {
             return false;
         }
-        let now = cards(&self.safety);
-        let changed = now != self.cards;
+        let before = self.content_height(width);
         self.cards = now;
+        // New entries come in at the top: what the user reads further down stays where it is.
+        if self.shown == Page::History && self.scroll > 0 {
+            self.scroll += self.content_height(width) - before;
+        }
         if let Some(place) = chosen(&self.cards) {
             self.choice.to(place);
         }
@@ -464,7 +522,7 @@ fn run(safety: Arc<Safety>, programs: Arc<Programs>, ready: std::sync::mpsc::Sen
         let state = State {
             choice: Glide::at(chosen(&cards).unwrap_or(0.0)),
             cards,
-            on_list: true,
+            shown: Page::Settings,
             safety,
             programs,
             buttons: Vec::new(),
@@ -557,12 +615,17 @@ fn clicked(hwnd: HWND, x: i32, y: i32) {
         }
         Action::OpenWindows => {
             let page = window_page(&safety);
-            return turn_to(hwnd, page);
+            return turn_to(hwnd, Page::Other, page);
+        }
+        Action::History => return turn_to(hwnd, Page::History, history_page()),
+        Action::ClearHistory => {
+            history::clear();
+            return turn_to(hwnd, Page::History, history_page());
         }
         Action::Ask(kind) => match pick::ask(hwnd, *kind) {
             Ok(Some(path)) => {
                 let page = confirm_page(*kind, path);
-                return turn_to(hwnd, page);
+                return turn_to(hwnd, Page::Other, page);
             }
             Ok(None) => ("Nothing was chosen.".to_string(), true),
             Err(error) => (error, false),
@@ -571,19 +634,21 @@ fn clicked(hwnd: HWND, x: i32, y: i32) {
             Ok(()) => ("Resumed. Claude can go on.".to_string(), true),
             Err(error) => (error, false),
         },
+        Action::Back if with_state(|state| state.shown) == Some(Page::History) => return turn_to(hwnd, Page::Settings, cards(&safety)),
         Action::Back => ("Nothing was changed.".to_string(), true),
     };
+    let width = client_size(hwnd).0;
     with_state(|state| {
         state.say(said);
-        state.look_again();
+        state.look_again(width);
     });
     set_scroll_bar(hwnd);
     look::start_transition(hwnd);
 }
 
 /// Show another page.
-fn turn_to(hwnd: HWND, page: Vec<Card>) {
-    with_state(|state| state.turn_to(page));
+fn turn_to(hwnd: HWND, shown: Page, page: Vec<Card>) {
+    with_state(|state| state.turn_to(shown, page));
     set_scroll_bar(hwnd);
     look::start_transition(hwnd);
 }
@@ -646,7 +711,8 @@ unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPA
             LRESULT(0)
         }
         WM_TIMER => {
-            if with_state(State::look_again) == Some(true) {
+            let width = client_size(hwnd).0;
+            if with_state(|state| state.look_again(width)) == Some(true) {
                 set_scroll_bar(hwnd);
             }
             LRESULT(0)
@@ -753,7 +819,15 @@ fn draw(state: &mut State, canvas: &mut Canvas, width: i32, height: i32) {
 
     let (left, right) = state.column(width);
     let mut top = -state.scroll;
-    canvas.text("Settings", RECT { left, top: top + s(8), right, bottom: top + s(TITLE - 4) }, fonts.title, TEXT, Fit::Left);
+    let (title, beside) = match state.shown {
+        Page::Settings => ("Settings", vec![("History", Action::History)]),
+        Page::History => ("History", vec![("Clear", Action::ClearHistory), ("Back", Action::Back)]),
+        Page::Other => ("Settings", vec![]),
+    };
+    canvas.text(title, RECT { left, top: top + s(8), right, bottom: top + s(TITLE - 4) }, fonts.title, TEXT, Fit::Left);
+    if !beside.is_empty() {
+        press(canvas, &beside, right - s(INSIDE) - width_of(&beside), top + s(TITLE + 4) / 2);
+    }
     top += s(TITLE);
     let mut choice_places = Vec::new();
     for card in &state.cards {
@@ -804,6 +878,16 @@ fn draw(state: &mut State, canvas: &mut Canvas, width: i32, height: i32) {
                 Row::Hint(text) => canvas.text(text, area, fonts.normal, SOFT, Fit::Left),
                 Row::Text(text, color) => canvas.text(text, RECT { top: row_top + s(10), ..area }, fonts.normal, *color, Fit::Lines),
                 Row::Buttons(row) => press(canvas, row, text_left, (row_top + row_bottom) / 2),
+                Row::Done { when, program, title, what, problem } => {
+                    // (a date needs more room than a time alone)
+                    let program_left = text_left + look::size_of_text(when, fonts.small, Fit::Center, 0).0.max(s(WHEN - 12)) + s(12);
+                    let what_left = if what.is_empty() { text_right } else { text_right - s(WHAT) };
+                    let title_left = if title.is_empty() { what_left } else { program_left + s(WHERE) };
+                    canvas.text(when, area, fonts.small, SOFT, Fit::Left);
+                    canvas.text(program, RECT { left: program_left, right: title_left - s(8), ..area }, fonts.normal, TEXT, Fit::Left);
+                    canvas.text(title, RECT { left: title_left, right: what_left - s(8), ..area }, fonts.small, SOFT, Fit::Left);
+                    canvas.text(what, RECT { left: what_left, ..area }, fonts.small, if *problem { RED } else { TEXT }, Fit::Left);
+                }
                 Row::Entry { name, note, warning, buttons: row } => {
                     let from = text_right - width_of(row);
                     press(canvas, row, from, (row_top + row_bottom) / 2);
@@ -854,7 +938,13 @@ fn draw(state: &mut State, canvas: &mut Canvas, width: i32, height: i32) {
                 canvas.text(text, place, fonts.small, color, Fit::Left);
             }
         }
+        None if state.shown == Page::History => {
+            canvas.text("Kept only until Claude Code closes. What Claude typed is never kept.", place, fonts.small, SOFT, Fit::Left)
+        }
         None => canvas.text("Only your own clicks count here. Claude can't use this window.", place, fonts.small, SOFT, Fit::Left),
+    }
+    if cfg!(feature = "fake-clicks-for-tests") && state.shown == Page::History {
+        show_history_to_the_tests(&state.cards);
     }
     if buttons != state.buttons {
         tell_the_tests(&buttons);
@@ -870,6 +960,17 @@ fn tell_the_tests(buttons: &[Button]) {
     }
     if let Ok(file) = std::env::var("MIME_TEST_BUTTONS") {
         let list: Vec<Value> = buttons.iter().map(|Button { text, area: a, .. }| json!([text, (a.left + a.right) / 2, (a.top + a.bottom) / 2])).collect();
+        let _ = std::fs::write(file, Value::Array(list).to_string());
+    }
+}
+
+/// The same for the lines of the history: only the tests' own build.
+fn show_history_to_the_tests(cards: &[Card]) {
+    if let Ok(file) = std::env::var("MIME_TEST_HISTORY") {
+        let list: Vec<Value> = cards.iter().flat_map(|card| &card.rows).filter_map(|row| match row {
+            Row::Done { when, program, title, what, problem } => Some(json!([when, program, title, what, problem])),
+            _ => None,
+        }).collect();
         let _ = std::fs::write(file, Value::Array(list).to_string());
     }
 }

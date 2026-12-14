@@ -133,6 +133,7 @@ Press **Ctrl+Alt+F10** for the preview, then **Settings**. There you can:
 - **Remove** anything again.
 - **Resume** after you pressed stop.
 - Choose when the preview opens.
+- **See what Claude did:** the button [History](#history).
 
 Every change counts at once, without a restart. **Only your own mouse works in this
 window:** it ignores clicks made by programs, and Claude has no tool to open or use it.
@@ -145,6 +146,26 @@ window:** it ignores clicks made by programs, and Claude has no tool to open or 
 - **On-screen keyboards and some assistive tools** make clicks that Windows doesn't count
   as a real mouse. Use the settings file instead.
 - **Microsoft Store apps** aren't offered: many of them share one helper program.
+
+</details>
+
+### History
+
+**Settings → History** lists what Claude did with Mime, the newest first: when, in which
+program and window, and what (looked at it, 3 clicks, typed text, pressed Ctrl+S, started a
+program...). What was refused is red and says why, and your own stops are there too.
+
+- **What Claude typed is never in it**, and no pictures. A single key is only "pressed a key".
+- **Only in memory:** it is gone when you close Claude Code, and nothing is written to disk.
+- **Only for you:** Claude has no tool to read, change or clear it. You can, with **Clear**.
+
+<details>
+<summary>Good to know</summary>
+
+- It keeps the last 300 lines. The same action again within 5 minutes is added to its line.
+- Window titles are shown. If a title changes after Claude typed in the window, it is left
+  out, because some apps use the text itself as the title (an unsaved note in Notepad).
+- Each Claude Code session has its own history.
 
 </details>
 

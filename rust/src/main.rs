@@ -27,6 +27,7 @@ mod look;
 mod monitors;
 mod office;
 mod hidden;
+mod history;
 mod hotkeys;
 mod paths;
 mod pick;

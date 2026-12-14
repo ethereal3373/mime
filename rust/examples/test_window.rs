@@ -49,7 +49,7 @@ fn main() {
         let class = WNDCLASSW { lpfnWndProc: Some(on_message), hInstance: module.into(),
                                 lpszClassName: w!("MimeTestWindow"), ..Default::default() };
         RegisterClassW(&class);
-        // MIME_TEST_WINDOW_AT = "left,top": the tests open it on your second screen
+        // MIME_TEST_WINDOW_AT = "left,top": where it opens (tests/__init__.py)
         let at = std::env::var("MIME_TEST_WINDOW_AT").unwrap_or_default();
         let (left, top) = at.split_once(',').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))).unwrap_or((200, 200));
         let window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("MimeTestWindow"), w!("Mime test window"),

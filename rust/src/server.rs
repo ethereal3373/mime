@@ -29,6 +29,7 @@ use crate::picture;
 use crate::play;
 use crate::preview;
 use crate::programs::Programs;
+use crate::history;
 use crate::projects;
 use crate::actions::{self, ActionError, CHROMIUM_CLASSES};
 use crate::safety::{self, Safety};
@@ -279,9 +280,48 @@ fn list_programs(safety: &Safety, programs: &Programs) -> Value {
     json!({"programs": programs.describe(None), "note": note})
 }
 
-/// One tool call, on the worker thread.
+/// Where an action goes, for the user's history. Asked before it runs: a window may
+/// close, a program end.
+fn place_of(name: &str, arguments: &Map<String, Value>, programs: &Programs) -> history::Place {
+    let last_part = |path: &str| path.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().unwrap_or_default().to_string();
+    let text = |key: &str| arguments.get(key).and_then(Value::as_str).unwrap_or_default();
+    match name {
+        "start_program" => history::Place { program: last_part(text("program")), title: format!("{} (hidden)", last_part(text("folder"))) },
+        "stop_program" => {
+            let about = programs.describe(arguments.get("program_id").and_then(Value::as_u64)).into_iter().next().unwrap_or_default();
+            let part = |key: &str| last_part(about[key].as_str().unwrap_or_default());
+            history::Place { program: part("program"), title: format!("{} (hidden)", part("folder")) }
+        }
+        _ => {
+            let window = arguments.get("window_id").and_then(Value::as_i64).unwrap_or(0);
+            let hwnd = win32::window_of(window);
+            if !win32::is_window(hwnd) {
+                return history::Place { program: "A window that isn't open".into(), title: String::new() };
+            }
+            let hidden = if programs.desktop_of(hwnd).is_some() { " (hidden)" } else { "" };
+            let title = history::title_of(window, win32::window_text(hwnd), name, arguments);
+            history::Place { program: win32::process_name(win32::process_id(hwnd)), title: format!("{title}{hidden}") }
+        }
+    }
+}
+
+/// One tool call, on the worker thread. Every one passes here, so here it is
+/// noted for the user (history.rs).
 fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marker: &Marker, safety: &Arc<Safety>,
              programs: &Arc<Programs>) -> Result<Answer, ToolError> {
+    let place = place_of(name, arguments, programs);
+    let answer = do_call(name, arguments, lead, marker, safety, programs);
+    match &answer {
+        Ok(Answer::Text(text)) if text == actions::NOT_MOVED => {} // nothing happened
+        Err(ToolError(error)) if error == BUSY => {}               // another session's Mime works
+        Err(ToolError(error)) => history::note(name, arguments, place, Some(error)),
+        Ok(_) => history::note(name, arguments, place, None),
+    }
+    answer
+}
+
+fn do_call(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marker: &Marker, safety: &Arc<Safety>,
+           programs: &Arc<Programs>) -> Result<Answer, ToolError> {
     let mut lead = lead.lock().unwrap_or_else(|p| p.into_inner());
     if !lead_if_free(&mut lead, marker, safety, programs) {
         return Err(ToolError(BUSY.into()));

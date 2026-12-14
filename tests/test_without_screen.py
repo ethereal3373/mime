@@ -97,14 +97,14 @@ def main():
                     check(f"{who}: what was typed is there", "typed without a screen" in text_in(window), text_in(window))
                     back = server.call("move_back", window_id=int(window))[:2]
                     check(f"{who}: move_back has nothing to do", not back[0] and win32.window_rect(window) == place, back)
-                    answers[who] = (moved, typed, back)
+                    answers[who] = tuple(rust.without_user_notes(answer) for answer in (moved, typed, back))
                     if who == "Rust":
                         press_preview_key(server)
                         opened = previews(server)
                         check("Ctrl+Alt+F10 still opens the preview", len(opened) == 1 and win32.window_text(opened[0]) == "Mime", opened)
                         wanted = os.environ.get("MIME_WINDOWS_ON")
                         where = [monitor_of(win32.window_rect(h))["device"] for h in (opened[0], window)] if opened else []
-                        check("  ...on the second real screen in tests, if there is one", not wanted or where == [wanted] * 2, where)
+                        check("  ...on the screen chosen for the tests", not wanted or where == [wanted] * 2, where)
                         if "--picture" in sys.argv and opened:
                             from mime.actions import capture_pixels, encode_png
                             (rust.SCRATCH / "preview-no-screen.png").write_bytes(encode_png(*capture_pixels(opened[0])))
