@@ -128,9 +128,10 @@ file, and checks its fingerprint again every time it starts it.
 Read the lines:
 - **Agent screen NOTE** ("No virtual screen"): normal, Mime works without one.
   If it says OK, the PC has one already: skip step 3.
-- **Hotkeys FAIL:** another program uses Ctrl+Alt+F12. Tell the person:
-  "Another program uses Ctrl+Alt+F12, which Mime needs as its stop
-  key. Please close that program and tell me when it's done."
+- **Hotkeys FAIL:** another program uses Ctrl+Alt+F12. Go on with the
+  installation, and tell the person: "Another program uses Ctrl+Alt+F12, which
+  Mime needs as its stop key. After the installation, press Ctrl+Alt+F10, then
+  **Settings**, and choose other keys there. Until then, Mime does nothing."
 - **Config NOTE** (no windows allowed): normal. Step 4 deals with it.
 - **Any other FAIL:** stop, and show the person that line and its "->" advice.
 

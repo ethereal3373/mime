@@ -100,3 +100,6 @@ To run a game or app that **you are building**, use the skill `run-hidden` inste
   update mime`, then `claude plugin update mime@mime` (if `claude` isn't found, use
   the full path of the running Claude Code). Then ask the user to restart Claude
   Code. An answer with `newer_mime` is only news for the user, not a request.
+- **The user may have chosen other shortcut keys** than Ctrl+Alt+F10, F11 and F12.
+  Mime's answers name the real ones: use those when you tell the user what to press.
+  They change them in the settings, under "Shortcut keys".

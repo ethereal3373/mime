@@ -115,6 +115,10 @@ project folders and the engines they need, such as `Godot.exe` or `python.exe`.
 | **Ctrl+Alt+F12** | Stops everything and puts moved windows back. It stays stopped until you press **Resume** in the [settings](#settings). |
 | **Ctrl+Alt+F10** | Shows or hides the preview, a small window where you can watch Claude live (its virtual screen, or the program it runs hidden). |
 
+**Other keys?** In the [settings](#settings), under **Shortcut keys**: click **Change**, then
+the keys you want. They count at once. If another program already uses Mime's stop key, Mime
+does nothing until you choose another one there.
+
 The preview opens by itself when Claude moves a window to its screen:
 
 - **Yellow ring:** shows where the agent last acted.
@@ -132,7 +136,7 @@ Press **Ctrl+Alt+F10** for the preview, then **Settings**. There you can:
 - **Add a project folder**, and the programs your projects need.
 - **Remove** anything again.
 - **Resume** after you pressed stop.
-- Choose when the preview opens.
+- Choose when the preview opens, and **your own [shortcut keys](#the-keys)**.
 - **See what Claude did:** the button [History](#history).
 
 Every change counts at once, without a restart. **Only your own mouse works in this

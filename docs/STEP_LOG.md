@@ -3349,3 +3349,23 @@ you once per session. It downloads and installs nothing.
 
 **Tested:** `tests/test_updates.py`, 16 checks with a stand-in for GitHub on the PC, which also recorded what Mime sends; and once
 the real GitHub. Not tested: the button "What's new" opening a browser, and a real update found this way (that needs a next release).
+
+## Your own shortcut keys (2026-12-14, for the next version)
+
+**Why:** Ctrl+Alt+F10, F11 and F12 were fixed. If another program already used the stop key, Mime did nothing at all, and the only
+way out was to close that program.
+
+**How:** Settings, **Shortcut keys**, "Change", then a click on the keys you want. By mouse, because Mime's windows never take the
+keyboard. Only keys that are free right now are offered: F1 to F12 with Ctrl+Alt, Ctrl+Shift, or all three. (In `config.json` also F13 to F24,
+letters and digits, but no letter with Ctrl+Alt: on many keyboards that is AltGr, which types characters such as @.)
+
+- **There is always a stop key:** Mime takes the new keys from Windows first, and gives the old ones back only when that worked. If
+  the settings can't be saved, it goes back to the old ones.
+- **Stop key taken by another program:** the settings say so and offer another one. Then Claude can go on at once, without a restart.
+- **Preview key taken:** the preview opens by itself at the start, so the settings can always be reached.
+- **Every text names the real keys:** what Claude is told, the preview's Stop button, the setup check.
+
+**Found while building:** nothing in Mime needs the keyboard for this, and it still never sees any other key than the three.
+
+**Tested:** `tests/test_shortcuts.py`, 24 checks; no key is really pressed there, Windows is asked who has it. Unit tests 54/54, settings 40/40.
+Not tested: pressing the new keys on a real keyboard (on the list for the user).
