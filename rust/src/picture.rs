@@ -14,6 +14,14 @@ use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 
 use crate::win32;
 
+pub const NO_REACTION: &str = "The program doesn't react right now: it is busy, or stuck. So there is no picture of it. Try again in a few seconds.";
+
+/// Why a picture failed: the program doesn't react, or else what `otherwise` says.
+pub fn why_not(hwnd: HWND, otherwise: &str) -> String {
+    let stuck = win32::is_window(hwnd) && !win32::reacts(hwnd);
+    if stuck { NO_REACTION.into() } else { otherwise.into() }
+}
+
 /// Needed for apps drawn with DirectX (Notepad on Windows 11, Office...).
 const PW_RENDERFULLCONTENT: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(2);
 
@@ -49,7 +57,7 @@ pub struct Frame {
 pub fn compose(windows: &[HWND], fit: (i32, i32), background: u32) -> Option<Frame> {
     let windows: Vec<(HWND, (i32, i32, i32, i32))> = windows
         .iter()
-        .filter(|&&hwnd| !win32::is_minimized(hwnd))
+        .filter(|&&hwnd| !win32::is_minimized(hwnd) && win32::reacts(hwnd))
         .map(|&hwnd| (hwnd, win32::window_rect(hwnd)))
         .filter(|(_, (left, top, right, bottom))| right > left && bottom > top)
         .collect();
@@ -94,11 +102,12 @@ pub fn compose(windows: &[HWND], fit: (i32, i32), background: u32) -> Option<Fra
 }
 
 /// The window's pixels: (blue, green, red, unused) 4 bytes each, row by row
-/// from the top, plus width and height. None if PrintWindow failed.
+/// from the top, plus width and height. None if PrintWindow failed
+/// or the window doesn't react.
 pub fn capture_pixels(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
     let (left, top, right, bottom) = win32::window_rect(hwnd);
     let (width, height) = (right - left, bottom - top);
-    if width <= 0 || height <= 0 {
+    if width <= 0 || height <= 0 || !win32::reacts(hwnd) {
         return None;
     }
     let mut pixels = vec![0u8; width as usize * height as usize * 4];

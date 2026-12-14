@@ -278,6 +278,12 @@ pub fn send_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> O
     (ok.0 != 0).then_some(result)
 }
 
+/// Does the window react at all? One that is stuck (or very busy) would keep
+/// Mime waiting without end for its picture.
+pub fn reacts(hwnd: HWND) -> bool {
+    send_message(hwnd, 0, 0, 0).is_some() // WM_NULL: a message that means nothing
+}
+
 /// The control that has the keyboard focus inside that thread, if any.
 pub fn focus_of_thread(thread: u32) -> Option<HWND> {
     let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };

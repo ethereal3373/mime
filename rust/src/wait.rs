@@ -179,7 +179,17 @@ pub fn wait(safety: &Safety, window: &Window, wish: &Wish) -> Result<Answer, Str
     let after = || format!("after {:.1} seconds", started.elapsed().as_secs_f64());
     (window.check)()?;
     const FAILED: &str = "The picture failed (the window may just have closed).";
-    let first = picture::steady(window.take).ok_or(FAILED)?;
+    let first = loop {
+        if let Some(first) = picture::steady(window.take) {
+            break first;
+        }
+        // A program that is loading often doesn't react at first: that is worth waiting for.
+        let why = picture::why_not(window.hwnd, FAILED);
+        if why == FAILED || safety.is_stopped() || mcp::call_is_over() || started.elapsed() >= limit {
+            return Err(if safety.is_stopped() { safety.stopped_refusal() } else { why });
+        }
+        nap(safety, PAUSE.0);
+    };
     let wanted_part = part_of(wish, &first)?;
     let seen = last_seen(window.hwnd);
     let known = seen.is_some();
@@ -248,6 +258,11 @@ pub fn wait(safety: &Safety, window: &Window, wish: &Wish) -> Result<Answer, Str
                         return answer_with(&steady, format!("{what}, {when}."));
                     }
                 }
+            }
+        } else {
+            since = Instant::now(); // (no picture: that isn't "looks the same")
+            if started.elapsed() >= limit && picture::why_not(window.hwnd, FAILED) != FAILED {
+                return answer_with(&reference, format!("{} This is how it looked before.", picture::NO_REACTION));
             }
         }
         if started.elapsed() >= limit {

@@ -61,7 +61,7 @@ pub fn screenshot(safety: &Safety, desktop: &Desktop, hwnd: HWND) -> Result<Answ
     let id = win32::id_of(hwnd); // (a plain number may go to another thread)
     let (pixels, width, height) = desktop
         .run(move || picture::steady_pixels(win32::window_of(id)))?
-        .ok_or("The picture failed (the window may just have closed). Look again with list_programs.")?;
+        .ok_or_else(|| picture::why_not(hwnd, "The picture failed (the window may just have closed). Look again with list_programs."))?;
     let png = picture::encode_png(&pixels, width, height);
     // The frame and title bar are not the program's own drawing: look inside it.
     Ok(if one_colour(&pixels, width, height) { Answer::ImageWithNote(png, ONE_COLOUR.into()) } else { Answer::Image(png) })

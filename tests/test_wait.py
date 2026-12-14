@@ -25,7 +25,7 @@ from tests import test_rust_server as rust
 from tests.test_programs import PROJECT, PYTHON
 from tests.test_without_screen import FrontWatch
 
-PROGRAM = '''import tkinter as tk
+PROGRAM = '''import time, tkinter as tk
 root = tk.Tk(); root.title("Mime wait test"); root.geometry("600x400+50+50")
 field = tk.Canvas(root, bg="white", highlightthickness=0); field.place(x=0, y=0, width=600, height=400)
 box = field.create_rectangle(50, 50, 150, 100, fill="blue")
@@ -47,6 +47,7 @@ def go(steps):
 def another(): top = tk.Toplevel(root); top.title("Second window"); top.geometry("300x200+80+80"); top.focus_set(); root.after(300, root.focus_force)
 for key, action in {"<F1>": recolour, "<F2>": lambda: root.after(1500, recolour), "<F3>": lambda: go(60), "<F4>": lambda: go(10**6),
                     "<F5>": lambda: go(0), "<F6>": lambda: root.after(1000, another), "<F7>": lambda: root.after(1000, root.destroy),
+                    "<F9>": lambda: root.after(200, lambda: (time.sleep(6), recolour())), "<F11>": lambda: root.after(200, time.sleep, 600),
                     "<F8>": lambda: root.after(1000, lambda: root.title("Saved"))}.items():
     root.bind(key, lambda event, action=action: action())
 field.bind("<Button-1>", lambda event: print("clicked", flush=True))
@@ -184,6 +185,26 @@ def main():
         error, text, image, took = wait(window, seconds=10)
         used = cpu_seconds(mime.process.pid) - used
         check(f"10 seconds of waiting cost {used:.2f} s of one processor core", text.startswith("Nothing changed") and used < 0.8, (text, used))
+
+        # --- a program that is busy, or stuck (a picture of it would make Mime wait too) -----------------------------
+        key("f9")                                                    # doesn't react for 6 seconds, then changes
+        time.sleep(0.5)
+        began = time.monotonic()
+        answer = mime.request("tools/call", {"name": "screenshot_window", "arguments": {"window_id": window}})["result"]
+        took = time.monotonic() - began
+        check("a busy program: no picture, says why, and soon", answer.get("isError") and "doesn't react" in str(answer) and took < 5, (took, str(answer)[:200]))
+        error, text, image, took = wait(window, until="still", seconds=20)
+        check("  ...waiting goes on until it reacts again", not error and image and "looked the same" in text and took < 8, (text, took))
+        other_program, other = start()
+        mime.picture(other)
+        error, text, _ = mime.call("press_keys", window_id=other, keys="f11")     # stuck for good
+        assert not error, text
+        time.sleep(0.5)
+        for name, wishes in (("a change", {}), ("stillness", {"until": "still"})):
+            error, text, image, took = wait(other, seconds=3, **wishes)
+            check(f"a stuck one: waiting for {name} ends, and says so", "doesn't react" in text and took < 8, (text, took))
+        error, text, _ = mime.call("stop_program", program_id=other_program)
+        check("  ...and it can be stopped", not error and "Stopped" in text, text)
 
         # --- other windows, the end ------------------------------------------------------------------------------------
         key("f6")

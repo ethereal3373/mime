@@ -3369,3 +3369,18 @@ letters and digits, but no letter with Ctrl+Alt: on many keyboards that is AltGr
 
 **Tested:** `tests/test_shortcuts.py`, 24 checks; no key is really pressed there, Windows is asked who has it. Unit tests 54/54, settings 40/40.
 Not tested: pressing the new keys on a real keyboard (on the list for the user).
+
+## A stuck program no longer makes Mime wait for ever (2026-12-14, for the next version)
+
+**Found while testing something else:** to take a picture, Windows asks the program's window to draw itself, and waits for it. If that
+program is stuck, Windows waits without end, and so did Mime: the picture never came and every later request waited too. Only ending
+the program helped. This part of the code is the same in 1.4.0, so it has the problem too.
+
+**Now** Mime first asks the window for a sign of life, for 2 seconds at most. Without one, Claude is told that the program is
+busy or stuck. `wait_for_change` goes on waiting until the program reacts again, so it also works for a game that is loading,
+and a program that doesn't react never counts as "still".
+
+**Still possible:** a program that gets stuck in the instant between the question and the picture.
+
+**Tested:** `tests/test_wait.py`, 37 checks: 5 new ones with a program that is busy for 6 seconds and one that is stuck for good. (In the run
+before, the test's own window was minimized, so its 5 checks failed; nothing in the code was changed for that.)

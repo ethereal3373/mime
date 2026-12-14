@@ -218,7 +218,8 @@ pub fn guarded<T>(safety: &Safety, hwnd: HWND, action: impl FnOnce() -> T) -> Re
 /// A picture of the window as PNG bytes, even if other windows cover it.
 pub fn screenshot(safety: &Safety, hwnd: HWND) -> Result<Vec<u8>, ActionError> {
     prepare(safety, hwnd, false)?;
-    let (pixels, width, height) = picture::steady_pixels(hwnd).ok_or_else(|| not_possible("PrintWindow failed for this window."))?;
+    let (pixels, width, height) = picture::steady_pixels(hwnd)
+        .ok_or_else(|| not_possible(&picture::why_not(hwnd, "PrintWindow failed for this window.")))?;
     Ok(picture::encode_png(&pixels, width, height))
 }
 
