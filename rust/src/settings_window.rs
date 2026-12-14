@@ -40,6 +40,7 @@ use crate::programs::Programs;
 use crate::history;
 use crate::safety::{self, Safety, Settings, Stop};
 use crate::settings::{self, Change, List};
+use crate::updates;
 use crate::win32;
 
 // Sizes in pixels on a screen without scaling; `scaled` adapts them.
@@ -80,6 +81,9 @@ enum Action {
     /// What Claude did (history.rs).
     History,
     ClearHistory,
+    /// Is there a newer Mime? Now, or what is new in it (opens the browser).
+    LookForUpdate,
+    WhatIsNew(updates::Version),
 }
 
 /// Which page is shown.
@@ -201,8 +205,44 @@ fn cards(safety: &Safety) -> Vec<Card> {
                 .map(|(text, mode)| (text, mode, now == mode)).to_vec(),
             ..Default::default()
         },
+        updates_card(safety),
     ]);
     all
+}
+
+/// Off until the user turns it on: nothing else in Mime uses the internet.
+fn updates_card(safety: &Safety) -> Card {
+    let this = updates::Version::this_one();
+    if !safety.settings().look_for_updates {
+        return Card {
+            heading: "Updates",
+            about: "Off: Mime doesn't use the internet",
+            buttons: vec![("Turn on", Action::Change(Change::Updates(true)))],
+            rows: vec![Row::Text(format!("This is version {this}. Turned on, Mime asks GitHub once a day whether there is a newer one. It \
+                                          sends nothing about you and installs nothing."), SOFT)],
+            ..Default::default()
+        };
+    }
+    let known = updates::known();
+    let row = match known.newer() {
+        _ if known.asking => Row::Hint("Asking GitHub...".into()),
+        Some(newest) => Row::Entry {
+            name: format!("Version {newest} is there. This is {this}."),
+            note: "To update, ask Claude: \"Update the Mime plugin\"".into(),
+            warning: false,
+            buttons: vec![("What's new", Action::WhatIsNew(newest))],
+        },
+        None if known.failed => Row::Hint("GitHub couldn't be reached. Mime tries again later.".into()),
+        None if known.newest.is_some() => Row::Hint(format!("This is the newest version, {this}.")),
+        None => Row::Hint(format!("This is version {this}.")),
+    };
+    Card {
+        heading: "Updates",
+        about: "On: Mime asks GitHub once a day",
+        buttons: vec![("Look now", Action::LookForUpdate), ("Turn off", Action::Change(Change::Updates(false)))],
+        rows: vec![row],
+        ..Default::default()
+    }
 }
 
 /// What Claude did, the newest first.
@@ -603,6 +643,10 @@ fn clicked(hwnd: HWND, x: i32, y: i32) {
     let Some(Some((action, safety, programs))) = hit else { return };
     let said = match &action {
         Action::Change(change) => match settings::change(&safety, &programs, change) {
+            Ok(()) if matches!(change, Change::Updates(_)) => {
+                if matches!(change, Change::Updates(true)) { updates::look_now(&safety) } else { updates::forget(&safety) }
+                ("Saved.".to_string(), true)
+            }
             Ok(()) if matches!(change, Change::Preview(_)) => ("Saved.".to_string(), true),
             Ok(()) if matches!(change, Change::Add(..)) => ("Added. It counts from now on.".to_string(), true),
             Ok(()) => ("Removed. It counts from now on.".to_string(), true),
@@ -630,6 +674,14 @@ fn clicked(hwnd: HWND, x: i32, y: i32) {
             Ok(None) => ("Nothing was chosen.".to_string(), true),
             Err(error) => (error, false),
         },
+        Action::LookForUpdate => {
+            updates::look_now(&safety);
+            ("Asking GitHub.".to_string(), true)
+        }
+        Action::WhatIsNew(version) => {
+            open_page(&format!("https://github.com/ethereal3373/mime/releases/tag/v{version}"));
+            ("Opened in your browser.".to_string(), true)
+        }
         Action::Resume => match safety.resume() {
             Ok(()) => ("Resumed. Claude can go on.".to_string(), true),
             Err(error) => (error, false),
@@ -644,6 +696,15 @@ fn clicked(hwnd: HWND, x: i32, y: i32) {
     });
     set_scroll_bar(hwnd);
     look::start_transition(hwnd);
+}
+
+/// One of Mime's own pages on GitHub, in the user's browser. (Not in the tests.)
+fn open_page(address: &str) {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    if !cfg!(feature = "fake-clicks-for-tests") {
+        let address = windows::core::HSTRING::from(address);
+        unsafe { ShellExecuteW(None, w!("open"), &address, None, None, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL) };
+    }
 }
 
 /// Show another page.

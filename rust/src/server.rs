@@ -34,6 +34,7 @@ use crate::projects;
 use crate::actions::{self, ActionError, CHROMIUM_CLASSES};
 use crate::safety::{self, Safety};
 use crate::settings_window;
+use crate::updates;
 use crate::wait;
 use crate::win32;
 
@@ -197,6 +198,7 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>, programs
         preview::show();
     }
     lead.hotkeys = Some(Hotkeys::start(Arc::clone(safety)));
+    updates::look_if_due(safety);
     eprintln!(
         concat!("mime ", env!("CARGO_PKG_VERSION"), ": ready. Hotkeys: {}. Config: {} ({} rule(s))."),
         safety.hotkey_status.lock().unwrap_or_else(|p| p.into_inner()),
@@ -326,6 +328,7 @@ fn do_call(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marke
     if !lead_if_free(&mut lead, marker, safety, programs) {
         return Err(ToolError(BUSY.into()));
     }
+    updates::look_if_due(safety);
     if name == "list_windows" {
         return Ok(Answer::Data(list_windows(safety, &lead.new_rules_notice)));
     }

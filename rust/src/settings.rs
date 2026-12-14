@@ -46,6 +46,8 @@ pub enum Change {
     Remove(List, Value),
     /// "when_used", "at_start" or "hotkey_only"
     Preview(&'static str),
+    /// Ask once a day whether there is a newer Mime?
+    Updates(bool),
 }
 
 pub const CHANGED_ELSEWHERE: &str = "The settings file was changed outside this window since Mime read it. Nothing was saved. Check the file, then restart Claude Code.";
@@ -104,6 +106,9 @@ fn changed(text: &str, change: &Change) -> Result<Option<String>, String> {
                 return Ok(None);
             }
             data.insert("preview".into(), Value::from(*mode));
+        }
+        Change::Updates(on) => {
+            data.insert("look_for_updates".into(), Value::from(*on));
         }
     }
     serde_json::to_string_pretty(&data).map(|text| Some(text + "\n")).map_err(|error| error.to_string())

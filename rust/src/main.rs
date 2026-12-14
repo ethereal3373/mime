@@ -16,6 +16,7 @@
 //! And since 1.2.0:
 //!   settings.rs changing config.json while Mime runs
 //!   settings_window.rs the user's window for that   pick.rs what they can choose there
+//!   history.rs what Claude did, for the user    updates.rs "is there a newer Mime?" (off by default)
 //!   look.rs    how Mime's windows look: colours, buttons, transitions
 
 mod actions;
@@ -40,6 +41,7 @@ mod safety;
 mod server;
 mod settings;
 mod settings_window;
+mod updates;
 mod wait;
 mod win32;
 

@@ -272,6 +272,8 @@ pub struct Settings {
     rules: Vec<Rule>,
     /// What the agent may start on the invisible desktop (projects.rs).
     pub projects: Projects,
+    /// May Mime ask once a day whether there is a newer version? (updates.rs)
+    pub look_for_updates: bool,
     /// Entries that were left out, and why.
     pub problems: Vec<String>,
     /// The file couldn't be read (then nothing is allowed).
@@ -305,6 +307,7 @@ impl Settings {
     pub fn from_map(data: &Map<String, Value>) -> Result<Settings, String> {
         let projects = Projects::from_config(data)?;
         let mut settings = Settings { problems: projects.ignored.clone(), projects, ..Default::default() };
+        settings.look_for_updates = data.get("look_for_updates") == Some(&Value::Bool(true)); // anything else: off
         let rules = match data.get("allow") {
             None => Vec::new(),
             Some(Value::Array(rules)) => rules.clone(),
