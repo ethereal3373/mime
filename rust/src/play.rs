@@ -29,7 +29,7 @@ use crate::win32;
 /// user can't do it, and nobody sees it.
 pub fn prepare(safety: &Safety, hwnd: HWND) -> Result<(), String> {
     if safety.is_stopped() {
-        return Err(safety.stopped_refusal().into());
+        return Err(safety.stopped_refusal());
     }
     if safety.elevated {
         return Err(safety::ADMIN_REFUSAL.into());
@@ -181,7 +181,7 @@ fn hold(safety: &Safety, hwnd: HWND, time: Duration, mut meanwhile: impl FnMut(D
     let started = Instant::now();
     while started.elapsed() < time {
         if safety.is_stopped() {
-            return Err(safety.stopped_refusal().into());
+            return Err(safety.stopped_refusal());
         }
         if !win32::is_window(hwnd) {
             return Err("The window closed while the key or button was held. list_programs shows why.".into());

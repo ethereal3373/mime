@@ -200,7 +200,7 @@ pub fn wait(safety: &Safety, window: &Window, wish: &Wish) -> Result<Answer, Str
     let mut looks = 0;
     loop {
         if safety.is_stopped() {
-            return Err(safety.stopped_refusal().into());
+            return Err(safety.stopped_refusal());
         }
         if mcp::call_is_over() {
             return Err("Cancelled.".into());

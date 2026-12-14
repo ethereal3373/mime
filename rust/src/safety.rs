@@ -26,6 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetForegroun
 
 use crate::history;
 use crate::projects::Projects;
+use crate::shortcuts::{self, For, Shortcuts};
 use crate::win32;
 
 /// Programs the agent may never use, whatever the user allows (lower case).
@@ -75,12 +76,18 @@ pub const FILE_BROWSER_REFUSAL: &str = "This is an Open/Save dialog (or a window
 
 pub const OFFICE_REFUSAL: &str = "This is one of Office's own windows that Mime never uses: the macro editor, a classic Office dialog (Macros, Font, Find and Replace...), Options with the Trust Center, or a sign-in or account pop-up. Macros can start other programs and sign-ins belong to the user. Work in the document and the ribbon instead, or ask the user to do this step themselves.";
 
-pub const STOPPED_REFUSAL: &str = "STOPPED by the user (stop key Ctrl+Alt+F12 or the preview's STOP button). Only the user can let you go on: Ctrl+Alt+F10 opens Mime's preview, there \"Settings\", then \"Resume\". Tell them, and don't look for another way.";
+fn stopped_by_user() -> String {
+    format!("STOPPED by the user (stop key {} or the preview's STOP button). Only the user can let you go on: {} opens Mime's preview, there \"Settings\", then \"Resume\". Tell them, and don't look for another way.",
+            shortcuts::of(For::Stop), shortcuts::of(For::Preview))
+}
 
 /// The user pressed nothing: an action broke a rule (its own answer says which).
 pub const GUARD_REFUSAL: &str = "STOPPED by Mime's own guard, not by the user: an earlier action broke one of its rules (its answer says which). Tell the user. It stays stopped until they restart Claude Code.";
 
-pub const NO_KEY_REFUSAL: &str = "STOPPED: another program on this PC uses Mime's stop key (Ctrl+Alt+F12), and without its stop key Mime does nothing. Tell the user: they can close that program or give it another key, then restart Claude Code.";
+fn no_stop_key() -> String {
+    format!("STOPPED: another program on this PC uses Mime's stop key ({}), and without its stop key Mime does nothing. Tell the user: they can choose another one in Mime's settings ({} opens the preview, there \"Settings\", \"Shortcut keys\"). It counts at once.",
+            shortcuts::of(For::Stop), shortcuts::of(For::Preview))
+}
 
 /// Why Mime is stopped. A higher number is never replaced by a lower one.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
@@ -272,6 +279,8 @@ pub struct Settings {
     rules: Vec<Rule>,
     /// What the agent may start on the invisible desktop (projects.rs).
     pub projects: Projects,
+    /// The user's keys for stop, allow and preview.
+    pub shortcuts: Shortcuts,
     /// May Mime ask once a day whether there is a newer version? (updates.rs)
     pub look_for_updates: bool,
     /// Entries that were left out, and why.
@@ -307,6 +316,7 @@ impl Settings {
     pub fn from_map(data: &Map<String, Value>) -> Result<Settings, String> {
         let projects = Projects::from_config(data)?;
         let mut settings = Settings { problems: projects.ignored.clone(), projects, ..Default::default() };
+        settings.shortcuts = Shortcuts::from_config(data, &mut settings.problems);
         settings.look_for_updates = data.get("look_for_updates") == Some(&Value::Bool(true)); // anything else: off
         let rules = match data.get("allow") {
             None => Vec::new(),
@@ -373,6 +383,7 @@ impl Safety {
         let text = read_settings_file(config_path)?;
         let settings = Settings::from_text(&text)?;
         settings.print_problems();
+        shortcuts::set(settings.shortcuts);
         Ok(Safety {
             config_path: config_path.to_path_buf(),
             now: RwLock::new(Arc::new(settings)),
@@ -391,6 +402,7 @@ impl Safety {
     }
 
     fn set(&self, settings: Settings) {
+        shortcuts::set(settings.shortcuts);
         *self.now.write().unwrap_or_else(|p| p.into_inner()) = Arc::new(settings);
     }
 
@@ -480,6 +492,15 @@ impl Safety {
         self.set_stopped(Stop::NoStopKey);
     }
 
+    /// The user chose another stop key, and it works. (If they had stopped Mime
+    /// before, or the guard had, that still counts.)
+    pub fn stop_key_works(&self) {
+        let was = self.stopped.compare_exchange(Stop::NoStopKey as u8, Stop::No as u8, Ordering::SeqCst, Ordering::SeqCst);
+        if was.is_ok() {
+            self.recall_stop();
+        }
+    }
+
     fn hotkey_allowed(&self) -> std::sync::MutexGuard<'_, HashMap<isize, (u32, String)>> {
         self.hotkey_allowed.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -533,7 +554,7 @@ impl Safety {
     /// May the agent act on this window now? If not, says why.
     pub fn check(&self, hwnd: HWND) -> Result<(), Refusal> {
         if self.is_stopped() {
-            return Err(Refusal::Stopped(self.stopped_refusal().into()));
+            return Err(Refusal::Stopped(self.stopped_refusal()));
         }
         if self.elevated {
             return Err(Refusal::NotAllowed(ADMIN_REFUSAL.into()));
@@ -632,11 +653,11 @@ impl Safety {
     }
 
     /// What every action answers once Mime is stopped.
-    pub fn stopped_refusal(&self) -> &'static str {
+    pub fn stopped_refusal(&self) -> String {
         match self.why_stopped() {
-            Stop::ByGuard => GUARD_REFUSAL,
-            Stop::NoStopKey => NO_KEY_REFUSAL,
-            _ => STOPPED_REFUSAL,
+            Stop::ByGuard => GUARD_REFUSAL.into(),
+            Stop::NoStopKey => no_stop_key(),
+            _ => stopped_by_user(),
         }
     }
 

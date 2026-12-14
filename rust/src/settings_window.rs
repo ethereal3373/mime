@@ -40,6 +40,7 @@ use crate::programs::Programs;
 use crate::history;
 use crate::safety::{self, Safety, Settings, Stop};
 use crate::settings::{self, Change, List};
+use crate::shortcuts::{self, For};
 use crate::updates;
 use crate::win32;
 
@@ -192,7 +193,7 @@ fn cards(safety: &Safety) -> Vec<Card> {
     let now = data.get("preview").and_then(Value::as_str).unwrap_or("when_used").to_lowercase();
     let mut all: Vec<Card> = stopped_card(safety.why_stopped()).into_iter().collect();
     all.extend([
-        card("Apps", "What Claude may use", apps, "None. (Ctrl+Alt+F11 allows just the window in front.)",
+        card("Apps", "What Claude may use", apps, &format!("None. ({} allows just the window in front.)", shortcuts::of(For::Allow)),
              ("Allow an open window...", Action::OpenWindows)),
         card("Project folders", "Programs in them may run, hidden", shown(List::Folders), "None.",
              ("Add a folder...", Action::Ask(Kind::Folder))),
@@ -201,7 +202,7 @@ fn cards(safety: &Safety) -> Vec<Card> {
         Card {
             heading: "Preview",
             about: "When it opens",
-            choice: [("When used", "when_used"), ("At the start", "at_start"), ("Only by Ctrl+Alt+F10", "hotkey_only")]
+            choice: [("When used", "when_used"), ("At the start", "at_start"), ("Only by its shortcut", "hotkey_only")]
                 .map(|(text, mode)| (text, mode, now == mode)).to_vec(),
             ..Default::default()
         },

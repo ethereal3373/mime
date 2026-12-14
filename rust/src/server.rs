@@ -34,6 +34,7 @@ use crate::projects;
 use crate::actions::{self, ActionError, CHROMIUM_CLASSES};
 use crate::safety::{self, Safety};
 use crate::settings_window;
+use crate::shortcuts::{self, For};
 use crate::updates;
 use crate::wait;
 use crate::win32;
@@ -61,7 +62,7 @@ first.";
 /// What Claude is told at the start of every session, with what the user allows
 /// now (Claude Code keeps at most 2 KB of this).
 fn instructions(projects: &projects::Projects) -> String {
-    format!("{INSTRUCTIONS}{BUILDING}\n{}\nIf more is needed, the user adds it: {}. (The file behind it, which you never edit: {})", projects.summary(), projects::HOW_TO_ADD, paths::settings_file())
+    format!("{INSTRUCTIONS}{BUILDING}\n{}\nIf more is needed, the user adds it: {}. (The file behind it, which you never edit: {})", projects.summary(), projects::how_to_add(), paths::settings_file())
 }
 
 /// The tools exactly as the Python version lists them (tools/list):
@@ -116,8 +117,11 @@ fn list_windows(safety: &Safety, notice: &[String]) -> Value {
         })
         .collect();
     let broken = safety.settings().unreadable.as_deref().map(unreadable);
+    let stopped = safety.stopped_refusal();
+    let nothing_allowed = format!("No windows are allowed yet. Ask the user to allow one ({} on that window, or for good: {}).",
+                                  shortcuts::of(For::Allow), projects::how_to_add());
     let mut note = String::from(if safety.is_stopped() {
-        safety.stopped_refusal()
+        &stopped
     } else if safety.elevated {
         safety::ADMIN_REFUSAL
     } else if let Some(broken) = &broken {
@@ -125,7 +129,7 @@ fn list_windows(safety: &Safety, notice: &[String]) -> Value {
     } else if !windows.is_empty() {
         "Only these windows can be used."
     } else {
-        "No windows are allowed yet. Ask the user to allow one (Ctrl+Alt+F11 on that window, or for good: Ctrl+Alt+F10 opens Mime's preview, there \"Settings\")."
+        &nothing_allowed
     });
     let there = safety.rule_descriptions(); // (the user may have removed some since)
     let notice: Vec<&str> = notice.iter().filter(|rule| there.contains(*rule)).map(String::as_str).collect();
@@ -215,7 +219,7 @@ const BUSY: &str = "BUSY: Mime is in use by another Claude Code session. Finish 
 /// start_program, inside the guard like every action.
 fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety, programs: &Arc<Programs>) -> Result<Answer, String> {
     if safety.is_stopped() {
-        return Err(safety.stopped_refusal().into());
+        return Err(safety.stopped_refusal());
     }
     if safety.elevated {
         return Err(safety::ADMIN_REFUSAL.into());
@@ -235,7 +239,7 @@ fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety,
     let ((result, processes), report) = guard::watch(NOBODY_YET, || {
         let result = programs.start(&launch, &words, &play_words, || {
             if safety.is_stopped() {
-                return Some(safety.stopped_refusal().into());
+                return Some(safety.stopped_refusal());
             }
             (!safety.settings().projects.allows(&launch)).then(|| "The user has just removed this from Mime's settings.".into())
         });
@@ -258,7 +262,7 @@ fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety,
     }
     let mut about = programs.describe(Some(id)).pop().unwrap_or_default();
     if about["windows"].as_array().is_some_and(|windows| !windows.is_empty()) && !preview::is_open() {
-        about["tell_the_user"] = json!("They can watch it live: Ctrl+Alt+F10 opens Mime's preview window, and its button 'Open on my screen' starts a copy for them to play. (Say it once, not every time.)");
+        about["tell_the_user"] = json!(format!("They can watch it live: {} opens Mime's preview window, and its button 'Open on my screen' starts a copy for them to play. (Say it once, not every time.)", shortcuts::of(For::Preview)));
     }
     about["guard"] = json!(report.summary());
     Ok(Answer::Data(about))
@@ -286,7 +290,7 @@ fn with_update_news(mut answer: Value, lead: &mut Lead, safety: &Safety) -> Answ
 fn list_programs(safety: &Safety, programs: &Programs) -> Value {
     let settings = safety.settings();
     let note = if safety.is_stopped() {
-        safety.stopped_refusal().to_string()
+        safety.stopped_refusal()
     } else if let Some(error) = &settings.unreadable {
         unreadable(error)
     } else if settings.projects.is_empty() {
@@ -428,7 +432,7 @@ fn do_call(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marke
     }
     if ["hold_keys", "move_mouse", "drag"].contains(&name) {
         return Err(ToolError(if safety.is_stopped() {
-            safety.stopped_refusal().into()
+            safety.stopped_refusal()
         } else {
             format!("Not allowed: {name} works only in windows of programs you started with start_program. list_programs shows them.")
         }));

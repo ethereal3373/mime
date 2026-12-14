@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::safety;
+use crate::shortcuts::{self, For};
 
 /// Python and its launchers are blocked as WINDOWS (typing there runs code),
 /// but a project may well be a Python program. Other blocked programs
@@ -27,11 +28,13 @@ use crate::safety;
 const INTERPRETERS: &[&str] = &["python.exe", "pythonw.exe", "py.exe", "pyw.exe"];
 
 /// What the user does to allow more, in the words for Claude.
-pub const HOW_TO_ADD: &str = "Ctrl+Alt+F10 opens Mime's preview, there \"Settings\"";
+pub fn how_to_add() -> String {
+    format!("{} opens Mime's preview, there \"Settings\"", shortcuts::of(For::Preview))
+}
 const AFTERWARDS: &str = "It counts at once, then try again. You can't do that yourself.";
 
 pub fn no_folder() -> String {
-    format!("No project folder is allowed yet. Ask the user to add this project's folder: {HOW_TO_ADD}, \"Add a folder\". {AFTERWARDS}")
+    format!("No project folder is allowed yet. Ask the user to add this project's folder: {}, \"Add a folder\". {AFTERWARDS}", how_to_add())
 }
 
 #[derive(Default, Debug)]
@@ -215,8 +218,9 @@ impl Projects {
         let folder = real_path(Path::new(folder))?;
         if !folder.is_dir() || !self.folders.iter().any(|allowed| is_within(&folder, allowed)) {
             return Err(format!(
-                "{} is not inside a project folder the user allowed. Only the user can add one: {HOW_TO_ADD}, \"Add a folder\". {AFTERWARDS}",
-                folder.display()
+                "{} is not inside a project folder the user allowed. Only the user can add one: {}, \"Add a folder\". {AFTERWARDS}",
+                folder.display(),
+                how_to_add()
             ));
         }
         let program = real_path(&folder.join(program))?; // (a full path replaces the folder here)
@@ -232,8 +236,9 @@ impl Projects {
         let listed = self.programs.iter().find(|(allowed, _)| is_within(&program, allowed) && is_within(allowed, &program));
         if listed.is_none() && !self.folders.iter().any(|allowed| is_within(&program, allowed)) {
             return Err(format!(
-                "{} is outside the allowed project folders. Ask the user to add it: {HOW_TO_ADD}, \"Add a program\". {AFTERWARDS}",
-                program.display()
+                "{} is outside the allowed project folders. Ask the user to add it: {}, \"Add a program\". {AFTERWARDS}",
+                program.display(),
+                how_to_add()
             ));
         }
         Ok(Launch { program, folder, chromium: listed.is_some_and(|(_, chromium)| *chromium) })
