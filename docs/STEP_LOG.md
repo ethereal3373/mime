@@ -3324,3 +3324,10 @@ new lines while the page is open, and after a restart. Also again: settings 40/4
 screen 23/23, unit tests 50/50. Idle: 0 s of CPU in 30 s, 9.4 MB. The test of both servers (`test_rust_server`) ran without its
 Notepad, Word and Excel windows, so its checks that need them failed; they belong to the hands-off run before the next release.
 Not tested: the Notepad title case in the real Notepad, only its rule in a unit test.
+
+**The user's try with a real mouse (2026-12-14):** the real program, with made-up settings and entries. The user reports that
+everything worked. The record of the try shows the settings opened by a real click, and the preview choice changed and
+saved. It can't see which page is shown, so for the History page and Clear the user's word counts. Mime's windows were in front
+for a while, right after the taskbar was: opened from there, they are meant to come forward. Not in the record: Stop and
+Resume. The settings were closed one second after the first new action, so a line appearing by itself is shown by the
+automatic test, not by this try.
