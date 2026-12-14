@@ -38,15 +38,16 @@ use crate::monitors::place_for_windows;
 use crate::pick::{self, Kind};
 use crate::programs::Programs;
 use crate::history;
+use crate::hotkeys;
 use crate::safety::{self, Safety, Settings, Stop};
 use crate::settings::{self, Change, List};
-use crate::shortcuts::{self, For};
+use crate::shortcuts::{self, For, Shortcut};
 use crate::updates;
 use crate::win32;
 
 // Sizes in pixels on a screen without scaling; `scaled` adapts them.
 const WIDTH: i32 = 640;
-const HEIGHT: (i32, i32) = (400, 720); // as high as the page needs, within these
+const HEIGHT: (i32, i32) = (400, 860); // as high as the page needs, within these
 const SMALLEST: (i32, i32) = (520, 320);
 const WIDEST: i32 = 720; // a wider window gets more margin, not longer lines
 const EDGE: i32 = 20; // beside the cards
@@ -74,6 +75,8 @@ enum Action {
     Forget(isize),
     /// Show the open windows to choose from.
     OpenWindows,
+    /// Show the keys to choose from.
+    ChooseShortcut(For),
     /// Let Claude go on after the user's stop.
     Resume,
     /// Windows' dialog for a project folder or a program.
@@ -146,9 +149,9 @@ fn stopped_card(why: Stop) -> Option<Card> {
         ),
         Stop::NoStopKey => card(
             "Mime is stopped",
-            "Another program uses Mime's stop key, Ctrl+Alt+F12, and without it Mime does nothing. Close that program or give it \
-             another key, then restart Claude Code.",
-            vec![],
+            &format!("Another program uses Mime's stop key, {}, and without one Mime does nothing. Choose another one, then Claude \
+                      can go on at once.", shortcuts::of(For::Stop)),
+            vec![("Choose another...", Action::ChooseShortcut(For::Stop))],
         ),
     }
 }
@@ -206,9 +209,68 @@ fn cards(safety: &Safety) -> Vec<Card> {
                 .map(|(text, mode)| (text, mode, now == mode)).to_vec(),
             ..Default::default()
         },
+        Card { heading: "Shortcut keys", about: "They work in every program", rows: shortcut_rows(), ..Default::default() },
         updates_card(safety),
     ]);
     all
+}
+
+fn shortcut_rows() -> Vec<Row> {
+    For::ALL.map(|what| {
+        let does = match what {
+            For::Stop => "Stops everything Claude does with Mime",
+            For::Allow => "Allows the window in front, or takes that back",
+            For::Preview => "Shows or hides the preview",
+        };
+        let works = hotkeys::works(what);
+        Row::Entry {
+            name: shortcuts::of(what).to_string(),
+            note: if works { does.into() } else { "Doesn't work: another program uses these keys".into() },
+            warning: !works,
+            buttons: vec![("Change", Action::ChooseShortcut(what))],
+        }
+    }).into()
+}
+
+/// The page to choose other keys, by mouse like everything here: Mime's windows
+/// never get the keyboard. Only what is free now.
+fn shortcut_page(what: For) -> Vec<Card> {
+    const KEYS: [&str; 12] = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"];
+    let mut page = vec![Card {
+        heading: match what {
+            For::Stop => "Which keys should stop Claude?",
+            For::Allow => "Which keys should allow the window in front?",
+            For::Preview => "Which keys should show or hide the preview?",
+        },
+        buttons: vec![("Back", Action::Back)],
+        rows: vec![Row::Text(format!("Now: {}. What other programs use isn't offered.", shortcuts::of(what)), SOFT)],
+        ..Default::default()
+    }];
+    for (heading, held) in [("Ctrl + Alt +", "ctrl+alt"), ("Ctrl + Shift +", "ctrl+shift"), ("Ctrl + Alt + Shift +", "ctrl+alt+shift")] {
+        let free: Buttons = KEYS.iter().filter_map(|key| {
+            let shortcut = Shortcut::read(&format!("{held}+{key}")).ok().filter(|shortcut| hotkeys::is_free(*shortcut))?;
+            Some((*key, Action::Change(Change::Shortcut(what, shortcut))))
+        }).collect();
+        if !free.is_empty() {
+            page.push(Card { heading, rows: free.chunks(6).map(|some| Row::Buttons(some.to_vec())).collect(), ..Default::default() });
+        }
+    }
+    page
+}
+
+/// Take the new keys from Windows first, then save them. If one of both fails,
+/// the old ones stay.
+fn change_shortcut(safety: &Safety, programs: &Programs, what: For, new: Shortcut) -> Result<(), String> {
+    let old = shortcuts::of(what);
+    hotkeys::switch(what, new)?;
+    if let Err(error) = settings::change(safety, programs, &Change::Shortcut(what, new)) {
+        let _ = hotkeys::switch(what, old);
+        return Err(error);
+    }
+    if what == For::Stop {
+        safety.stop_key_works();
+    }
+    Ok(())
 }
 
 /// Off until the user turns it on: nothing else in Mime uses the internet.
@@ -643,6 +705,11 @@ fn clicked(hwnd: HWND, x: i32, y: i32) {
     });
     let Some(Some((action, safety, programs))) = hit else { return };
     let said = match &action {
+        Action::Change(Change::Shortcut(what, new)) => match change_shortcut(&safety, &programs, *what, *new) {
+            Ok(()) => (format!("{new} counts from now on."), true),
+            Err(error) => (error, false),
+        },
+        Action::ChooseShortcut(what) => return turn_to(hwnd, Page::Other, shortcut_page(*what)),
         Action::Change(change) => match settings::change(&safety, &programs, change) {
             Ok(()) if matches!(change, Change::Updates(_)) => {
                 if matches!(change, Change::Updates(true)) { updates::look_now(&safety) } else { updates::forget(&safety) }
@@ -1062,7 +1129,7 @@ mod tests {
         let safety = Safety::load(&file).unwrap();
         let found = cards(&safety);
         let _ = std::fs::remove_file(&file);
-        let entries: Vec<(&str, &str, bool)> = found.iter().flat_map(|card| &card.rows).filter_map(|row| match row {
+        let entries: Vec<(&str, &str, bool)> = found.iter().filter(|card| card.heading != "Shortcut keys").flat_map(|card| &card.rows).filter_map(|row| match row {
             Row::Entry { name, note, warning, .. } => Some((name.as_str(), note.as_str(), *warning)),
             _ => None,
         }).collect();

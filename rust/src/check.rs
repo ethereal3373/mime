@@ -31,15 +31,14 @@ use windows::Wdk::System::SystemServices::RtlGetVersion;
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
 use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey, VK_F10, VK_F11, VK_F12,
-};
 use windows::core::w;
 
+use crate::hotkeys;
 use crate::monitors::{agent_monitor, named_monitor};
 use crate::paths;
 use crate::projects::Projects;
 use crate::safety::{self, Safety};
+use crate::shortcuts::{For, Shortcuts};
 
 const TOOLS: [&str; 15] = [
     "list_windows", "screenshot_window", "click", "type_text", "scroll", "press_keys", "move_to_agent_screen",
@@ -229,19 +228,27 @@ fn check_agent_screen() -> Outcome {
     }
 }
 
+/// The user's keys, and what is wrong with them in config.json.
+fn chosen_shortcuts() -> (Shortcuts, Vec<String>) {
+    let data = paths::config_path().ok().and_then(|path| safety::read_settings_file(&path).ok()).and_then(|text| safety::parse(&text).ok());
+    let mut problems = Vec::new();
+    (Shortcuts::from_config(&data.unwrap_or_default(), &mut problems), problems)
+}
+
 fn check_hotkeys() -> Outcome {
-    let keys = [("Ctrl+Alt+F12 (stop)", VK_F12), ("Ctrl+Alt+F11 (allow window)", VK_F11), ("Ctrl+Alt+F10 (preview)", VK_F10)];
-    let mut taken = Vec::new();
-    for (number, (name, key)) in keys.iter().enumerate() {
-        let id = 0xB000 + number as i32;
-        if unsafe { RegisterHotKey(None, id, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, key.0 as u32) }.is_ok() {
-            let _ = unsafe { UnregisterHotKey(None, id) };
-        } else {
-            taken.push(*name);
-        }
+    let (shortcuts, problems) = chosen_shortcuts();
+    let taken: Vec<String> = For::ALL.into_iter().zip(["stop", "allow window", "preview"])
+        .filter(|(what, _)| !hotkeys::is_free(shortcuts.of(*what)))
+        .map(|(what, name)| format!("{} ({name})", shortcuts.of(what))).collect();
+    if !problems.is_empty() {
+        return ("NOTE", format!("In config.json, {}", problems.join("; ")), "The normal keys count instead. Choose others in Mime's settings.".into());
     }
     if taken.is_empty() {
-        return ok("Ctrl+Alt+F12, F11 and F10 are free.");
+        return ok(if shortcuts == Shortcuts::default() {
+            "Ctrl+Alt+F12, F11 and F10 are free.".to_string()
+        } else {
+            format!("{}, {} and {} are free.", shortcuts.of(For::Stop), shortcuts.of(For::Allow), shortcuts.of(For::Preview))
+        });
     }
     if server_running() {
         return ok("Held by Mime itself (a Claude Code session has it running).");
@@ -250,7 +257,7 @@ fn check_hotkeys() -> Outcome {
     (
         status,
         format!("Used by another program: {}", taken.join(", ")),
-        "Close the program that uses them. Without its stop key, Mime refuses to act.".into(),
+        "Close the program that uses them, or choose other keys in Mime's settings. Without its stop key, Mime refuses to act.".into(),
     )
 }
 

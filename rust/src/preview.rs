@@ -57,6 +57,8 @@ use crate::monitors::{Monitor, agent_monitor, place_for_windows};
 use crate::picture::{self, Frame};
 use crate::programs::Programs;
 use crate::safety::{Safety, Stop};
+use crate::hotkeys;
+use crate::shortcuts::{self, For};
 use crate::updates;
 use crate::win32;
 
@@ -202,7 +204,7 @@ pub fn hide() {
     }
 }
 
-/// Ctrl+Alt+F10.
+/// The preview's shortcut (normally Ctrl+Alt+F10).
 pub fn toggle() {
     if is_open() { hide() } else { show() }
 }
@@ -737,7 +739,10 @@ fn draw_bar(state: &mut State, canvas: &mut Canvas, bar: RECT) {
         right = place.left - s(GAP);
         place
     };
-    let mut buttons = vec![(Button::Stop, next(STOP_WIDTH)), (Button::Settings, next(SETTINGS_WIDTH))];
+    let stop = format!("Stop  {}", shortcuts::of(For::Stop));
+    // (longer keys need more room)
+    let stop_width = STOP_WIDTH.max(look::button_width(&stop, &state.fonts, state.dpi) * 96 / state.dpi);
+    let mut buttons = vec![(Button::Stop, next(stop_width)), (Button::Settings, next(SETTINGS_WIDTH))];
     if state.hidden.is_some() && !stopped {
         buttons.push((Button::Open, next(OPEN_WIDTH)));
     }
@@ -745,9 +750,9 @@ fn draw_bar(state: &mut State, canvas: &mut Canvas, bar: RECT) {
         let (hover, pressed) = state.pointer.on(button);
         let (text, kind) = match button {
             Button::Stop if stopped => ("Stopped", look::Kind::Off),
-            Button::Stop => ("Stop  Ctrl+Alt+F12", look::Kind::Stop),
+            Button::Stop => (stop.as_str(), look::Kind::Stop),
             // (there the user finds Resume)
-            Button::Settings => ("Settings", if why == Stop::ByUser { look::Kind::Primary } else { look::Kind::Quiet }),
+            Button::Settings => ("Settings", if [Stop::ByUser, Stop::NoStopKey].contains(&why) { look::Kind::Primary } else { look::Kind::Quiet }),
             Button::Open => ("Open on my screen", if said.is_some() { look::Kind::Off } else { look::Kind::Normal }),
         };
         look::button(canvas, text, *place, kind, hover, pressed, PAGE, &state.fonts, state.dpi);
@@ -758,9 +763,11 @@ fn draw_bar(state: &mut State, canvas: &mut Canvas, bar: RECT) {
     let working = seconds_since_last_action().is_some_and(|seconds| seconds < ACTIVE_SECONDS);
     let (head, detail) = match (why, said, point) {
         (Stop::ByUser, ..) => ("Stopped", "Resume is in Settings".to_string()),
-        (Stop::ByGuard | Stop::NoStopKey, ..) => ("Stopped", "Restart Claude Code to go on".into()),
+        (Stop::NoStopKey, ..) => ("Stopped", format!("{} is taken: choose another in Settings", shortcuts::of(For::Stop))),
+        (Stop::ByGuard, ..) => ("Stopped", "Restart Claude Code to go on".into()),
         (_, Some(text), _) => ("", text),
         (_, _, Some(point)) => ("Running", format!("Last action: {}", point.what)),
+        _ if !hotkeys::works(For::Preview) => ("Running", format!("{} is taken: choose another in Settings", shortcuts::of(For::Preview))),
         _ => match updates::newer(&state.safety) {
             Some(version) => ("Running", format!("Version {version} is out: see Settings")),
             None => ("Running", "Agent idle".into()),

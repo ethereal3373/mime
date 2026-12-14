@@ -21,7 +21,7 @@ use serde_json::{Map, Value, json};
 use crate::commands;
 use crate::guard;
 use crate::hidden;
-use crate::hotkeys::{Hotkeys, Marker};
+use crate::hotkeys::{self, Hotkeys, Marker};
 use crate::mcp::{Answer, Server, ToolError};
 use crate::monitors::{self, Mover};
 use crate::paths;
@@ -205,6 +205,11 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>, programs
     }
     lead.hotkeys = Some(Hotkeys::start(Arc::clone(safety)));
     updates::look_if_due(safety);
+    if !hotkeys::works(For::Preview) {
+        // Another program has that key: without it the user couldn't get to the
+        // settings to choose another one. (As always, it doesn't take the focus.)
+        preview::show();
+    }
     eprintln!(
         concat!("mime ", env!("CARGO_PKG_VERSION"), ": ready. Hotkeys: {}. Config: {} ({} rule(s))."),
         safety.hotkey_status.lock().unwrap_or_else(|p| p.into_inner()),

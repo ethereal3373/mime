@@ -20,6 +20,7 @@ use crate::monitors;
 use crate::paths;
 use crate::programs::Programs;
 use crate::safety::{self, Safety, Settings};
+use crate::shortcuts::{For, Shortcut, Shortcuts};
 
 /// The three lists in config.json.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,6 +47,8 @@ pub enum Change {
     Remove(List, Value),
     /// "when_used", "at_start" or "hotkey_only"
     Preview(&'static str),
+    /// Another shortcut key. (hotkeys.rs has already taken it from Windows.)
+    Shortcut(For, Shortcut),
     /// Ask once a day whether there is a newer Mime?
     Updates(bool),
 }
@@ -106,6 +109,10 @@ fn changed(text: &str, change: &Change) -> Result<Option<String>, String> {
                 return Ok(None);
             }
             data.insert("preview".into(), Value::from(*mode));
+        }
+        Change::Shortcut(what, shortcut) => {
+            let all = Shortcuts::from_config(&data, &mut Vec::new()).with(*what, *shortcut);
+            data.insert("shortcuts".into(), Value::from_iter(For::ALL.map(|what| (what.key(), all.of(what).in_file()))));
         }
         Change::Updates(on) => {
             data.insert("look_for_updates".into(), Value::from(*on));

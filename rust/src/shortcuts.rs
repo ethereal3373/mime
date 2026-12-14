@@ -111,10 +111,6 @@ impl Shortcuts {
         self
     }
 
-    pub fn contains(&self, shortcut: Shortcut) -> bool {
-        self.0.contains(&shortcut)
-    }
-
     /// From config.json. What can't be used is named in `problems`, and the
     /// normal keys count instead.
     pub fn from_config(data: &Map<String, Value>, problems: &mut Vec<String>) -> Shortcuts {
