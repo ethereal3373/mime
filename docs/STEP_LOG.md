@@ -3431,3 +3431,34 @@ no window of the tests.
 
 **What it can't replace:** from there, a test can't see the user's front window or mouse. So the proof that Mime disturbs neither
 still needs a run on the real screen before a release.
+
+## Short recordings (2026-12-14, for the next version)
+
+**Why:** one picture doesn't show whether a jump looks right, or whether something flickers. Claude can't watch a video, but it can read
+a sheet of pictures.
+
+**How:** the new tool `record_window` takes 2 to 16 pictures over up to 10 seconds and puts them on one sheet, each with its number and its
+time. With `x`, `y`, `width` and `height` it records only that part, so it is bigger on the sheet. In programs Claude started, it can also
+press or hold keys meanwhile (`keys`, `keys_seconds`): otherwise Claude couldn't see the jump it asked for. Mime also says after which
+picture nothing changed any more.
+
+- **The same rules as for a screenshot:** only allowed windows, checked again for every picture. The stop key ends it at once, without a picture.
+- **Nothing on the disk,** and little memory: each picture is made small as soon as it is taken.
+
+**Tested:** `tests/test_record.py`, 21 checks, with a bar that moves with the clock: in each picture it is where it must be. Also a program that
+closes or gets stuck meanwhile. By hand: a Godot game drawn with OpenGL, recorded with a key held. Idle: 0 s of CPU in 30 s, 9.6 MB.
+Not tested: recording a window of the user's own (the same code takes its screenshots and waits for its changes).
+
+## Still to check before the next release (2026-12-14)
+
+By the user, with a real mouse and keyboard:
+1. Choose other shortcut keys in the settings and press them.
+2. Settings, Sounds: turn them off, press the stop key, and hear nothing.
+3. Settings, Updates, "What's new": it opens the browser (only possible once there is a newer release).
+4. Resize Mime's windows with the mouse.
+
+Hands-off, on the real screen:
+1. The full run of all tests, with the Notepad, Word and Excel test windows.
+2. In it for the first time with the newest code: `test_without_screen`, `test_claude_code`, and the two checks of `test_play` that need fake input from
+   another program (they can't work on an invisible desktop; before the sound setting all 39 passed on the real one).
+3. `record_window` with a window of the user's own.

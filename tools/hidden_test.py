@@ -9,6 +9,8 @@ Not for tests that need your own screen: those that move windows between
 monitors, or use Notepad, Word or Excel windows you opened for them. A test that
 looks at YOUR front window or mouse sees only the invisible desktop here, so this
 doesn't replace a run on the real screen before a release.
+Two checks of test_play always fail here: Windows gives fake input from other
+programs only to the real screen.
 What a test prints is in scratch/hidden-<test>.txt (stays on this PC).
 """
 
