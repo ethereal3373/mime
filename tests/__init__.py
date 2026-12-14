@@ -5,12 +5,16 @@ window open. Normally that is the main screen, as in normal use. With
     MIME_TESTS_ON=second
 
 they open on the second real screen, if there is one.
-(Programs the tests start inherit the two settings made here.)
+Out of sight altogether, on an invisible desktop: tools/hidden_test.py.
+Mime makes no sounds in any test.
+(Programs the tests start inherit the settings made here.)
 """
 
 import os
 
 from mime.monitors import list_monitors
+
+os.environ["MIME_SILENT"] = "1"
 
 if os.environ.get("MIME_TESTS_ON", "").lower() == "second":
     for _monitor in list_monitors():

@@ -3418,3 +3418,16 @@ each time with new rules, so it kept sounding while the user was trying to conce
 the stop key. Nothing gets lost: Claude still tells you about new rules, and the preview shows a stop.
 
 **Tested:** one unit test and 2 checks in `tests/test_updates.py`: the button saves it, and it counts at once. Not tested: listening.
+
+## Tests nobody sees or hears (2026-12-14)
+
+**Why (the user's wish):** the tests of the preview and the settings opened those windows on the user's screen again and again.
+
+**Now** `tools/hidden_test.py` runs a test on an invisible desktop, the same thing Mime uses for the programs Claude builds. Every
+window the test opens is there too. And no test makes a sound any more, however it is started.
+
+**Checked:** while eight tests ran this way, another program looked at the user's real desktop 5,352 times. It saw
+no window of the tests.
+
+**What it can't replace:** from there, a test can't see the user's front window or mouse. So the proof that Mime disturbs neither
+still needs a run on the real screen before a release.

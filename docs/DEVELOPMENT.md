@@ -103,6 +103,11 @@ main screen for a minute), `tests.test_play` (seeing and playing them) and
 `MIME_TEST_GODOT` to Godot's `.exe`), and to `tests.test_opengl` (the helper for
 pictures of OpenGL programs).
 
+**Without seeing or hearing anything of them:**
+`.venv\Scripts\python.exe tools\hidden_test.py test_watch test_opengl` runs tests on an
+invisible desktop, with every window they open. Not for tests that use your own windows or
+monitors, and it doesn't replace a run on the real screen before a release.
+
 Also while you use the PC: `tests.test_commands` (the check before Claude's
 commands) and `tests.test_claude_code` (the plugin inside the real Claude Code, with
 a stand-in for the model: no account needed; set `MIME_TEST_CLAUDE` to `claude.exe`).
