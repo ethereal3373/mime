@@ -276,8 +276,9 @@ thread_local! {
 struct HiddenView {
     program: u64,
     name: String,
-    /// None: all its windows are minimized.
+    /// None: all its windows are minimized, or (then `stuck`) don't react.
     frame: Option<Frame>,
+    stuck: bool,
 }
 
 fn wide(text: &str) -> Vec<u16> {
@@ -418,9 +419,11 @@ fn look_at_hidden(hwnd: HWND) {
             let view = programs.to_show(followed).map(|shown| {
                 let frame = shown.desktop.run(|| {
                     let windows: Vec<HWND> = shown.windows.iter().map(|&id| win32::window_of(id)).collect();
-                    picture::compose(&windows, fit, PAGE)
+                    let stuck = windows.iter().any(|&hwnd| !win32::is_minimized(hwnd) && !win32::reacts(hwnd));
+                    (picture::compose(&windows, fit, PAGE), stuck)
                 });
-                HiddenView { program: shown.id, name: shown.name, frame: frame.ok().flatten() }
+                let (frame, stuck) = frame.unwrap_or((None, false));
+                HiddenView { program: shown.id, name: shown.name, frame, stuck }
             });
             *taken.lock().unwrap_or_else(|p| p.into_inner()) = view;
             let _ = win32::post_message(win32::window_of(window_id), PICTURE_READY, 0, 0);
@@ -519,10 +522,17 @@ unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPA
         }
         PICTURE_READY => {
             let other_program = with_state(|state| {
-                let before = state.hidden.as_ref().map(|view| view.program);
                 state.taking = false;
-                state.hidden = state.taken.lock().unwrap_or_else(|p| p.into_inner()).take();
-                before != state.hidden.as_ref().map(|view| view.program)
+                let new = state.taken.lock().unwrap_or_else(|p| p.into_inner()).take();
+                let before = std::mem::replace(&mut state.hidden, new);
+                let other = before.as_ref().map(|view| view.program) != state.hidden.as_ref().map(|view| view.program);
+                // a program that is busy or stuck: its last picture stays
+                if let (Some(now), Some(before), false) = (&mut state.hidden, before, other) {
+                    if now.stuck && now.frame.is_none() {
+                        now.frame = before.frame;
+                    }
+                }
+                other
             });
             if other_program == Some(true) {
                 show_title(hwnd);
@@ -671,7 +681,7 @@ fn draw_picture(state: &State, canvas: &mut Canvas, room: RECT) {
                 draw_ring(state, canvas, &point, place.left + at(point.x - frame.x), place.top + at(point.y - frame.y), room);
             }
         }
-        (Some(_), _) => nothing(canvas, "The program's window is minimized"),
+        (Some(view), _) => nothing(canvas, if view.stuck { "The program doesn't react right now" } else { "The program's window is minimized" }),
         (None, Some(m)) => {
             let fit = (room_width as f64 / m.width as f64).min(room_height as f64 / m.height as f64);
             let place = middle((m.width as f64 * fit).round() as i32, (m.height as f64 * fit).round() as i32);

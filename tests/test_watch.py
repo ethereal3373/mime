@@ -8,6 +8,7 @@ don't click the preview.
 Run:  .venv\\Scripts\\python.exe -m tests.test_watch
 """
 
+import ctypes
 import json
 import shutil
 import sys
@@ -74,6 +75,14 @@ def save_preview(hwnd, name="preview"):
         from mime.actions import encode_png
         pixels, width, height = capture_pixels(hwnd)
         (rust.ROOT / "scratch" / f"{name}.png").write_bytes(encode_png(pixels, width, height))
+
+
+def my_desktop():
+    """The desktop this test runs on: the user's, or with tools/hidden_test.py an invisible one."""
+    user32, name = win32.user32, ctypes.create_unicode_buffer(99)
+    user32.GetThreadDesktop.restype = ctypes.c_void_p
+    user32.GetUserObjectInformationW(ctypes.c_void_p(user32.GetThreadDesktop(ctypes.windll.kernel32.GetCurrentThreadId())), 2, name, 198, None)
+    return name.value
 
 
 def main():
@@ -156,7 +165,7 @@ def main():
         rust.wait_until(copies, 10)
         time.sleep(1.5)
         mine_now = copies()
-        check("'Open on my screen' starts a copy on the user's own desktop", len(mine_now) >= 1 and mine_now[0]["desktop"] == "Default"
+        check("'Open on my screen' starts a copy on the user's own desktop", len(mine_now) >= 1 and mine_now[0]["desktop"] == my_desktop()
               and mine_now[0]["normal"], mine_now)
         check("  ...only one, also after two clicks", len(mine_now) == 1, mine_now)
         check("  ...in the project's folder, with the arguments meant for the user", mine_now[0]["folder"].lower() == str(PROJECT).lower()
@@ -174,7 +183,10 @@ def main():
             "name": "press_keys", "arguments": {"window_id": window, "keys": "f4"}}}) + "\n")
         mime.process.stdin.flush()
         mime.process.stdout.readline()
+        shown_before = capture_pixels(hwnd)[0]
         time.sleep(3)
+        check("a program that hangs: its last picture stays in the preview", "minimized" not in win32.window_text(hwnd)
+              and sum(a != b for a, b in zip(shown_before[::401], capture_pixels(hwnd)[0][::401])) < len(shown_before) / 401 / 10)
         mime.next_id += 1                                   # Claude asks for a picture and waits for it
         mime.process.stdin.write(json.dumps({"jsonrpc": "2.0", "id": mime.next_id, "method": "tools/call", "params": {
             "name": "screenshot_window", "arguments": {"window_id": window}}}) + "\n")
@@ -183,9 +195,10 @@ def main():
         started = time.time()
         click_at(hwnd, *rust.preview_button(hwnd, "Stop"))
         mime.process.stdout.readline()
+        rust.wait_until(lambda: mime.call("list_programs")[2]["programs"][-1]["status"] == "ended", 5)
         listed = mime.call("list_programs")[2]
         check("a program that hangs: the preview's STOP button still ends it, at once", listed["note"].startswith("STOPPED")
-              and listed["programs"][-1]["status"] == "ended" and time.time() - started < 5, (listed, time.time() - started))
+              and listed["programs"][-1]["status"] == "ended" and time.time() - started < 5, (time.time() - started, listed["note"], [p["status"] for p in listed["programs"]]))
         time.sleep(0.5)
         save_preview(hwnd, "preview-stopped") if "invisible" in win32.window_text(hwnd) else None
         check("  ...and the preview still works", "invisible desktop" not in win32.window_text(hwnd) and win32.user32.IsWindowVisible(hwnd))
