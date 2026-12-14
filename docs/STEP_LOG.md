@@ -3293,3 +3293,7 @@ and after each of seven tests (`tools/front_lock.py`). So it doesn't come from M
 With the user's OK. `mime.exe` is the exact file of the full run; downloaded again from GitHub, it has the same SHA-256. The
 new install guide (driver optional) is live on `main`. Still open: the guide from start to end on a fresh PC, waiting in
 real apps (Word, Chrome), resizing with a real mouse, Windows 10 itself.
+
+**On the user's PC since 2026-12-14:** checked after the restart. 1.4.0 runs, it is the published file (same SHA-256), the
+settings are kept, the setup check says ready. A hidden test program changed 4 seconds after a key press, and one
+`wait_for_change` answered with the new picture.
