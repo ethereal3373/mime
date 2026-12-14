@@ -13,6 +13,7 @@
 //! New in 1.1.0, not in the Python version (programs the agent builds):
 //!   projects.rs what may be started             programs.rs start, list, stop
 //!   hidden.rs  the invisible desktop they run on
+//!   record.rs  a short recording, as one sheet of pictures
 //!   handed.rs  pictures of OpenGL programs, which they hand over themselves
 //! And since 1.2.0:
 //!   settings.rs changing config.json while Mime runs
@@ -40,6 +41,7 @@ mod preview;
 mod play;
 mod programs;
 mod projects;
+mod record;
 mod safety;
 mod server;
 mod settings;

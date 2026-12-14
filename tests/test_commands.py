@@ -141,7 +141,7 @@ def main():
         check("  ...unless the command names an allowed one", ask(f'"{godot}" --path "{P}"', folder=elsewhere) != {}
               and ask(f'cd "{P}" && python main.py', folder=elsewhere) != {} and ask(f'python "{P}\\main.py"', folder=elsewhere) != {})
         tools = [tool["name"] for tool in mime.request("tools/list", {})["result"]["tools"]]
-        check("Claude doesn't see the check among the tools", "check_command" not in tools and len(tools) == 15, tools)
+        check("Claude doesn't see the check among the tools", "check_command" not in tools and len(tools) == 16, tools)
 
         # While a tool is busy: the answer comes first.
         (PROJECT / "w.py").write_text("import tkinter\nroot = tkinter.Tk(); root.title('Mime test'); root.mainloop()")

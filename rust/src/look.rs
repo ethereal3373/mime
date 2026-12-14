@@ -259,6 +259,13 @@ impl Canvas {
         (left, unsafe { std::slice::from_raw_parts_mut(self.pixels.offset(first), (right - left) as usize) })
     }
 
+    /// All its pixels, 4 bytes each, the top row first.
+    pub fn pixels(&mut self) -> Vec<u8> {
+        let _ = unsafe { GdiFlush() };
+        let RECT { left, top, right, bottom } = self.area;
+        (top..bottom).flat_map(|y| self.row(y, left, right).1.iter().flat_map(|pixel| pixel.to_le_bytes()).collect::<Vec<u8>>()).collect()
+    }
+
     pub fn fill(&mut self, area: RECT, color: u32) {
         let _ = unsafe { GdiFlush() }; // what GDI still has to draw comes first
         for y in area.top.max(self.area.top)..area.bottom.min(self.area.bottom) {

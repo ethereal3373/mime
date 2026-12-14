@@ -1,6 +1,6 @@
 ---
 name: mime
-description: How to use the Mime tools (list_windows, screenshot_window, click, type_text, scroll, press_keys, wait_for_change, move_to_agent_screen, move_back) to operate a Windows app in the background while the user keeps working. Use when the user asks you to do something in a desktop app "on the second screen", "in the background", or with Mime.
+description: How to use the Mime tools (list_windows, screenshot_window, click, type_text, scroll, press_keys, wait_for_change, record_window, move_to_agent_screen, move_back) to operate a Windows app in the background while the user keeps working. Use when the user asks you to do something in a desktop app "on the second screen", "in the background", or with Mime.
 ---
 
 # Using Mime

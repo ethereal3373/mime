@@ -78,6 +78,8 @@ Mime it doesn't:
   appear on your screens, and it can't take the front.
 - **You don't get in each other's way.** Your mouse and keyboard don't reach the
   program, and it can't move or lock your mouse.
+- **Claude sees movement too:** a short recording, as one sheet of small pictures with
+  their times, shows whether a jump or an animation looks right.
 - **Claude sees and plays it:** pictures, clicks, typing, holding keys ("w" for two
   seconds), moving and dragging the mouse, all inside that program only.
 - **You can watch** with Ctrl+Alt+F10. The button **Open on my screen** starts a
@@ -358,9 +360,9 @@ More help is in [INSTALL.md](INSTALL.md#if-something-goes-wrong).
 
 ## How it works
 
-Mime is a small MCP server, written in Rust, with 15 tools: `list_windows`,
+Mime is a small MCP server, written in Rust, with 16 tools: `list_windows`,
 `screenshot_window`, `click`, `type_text`, `scroll`, `press_keys`, `wait_for_change`,
-`move_to_agent_screen` and `move_back`, and for programs Claude builds
+`record_window`, `move_to_agent_screen` and `move_back`, and for programs Claude builds
 `start_program`, `list_programs`, `stop_program`, `hold_keys`, `move_mouse` and
 `drag`.
 

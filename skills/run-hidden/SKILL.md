@@ -38,6 +38,9 @@ run through Bash or PowerShell as always.
      (`until="still"`) or a message appears (`until="change"`). Games move all the time,
      so give the part to watch (`x`, `y`, `width`, `height`). It also answers when
      the window closes or the program opens another one.
+   - `record_window`: several pictures over a short time on one numbered sheet. Use it for
+     what a single picture can't show: an animation, a jump, flickering. Give the part that
+     matters (`x`, `y`, `width`, `height`), so it is big enough to judge.
 5. `list_programs`: what it printed since then. `screenshot_window`: what it shows.
 6. `stop_program` when you are done, and before you start a new version. At most 8
    run at once. All of them end when Claude Code closes.

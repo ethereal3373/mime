@@ -132,7 +132,7 @@ def main():
         check("what Claude typed is nowhere in it", "sesame" not in json.dumps(found), "")
         check("  ...and in none of Mime's files", files_with(SECRET) == [], files_with(SECRET))
         tools = [tool["name"] for tool in mime.request("tools/list", {})["result"]["tools"]]
-        check("Claude has no tool for the history", len(tools) == 15 and not any("history" in name for name in tools), tools)
+        check("Claude has no tool for the history", len(tools) == 16 and not any("history" in name for name in tools), tools)
         check("  ...and can't use its window", mime.call("screenshot_window", window_id=int(hwnd))[0])
 
         # --- it goes on while it is open ---------------------------------------------------------------------

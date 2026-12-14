@@ -86,15 +86,15 @@ fn last_seen(hwnd: HWND) -> Option<(Pixels, String, Vec<i64>)> {
 // --- comparing --------------------------------------------------------------------------------
 
 #[derive(Debug, PartialEq, Clone, Copy)]
-struct Area {
-    x: usize,
-    y: usize,
-    width: usize,
-    height: usize,
+pub struct Area {
+    pub x: usize,
+    pub y: usize,
+    pub width: usize,
+    pub height: usize,
 }
 
 #[derive(Debug, PartialEq)]
-enum Change {
+pub enum Change {
     /// The window has another size now.
     Size,
     /// All the pixels that differ lie in here.
@@ -102,7 +102,7 @@ enum Change {
 }
 
 /// What differs between two pictures, if anything. `dpi`: the window's scaling.
-fn difference(old: &Pixels, new: &Pixels, part: Option<Area>, dpi: i32) -> Option<Change> {
+pub fn difference(old: &Pixels, new: &Pixels, part: Option<Area>, dpi: i32) -> Option<Change> {
     if (old.1, old.2) != (new.1, new.2) {
         return Some(Change::Size);
     }
@@ -128,7 +128,7 @@ fn difference(old: &Pixels, new: &Pixels, part: Option<Area>, dpi: i32) -> Optio
 }
 
 /// The window without its frame and title bar, in window pixels.
-fn inner_area(hwnd: HWND) -> Option<Area> {
+pub fn inner_area(hwnd: HWND) -> Option<Area> {
     let mut info = WINDOWINFO { cbSize: std::mem::size_of::<WINDOWINFO>() as u32, ..Default::default() };
     unsafe { GetWindowInfo(hwnd, &mut info) }.ok()?;
     let (all, inner) = (info.rcWindow, info.rcClient);
@@ -150,15 +150,15 @@ fn is_text_cursor(area: Area, dpi: i32) -> bool {
 // --- waiting ----------------------------------------------------------------------------------
 
 /// Pause between two looks; ends early if the user stops Mime or cancels the call.
-fn nap(safety: &Safety, time: Duration) {
+pub fn nap(safety: &Safety, time: Duration) {
     let started = Instant::now();
     while started.elapsed() < time && !safety.is_stopped() && !mcp::call_is_over() {
         sleep(Duration::from_millis(25).min(time.saturating_sub(started.elapsed())));
     }
 }
 
-fn part_of(wish: &Wish, (_, width, height): &Pixels) -> Result<Option<Area>, String> {
-    match wish.part {
+pub fn part_of(part: &[Option<i64>; 4], (_, width, height): &Pixels) -> Result<Option<Area>, String> {
+    match *part {
         [None, None, None, None] => Ok(None),
         [Some(x), Some(y), Some(w), Some(h)] => {
             let inside = |start: i64, length: i64, all: u32| start >= 0 && length >= 1 && start.checked_add(length).is_some_and(|end| end <= i64::from(all));
@@ -190,7 +190,7 @@ pub fn wait(safety: &Safety, window: &Window, wish: &Wish) -> Result<Answer, Str
         }
         nap(safety, PAUSE.0);
     };
-    let wanted_part = part_of(wish, &first)?;
+    let wanted_part = part_of(&wish.part, &first)?;
     let seen = last_seen(window.hwnd);
     let known = seen.is_some();
     let (last_picture, title, family) = seen.unwrap_or_else(|| {

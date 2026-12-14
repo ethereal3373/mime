@@ -139,6 +139,7 @@ fn what_it_is(tool: &str, arguments: &Map<String, Value>) -> Option<String> {
     let words = match tool {
         "screenshot_window" => "looked at it",
         "wait_for_change" => "waited for a change",
+        "record_window" => "recorded it for a moment",
         "click" => match (arguments.get("double").and_then(Value::as_bool).unwrap_or(false), text("button") == "right") {
             (true, _) => "double click",
             (false, true) => "right click",
