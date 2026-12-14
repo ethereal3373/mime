@@ -13,7 +13,6 @@
 //! Nothing may be printed on stdout (that is the conversation with Claude):
 //! messages go to stderr. Window contents are never logged.
 
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -88,7 +87,7 @@ const TOOLS: &str = r#"[
 {"name": "move_mouse", "description": "Only for programs you started with start_program: tell the program the mouse is at x, y in its window now (hovering, aiming). The user's real mouse doesn't move. A game that locks the mouse to look around doesn't notice it: give such a game a test switch that leaves the mouse free. Programs that ask Windows where the mouse is get no answer there, so a hover effect may vanish at once, and Tkinter may report a stray point during a drag: not bugs in your program.", "inputSchema": {"type": "object", "properties": {"window_id": {"type": "integer"}, "x": {"type": "integer"}, "y": {"type": "integer"}}, "required": ["window_id", "x", "y"]}, "outputSchema": {"type": "object", "properties": {"result": {"type": "string"}}, "required": ["result"]}},
 {"name": "drag", "description": "Only for programs you started with start_program: press a mouse button at from_x, from_y, move to to_x, to_y within some seconds, let go.", "inputSchema": {"type": "object", "properties": {"window_id": {"type": "integer"}, "from_x": {"type": "integer"}, "from_y": {"type": "integer"}, "to_x": {"type": "integer"}, "to_y": {"type": "integer"}, "seconds": {"type": "number", "default": 0.5, "description": "more than 0, at most 10"}, "button": {"type": "string", "enum": ["left", "right"], "default": "left"}}, "required": ["window_id", "from_x", "from_y", "to_x", "to_y"]}, "outputSchema": {"type": "object", "properties": {"result": {"type": "string"}}, "required": ["result"]}},
 {"name": "wait_for_change", "description": "Wait until a window changes, instead of taking picture after picture. until=\"change\": answers as soon as it looks different from your last picture of it (a blinking text cursor doesn't count), even if that happened before this call. until=\"still\": answers once it has looked the same for a second, e.g. when loading or an animation is over. Both also answer when the window closes or its program opens another one. Give x, y, width and height to watch only that part, e.g. a status line next to something that always moves. You get the new picture, or after the given seconds that nothing changed: then wait again or go on. Mime does nothing else meanwhile.", "inputSchema": {"type": "object", "properties": {"window_id": {"type": "integer"}, "until": {"type": "string", "enum": ["change", "still"], "default": "change"}, "seconds": {"type": "number", "default": 30, "description": "more than 0, at most 60"}, "x": {"type": "integer"}, "y": {"type": "integer"}, "width": {"type": "integer"}, "height": {"type": "integer"}}, "required": ["window_id"]}},
-{"name": "record_window", "description": "A short recording of a window, as one picture: a sheet with several pictures of it, each with its number and its time. For what a single picture can't show: an animation, a movement, whether something flickers. Give x, y, width and height to record only that part: then it is bigger on the sheet. Mime does nothing else meanwhile. To record what an action does, send the action and this in the same message: it starts right after it.", "inputSchema": {"type": "object", "properties": {"window_id": {"type": "integer"}, "seconds": {"type": "number", "default": 2, "description": "more than 0, at most 10"}, "pictures": {"type": "integer", "default": 9, "description": "2 to 16, at most 20 a second"}, "x": {"type": "integer"}, "y": {"type": "integer"}, "width": {"type": "integer"}, "height": {"type": "integer"}}, "required": ["window_id"]}}
+{"name": "record_window", "description": "A short recording of a window, as one picture: a sheet with several pictures of it, each with its number and its time. For what a single picture can't show: an animation, a movement, whether something flickers. Give x, y, width and height to record only that part: then it is bigger on the sheet. Mime does nothing else meanwhile. keys: pressed right after the first picture, e.g. a jump (only in programs you started with start_program). For another action, send it and this in the same message: the recording starts right after it.", "inputSchema": {"type": "object", "properties": {"window_id": {"type": "integer"}, "seconds": {"type": "number", "default": 2, "description": "more than 0, at most 10"}, "pictures": {"type": "integer", "default": 9, "description": "2 to 16, at most 20 a second"}, "keys": {"type": "string", "description": "as in hold_keys, e.g. \"space\" or \"w+shift\""}, "keys_seconds": {"type": "number", "default": 0.1, "description": "how long they are held"}, "x": {"type": "integer"}, "y": {"type": "integer"}, "width": {"type": "integer"}, "height": {"type": "integer"}}, "required": ["window_id"]}}
 ]"#;
 
 /// Windows of Chrome, Edge and apps built like them (Electron): they ignore
@@ -405,7 +404,10 @@ fn do_call(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marke
                 let check = || play::prepare(safety, hwnd);
                 let window = wait::Window { hwnd, hidden: true, check: &check, family: &family, take: &take };
                 if name == "record_window" {
-                    record::record(safety, &window, &recording(), &AtomicBool::new(false))
+                    let keys = text("keys", "");
+                    let held = arguments.get("keys_seconds").and_then(Value::as_f64).unwrap_or(0.1);
+                    let press = || play::keys(safety, &desktop, win32::window_of(window_id), &keys, None, Some(held));
+                    record::record_with(safety, &window, &recording(), (!keys.trim().is_empty()).then_some((held, &press)))
                 } else {
                     wait::wait(safety, &window, &wish())
                 }
@@ -464,8 +466,10 @@ fn do_call(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marke
             let take = || picture::comparable_pixels(hwnd);
             let check = || actions::prepare(safety, hwnd, false).map_err(|error| error.text());
             let window = wait::Window { hwnd, hidden: false, check: &check, family: &family, take: &take };
-            if name == "record_window" {
-                record::record(safety, &window, &recording(), &AtomicBool::new(false))
+            if name == "record_window" && arguments.get("keys").and_then(Value::as_str).is_some_and(|keys| !keys.trim().is_empty()) {
+                Err("keys works only in programs you started with start_program. Use press_keys, and record_window in the same message.".into())
+            } else if name == "record_window" {
+                record::record_with(safety, &window, &recording(), None)
             } else {
                 wait::wait(safety, &window, &wish())
             }

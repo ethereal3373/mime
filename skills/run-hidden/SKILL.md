@@ -40,7 +40,8 @@ run through Bash or PowerShell as always.
      the window closes or the program opens another one.
    - `record_window`: several pictures over a short time on one numbered sheet. Use it for
      what a single picture can't show: an animation, a jump, flickering. Give the part that
-     matters (`x`, `y`, `width`, `height`), so it is big enough to judge.
+     matters (`x`, `y`, `width`, `height`), so it is big enough to judge. `keys="space"`
+     presses the key right after the first picture, `keys_seconds` holds it longer.
 5. `list_programs`: what it printed since then. `screenshot_window`: what it shows.
 6. `stop_program` when you are done, and before you start a new version. At most 8
    run at once. All of them end when Claude Code closes.

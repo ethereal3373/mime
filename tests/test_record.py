@@ -116,6 +116,20 @@ def main():
         error, text, _ = mime.call("wait_for_change", window_id=window, seconds=1)
         check("a wait afterwards compares with the end of the recording", text.startswith("Nothing changed"), text)
 
+        # --- keys while it records -----------------------------------------------------------------------------
+        def reds(sheet, number):
+            """In which small pictures the lower part is red."""
+            width, height, colour = unpack(sheet)
+            columns = round((width - 8) / 408)
+            return [colour(8 + 408 * (i % columns) + 200, 8 + 230 * (i // columns) + 22 + 160) == RED for i in range(number)]
+        error, text, sheet, took = record(window, seconds=2, pictures=9, keys="d", keys_seconds=1, **area)
+        shown = reds(sheet, 9) if sheet else []
+        check("a key held for the first second: seen in those pictures only", not error and not shown[0] and all(shown[1:4]) and not any(shown[6:]), (text, shown))
+        check("  ...and it says so, with the guard's word", "Held d for 1 seconds" in text and "guard: PASS" in text, text)
+        for name, wishes in (("a key that doesn't exist", dict(keys="jump")), ("a key longer than the recording", dict(keys="d", keys_seconds=3))):
+            error, text, sheet, took = record(window, **wishes)
+            check(f"refused: {name}", error and not sheet, text)
+
         # --- wrong wishes ----------------------------------------------------------------------------------
         for name, wishes in (("too long", dict(seconds=11)), ("one picture", dict(pictures=1)), ("too many", dict(pictures=17)),
                              ("more than 20 a second", dict(seconds=0.5, pictures=16)), ("a part outside", dict(x=300, y=0, width=400, height=10)),

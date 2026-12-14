@@ -137,8 +137,40 @@ fn cut((pixels, width, _): &Pixels, part: wait::Area) -> Pixels {
 
 // --- recording ------------------------------------------------------------------------------------
 
+/// Presses the keys; gives the sentence about it, or why it didn't work.
+type Press<'a> = &'a (dyn Fn() -> Result<Answer, String> + Sync);
+
+/// Record, and (if wanted) hold keys for some seconds from the first picture on.
+pub fn record_with(safety: &Safety, window: &Window, wish: &Wish, keys: Option<(f64, Press)>) -> Result<Answer, String> {
+    let (started, over) = (AtomicBool::new(false), AtomicBool::new(false));
+    let Some((held, press)) = keys else { return record(safety, window, wish, &started) };
+    if !(held > 0.0 && held <= wish.seconds) {
+        return Err("keys_seconds must be more than 0, and not longer than the recording.".into());
+    }
+    std::thread::scope(|scope| {
+        // Another thread presses them, so that the pictures go on meanwhile.
+        let pressing = scope.spawn(|| {
+            while !started.load(Ordering::SeqCst) {
+                if over.load(Ordering::SeqCst) {
+                    return None; // (it never began)
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            Some(press())
+        });
+        let recorded = record(safety, window, wish, &started);
+        over.store(true, Ordering::SeqCst);
+        let pressed = pressing.join().unwrap_or_else(|_| Some(Err("Pressing the keys failed unexpectedly.".into())));
+        match (recorded?, pressed) {
+            (_, Some(Err(error))) => Err(error),
+            (Answer::ImageWithNote(sheet, note), Some(Ok(Answer::Text(about)))) => Ok(Answer::ImageWithNote(sheet, format!("{note} {about}"))),
+            (answer, _) => Ok(answer),
+        }
+    })
+}
+
 /// `started` becomes true after the first picture.
-pub fn record(safety: &Safety, window: &Window, wish: &Wish, started: &AtomicBool) -> Result<Answer, String> {
+fn record(safety: &Safety, window: &Window, wish: &Wish, started: &AtomicBool) -> Result<Answer, String> {
     let pause = wish.pause()?;
     (window.check)()?;
     const FAILED: &str = "The picture failed (the window may just have closed).";
