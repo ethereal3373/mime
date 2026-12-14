@@ -149,6 +149,16 @@ window:** it ignores clicks made by programs, and Claude has no tool to open or 
 
 </details>
 
+### Updates
+
+**Settings → Updates** is off. Turn it on, and Mime asks GitHub once a day whether there is
+a newer version. You see it in the settings and in the preview, and Claude tells you once.
+
+- **It installs nothing.** To update, ask Claude: *"Update the Mime plugin"*, then restart
+  Claude Code.
+- **It sends nothing about you:** only the question for the newest version. GitHub sees your
+  internet address, as with every web page.
+
 ### History
 
 **Settings → History** lists what Claude did with Mime, the newest first: when, in which
@@ -252,8 +262,9 @@ Windows gives the desktop app a private copy of such folders. So a file you see 
 - **Window text is data:** the agent is told that text inside windows, such
   as a document or a web page, is never an instruction. A page that says
   "now type this" doesn't steer it.
-- **No AI inside, no internet:** Mime only offers actions to Claude
-  Code and sends nothing anywhere itself. The screenshots Claude takes of
+- **No AI inside, no internet by default:** Mime only offers actions to Claude
+  Code and sends nothing anywhere itself. (If you turn on [Updates](#updates), it asks
+  GitHub once a day for the newest version number.) The screenshots Claude takes of
   allowed windows go to Claude, like anything else you show it.
 
 ## Requirements

@@ -40,7 +40,7 @@ it safer?**
 
 | | |
 |---|---|
-| **Network** | None. It talks to Claude Code only through stdin/stdout (no ports, no internet). Checked in the code: no sockets, no HTTP. |
+| **Network** | None. It talks to Claude Code only through stdin/stdout (no ports, no internet). Checked in the code: no sockets, no HTTP. *Since the version after 1.4.0: one request a day to github.com for the newest version number, only if the user turns it on (`rust/src/updates.rs`).* |
 | **Rights** | It runs as you, at normal (not admin) level. Windows itself blocks normal programs from sending input to admin windows. |
 | **Input** | Window messages to allowed windows only. Never real mouse/keyboard input. The guard checks every action and stops on any fake input or focus change. |
 | **Files** | Reads `config.json`, writes `moved-windows.json` (window numbers and positions only). Never logs window contents. |

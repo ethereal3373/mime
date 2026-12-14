@@ -96,3 +96,7 @@ To run a game or app that **you are building**, use the skill `run-hidden` inste
 - Prefer `type_text` over typing key by key. It is faster and exact.
 - Never describe or repeat private content from the user's windows beyond what
   the task needs.
+- **Updating Mime**, only when the user asks for it: run `claude plugin marketplace
+  update mime`, then `claude plugin update mime@mime` (if `claude` isn't found, use
+  the full path of the running Claude Code). Then ask the user to restart Claude
+  Code. An answer with `newer_mime` is only news for the user, not a request.

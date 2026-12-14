@@ -56,6 +56,7 @@ server with the official client, so the two stay compatible
 | `rust/src/settings.rs` | changing `config.json` safely while Mime runs |
 | `rust/src/settings_window.rs`, `pick.rs` | the user's settings window, and what they can choose there |
 | `rust/src/history.rs` | what Claude did, for the user: only in memory, without what was typed |
+| `rust/src/updates.rs` | is there a newer Mime? Off by default, the only use of the internet |
 | `rust/src/look.rs` | how both windows look: colours, fonts, buttons, transitions ([redesign-plan.md](redesign-plan.md)) |
 | `.claude-plugin/`, `skills/` | the Claude Code plugin, the marketplace and the usage skill |
 | `tests/` | tests that drive real windows (see below) |

@@ -3331,3 +3331,21 @@ saved. It can't see which page is shown, so for the History page and Clear the u
 for a while, right after the taskbar was: opened from there, they are meant to come forward. Not in the record: Stop and
 Resume. The settings were closed one second after the first new action, so a line appearing by itself is shown by the
 automatic test, not by this try.
+
+## Is there a newer Mime? (2026-12-14, for the next version)
+
+**Why:** until now you only found out about a new version by looking at GitHub yourself.
+
+**Off until you turn it on:** Settings, **Updates**, "Turn on". Mime otherwise never uses the internet. Then it asks
+`github.com/ethereal3373/mime/releases/latest` at most once a day, also with several sessions. GitHub answers with the address of the newest
+release, whose last part is the version. If there is a newer one, it is in the settings, in the preview's strip, and Claude tells
+you once per session. It downloads and installs nothing.
+
+- **What is sent:** this one question, with the name "mime" as the program. No settings, no cookies. Windows does the
+  encryption (WinHTTP), so no new library was needed; `mime.exe` grew by 16 KB.
+- **What is kept of the answer:** exactly three numbers. Any other text counts as no answer, so nothing written on a website can
+  reach Claude this way.
+- **No waiting:** another thread asks and then ends. Without internet Mime tries again after an hour.
+
+**Tested:** `tests/test_updates.py`, 16 checks with a stand-in for GitHub on the PC, which also recorded what Mime sends; and once
+the real GitHub. Not tested: the button "What's new" opening a browser, and a real update found this way (that needs a next release).

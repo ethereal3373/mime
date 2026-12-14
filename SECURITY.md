@@ -27,8 +27,10 @@ problem is closed.
 Mime is built so that an agent can use **only the windows you
 allowed**, **only in the background**, and **never the programs that could
 start other programs** (terminals, File Explorer, Claude Code itself,
-password managers…). It has no network connections of its own, and it
-refuses to work as administrator.
+password managers…). It refuses to work as administrator, and it has no network connections of its
+own, unless the user turns on "Updates" in the settings (off by default): then it asks
+`github.com` once a day for the address of the newest release. It sends nothing else, keeps
+only three numbers of the answer, and never downloads or installs anything.
 
 **The settings window:** only the user can allow more or resume after a stop. The window's
 buttons ignore clicks that programs send, the agent has no tool for it, and a folder or
