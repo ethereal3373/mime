@@ -3287,3 +3287,9 @@ each. Probably the same happened before 1.3.0.
 forward (normally 200 seconds), which may be why that test sometimes can't start. Mime doesn't set this, but it locks the front
 for a few milliseconds before a click, so this was checked: on a fresh GitHub computer the value is 200000 ms before
 and after each of seven tests (`tools/front_lock.py`). So it doesn't come from Mime; what set it on this PC is not known.
+
+## Version 1.4.0 published (2026-12-14)
+
+With the user's OK. `mime.exe` is the exact file of the full run; downloaded again from GitHub, it has the same SHA-256. The
+new install guide (driver optional) is live on `main`. Still open: the guide from start to end on a fresh PC, waiting in
+real apps (Word, Chrome), resizing with a real mouse, Windows 10 itself.
