@@ -3485,3 +3485,5 @@ this run, and is off again.
 reports that everything worked. The record of the try shows: the settings moved with the mouse, the sounds turned off, then the stop, and
 Resume. It shows no change of a shortcut key and no window that got another size, so those two still count as not tried by hand. (The
 shortcut keys have 24 automatic checks; there, no key is really pressed.)
+
+**Published as 1.5.0 on 2026-12-15,** after the user's yes. The file was downloaded again from GitHub: it is exactly the tested one.
