@@ -3480,3 +3480,8 @@ Idle: 0 s of CPU in 30 s, 9.6 MB.
 **The virtual screen:** it disturbed the user's mouse, trackpad and pen, because Windows treats it as a third monitor. Since 2026-12-15 it is
 disconnected on their PC (no admin rights needed; the driver is still installed). Mime says it is ready without it. It was connected only for
 this run, and is off again.
+
+**The user's try of 1.5.0 with a real mouse and keyboard (2026-12-15):** the exact file to be published, with made-up settings. The user
+reports that everything worked. The record of the try shows: the settings moved with the mouse, the sounds turned off, then the stop, and
+Resume. It shows no change of a shortcut key and no window that got another size, so those two still count as not tried by hand. (The
+shortcut keys have 24 automatic checks; there, no key is really pressed.)
