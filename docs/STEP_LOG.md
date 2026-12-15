@@ -3462,3 +3462,21 @@ Hands-off, on the real screen:
 2. In it for the first time with the newest code: `test_without_screen`, `test_claude_code`, and the two checks of `test_play` that need fake input from
    another program (they can't work on an invisible desktop; before the sound setting all 39 passed on the real one).
 3. `record_window` with a window of the user's own.
+
+## Version 1.5.0: the full test run (2026-12-15)
+
+**What I did.** I built the exact `mime.exe` that will be published and tested that file, in two parts: 14 test files on an invisible desktop, while the
+user worked, and 24 on the real screen, hands off.
+
+**Result: 767 of 769 checks passed.** The two that failed don't concern `mime.exe`, which stays as it was:
+- *Stop key taken by another program:* the test compares the old Python version with the new one word for word. The new one now also offers to choose
+  other keys, as it should. The test knows that now, and the corrected check passes by itself; the whole file wasn't run again.
+- *`test_folder_code`:* one check of the old Python version's helper programs, which nobody gets any more. It passed 25 of 25 times afterwards. I don't
+  know why it failed once; the test now keeps the error message.
+
+Mouse or keyboard were noticed three times during the hands-off part; I can't tell whether that was the user or a test.
+Idle: 0 s of CPU in 30 s, 9.6 MB.
+
+**The virtual screen:** it disturbed the user's mouse, trackpad and pen, because Windows treats it as a third monitor. Since 2026-12-15 it is
+disconnected on their PC (no admin rights needed; the driver is still installed). Mime says it is ready without it. It was connected only for
+this run, and is off again.

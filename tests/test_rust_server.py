@@ -1050,8 +1050,12 @@ def check_checks(check):
     finally:
         if stop_key:
             win32.user32.UnregisterHotKey(None, 0xA123)
+    # (only the Rust version can change its keys, and says so)
+    hotkeys = answers["Rust"][1]["checks"][4]
+    other_keys = ", or choose other keys in Mime's settings"
+    offered, hotkeys["todo"] = other_keys in hotkeys["todo"], hotkeys["todo"].replace(other_keys, "")
     check("mime check, the stop key taken by another program: the same FAIL",
-          stop_key and without_program_line(answers["Python"][1]) == without_program_line(answers["Rust"][1])
+          stop_key and offered and without_program_line(answers["Python"][1]) == without_program_line(answers["Rust"][1])
           and answers["Rust"][1]["checks"][4]["status"] == "FAIL" and answers["Rust"][0] == 1, str(answers)[:600])
     # the plain-text report
     texts = {who: run_check(who, CONFIG, text=True) for who in ("Python", "Rust")}

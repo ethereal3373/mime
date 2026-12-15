@@ -87,7 +87,7 @@ def main():
     lines = run.stdout.splitlines()
     results.append(("our helper processes: -P, real json and real mime",
                     run.returncode == 0 and len(lines) == 2 and str(BAD) not in run.stdout
-                    and Path(lines[1]).resolve().parent.parent == ROOT, f"exit {run.returncode}"))
+                    and Path(lines[1]).resolve().parent.parent == ROOT, f"exit {run.returncode}" + (f" {run.stderr[-300:]}" if run.returncode else "")))
 
     shutil.rmtree(BAD, ignore_errors=True)
     CONFIG.unlink(missing_ok=True)
