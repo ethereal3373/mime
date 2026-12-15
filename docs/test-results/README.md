@@ -27,3 +27,4 @@ Every full test run, newest last. Made with `tools/run_all_tests.py`.
 - [2026-12-13 17:10](2026-12-13_1710.md) - 30/31 tests passed - The exact mime.exe of 1.3.0 (SHA-256 e73ef551...), hands off
 - [2026-12-13 17:38](2026-12-13_1738.md) - 30/31 tests passed - The exact mime.exe of 1.3.0 (SHA-256 e73ef551...), hands off, second run
 - [2026-12-13 20:57](2026-12-13_2057.md) - 32/33 tests passed - Version 1.4.0 before publishing: the exact release file
+- [2026-12-15 18:23](2026-12-15_1823.md) - 14/14 tests passed - 1.5.0 before its release (part: unseen)
