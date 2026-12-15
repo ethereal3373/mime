@@ -4,6 +4,11 @@ safe to put on GitHub, so anyone can see what was tested and how it went.
 
     .venv\\Scripts\\python.exe tools\\run_all_tests.py --note "why this run"
 
+In two parts, so that you need to keep your hands off the PC only for the second:
+
+    ... --part unseen        tests that run on an invisible desktop (tools/hidden_test.py)
+    ... --part real-screen   the others: real apps, monitors, your front window and mouse
+
 The report goes to docs/test-results/<date>_<time>.md, and a line is added
 to docs/test-results/README.md.
 
@@ -30,6 +35,12 @@ CHECK = re.compile(r"^(OK  |FAIL) (.*)$")
 KEEP_AS_IS = re.compile(r"^(RESULT: \w+|CPU while [^:]*: \{['\w: ,.]*\})$")   # only words and numbers
 
 
+# Tests that need nothing of the real screen. (Not test_play and test_without_screen:
+# they also prove that your mouse and your front window are left alone.)
+UNSEEN = ["test_claude_code", "test_commands", "test_history", "test_launcher", "test_new_rules", "test_opengl", "test_play_games",
+          "test_programs", "test_record", "test_settings_window", "test_shortcuts", "test_updates", "test_wait", "test_watch"]
+
+
 def safe_lines(output):
     """The check lines (name only, details cut off) and pure-number lines."""
     lines = []
@@ -53,19 +64,26 @@ def git(*arguments):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--note", default="", help="one line: why this run (shown in the report)")
+    parser.add_argument("--part", choices=["unseen", "real-screen"], help="only these tests (default: all, on the real screen)")
     args = parser.parse_args()
+    if args.part:
+        args.note = f"{args.note} (part: {args.part})".strip()
 
     started = datetime.now()
     commit = git("rev-parse", "--short", "HEAD")
     changed = bool(git("status", "--porcelain", "--untracked-files=no"))
-    tests = sorted(p.stem for p in (ROOT / "tests").glob("test_*.py"))
+    tests = sorted(p.stem for p in (ROOT / "tests").glob("test_*.py")
+                   if args.part is None or (p.stem in UNSEEN) == (args.part == "unseen"))
 
     sections, summary = [], []
     for test in tests:
         t0 = time.monotonic()
-        run = subprocess.run([sys.executable, "-m", f"tests.{test}"], cwd=ROOT,
+        how = [str(ROOT / "tools" / "hidden_test.py"), test] if args.part == "unseen" else ["-m", f"tests.{test}"]
+        run = subprocess.run([sys.executable, *how], cwd=ROOT,
                              capture_output=True, text=True, encoding="utf-8", errors="replace",
                              env={**os.environ, "PYTHONFAULTHANDLER": "1"})     # a crash says where it was
+        if args.part == "unseen":                   # (its output is in a file)
+            run.stdout = (ROOT / "scratch" / f"hidden-{test}.txt").read_text(encoding="utf-8", errors="replace")
         seconds = time.monotonic() - t0
         lines = safe_lines(run.stdout + "\n" + run.stderr)
         oks = sum(line.startswith("OK ") for line in lines)
