@@ -1,5 +1,5 @@
 //! guard.rs - proves that an action did not touch the user's cursor, keyboard
-//! or front window (like mime/guard.py).
+//! or front window.
 //!
 //!     let (result, report) = guard::watch(target, || do_the_action());
 //!     if !report.tool_violations().is_empty() { ... }   // broke the rules: stop
@@ -224,7 +224,7 @@ impl Report {
         found
     }
 
-    /// The line that ends every action's answer, word for word as in Python.
+    /// The line that ends every action's answer.
     pub fn summary(&self) -> String {
         let violations = self.tool_violations();
         if !violations.is_empty() {
@@ -290,7 +290,7 @@ pub(crate) mod tests {
     };
 
     /// ONE harmless fake key RELEASE of F24 (a key normal keyboards don't
-    /// have, never pressed). This test is the only place in the Rust version
+    /// have, never pressed). This test is the only place in the project
     /// that makes fake input, only to prove the alarm rings; it is not part of
     /// mime.exe (tests are built separately).
     pub(crate) fn send_harmless_f24_release() {

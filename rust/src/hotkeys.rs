@@ -1,5 +1,4 @@
-//! hotkeys.rs - the user's keys, and "only one server acts at a time"
-//! (like HotkeyThread in mime/safety.py and the lead in mime/check.py).
+//! hotkeys.rs - the user's keys, and "only one server acts at a time".
 //!
 //! Hotkeys: Ctrl+Alt+F12 stops everything, Ctrl+Alt+F11 allows (or removes)
 //! the window in front, Ctrl+Alt+F10 shows/hides the preview (preview.rs).
@@ -10,9 +9,7 @@
 //!
 //! The lead: each Claude Code session starts its own server, but only ONE may
 //! act. They agree through a named lock ("mutex") that Windows keeps:
-//! "Local\MimeServer", the same name as the Python version, so a Python and
-//! a Rust server never both act. Windows frees it when the server ends, even
-//! by a crash.
+//! "Local\MimeServer". Windows frees it when the server ends, even by a crash.
 
 use std::sync::{Arc, Mutex, mpsc};
 

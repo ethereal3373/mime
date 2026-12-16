@@ -3,7 +3,7 @@
 //! Windows can hold several "desktops"; only one is shown. Mime makes another
 //! one, never shows it, and starts the agent's programs there: their windows
 //! can't appear on the user's screens or take the focus, and the user's mouse
-//! and keyboard don't reach them. docs/hidden-desktop-spike.md has the tests.
+//! and keyboard don't reach them. docs/history/hidden-desktop-spike.md has the tests.
 //!
 //! One thing IS shared by all desktops: a program there could lock the user's
 //! mouse in a box (ClipCursor). Windows gives that right, and the right to open

@@ -1,5 +1,4 @@
-//! office.rs - typing in Microsoft Word and Excel (like mime/office.py; see
-//! docs/office-spike.md).
+//! office.rs - typing in Microsoft Word and Excel (docs/history/office-spike.md).
 //!
 //! Word and Excel react to background clicks and scrolling like any other app,
 //! but typing needs special handling:
@@ -209,7 +208,7 @@ impl Value {
             _ => None,
         }
     }
-    /// Python's truth test, for the link checks.
+    /// Is there something (not empty, not 0, not false)?
     fn is_truthy(&self) -> bool {
         match self {
             Value::Nothing => false,
@@ -222,7 +221,7 @@ impl Value {
     }
 }
 
-/// Get a property or call a method by name, like Python's office.Dispatch.
+/// Get a property or call a method by name.
 pub struct Dispatch(IDispatch);
 
 impl Dispatch {
@@ -496,7 +495,7 @@ mod tests {
     }
 
     #[test]
-    fn answers_are_read_like_python() {
+    fn answers_are_read() {
         let number = Variant {
             kind: VT_I4,
             value: [(-5i32) as u32 as u64, 0],

@@ -1,6 +1,6 @@
 //! look.rs - how Mime's windows look: the one place for colours, fonts, shapes,
 //! buttons and transitions. preview.rs and settings_window.rs both draw with it,
-//! so they always match (docs/redesign-plan.md).
+//! so they always match (docs/history/redesign-plan.md).
 //!
 //! Windows' own drawing (GDI) has no smooth edges. So Mime draws its rounded
 //! shapes itself, straight into the pixels of the picture it prepares

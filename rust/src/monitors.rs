@@ -1,8 +1,7 @@
-//! monitors.rs - the agent's own screen (like mime/monitors.py and
-//! mime/watchdog.py).
+//! monitors.rs - the agent's own screen: moving windows there and back, and the watchdog.
 //!
 //!   list_monitors()        every monitor Windows knows (name, position, size)
-//!   agent_monitor(config)  which one is the AGENT's screen:
+//!   agent_monitor(wanted)  which one is the AGENT's screen:
 //!                            1. "agent_monitor" in config.json, e.g. "\\.\DISPLAY3"
 //!                            2. otherwise the monitor of the Virtual Display Driver
 //!   Mover::move_to         move a window there WITHOUT activating it
@@ -10,8 +9,8 @@
 //!   restore_all            put EVERY moved window back (stop / exit / crash)
 //!
 //! Where windows came from is written to a small state file
-//! (%LOCALAPPDATA%\mime\moved-windows.json, the SAME file as the Python
-//! version) the moment they move, so that even after a crash they go back:
+//! (%LOCALAPPDATA%\mime\moved-windows.json)
+//! the moment they move, so that even after a crash they go back:
 //!   - a watchdog (`mime.exe watchdog`, started with the first move) waits
 //!     for the server to end, for any reason, and then calls restore_all;
 //!   - and the next server start restores anything still listed.
@@ -54,7 +53,6 @@ pub struct MoveError(pub String);
 pub struct Monitor {
     pub device: String,
     pub adapter: String,
-    #[allow(dead_code)] // for `mime check` (Rust step 10)
     pub primary: bool,
     pub x: i32,
     pub y: i32,
@@ -159,23 +157,9 @@ fn place_on(wanted: &str) -> RECT {
     }
 }
 
-/// The screen named in config.json ("agent_monitor"), or "": the virtual one.
-pub fn named_monitor(config_path: &Path) -> String {
-    std::fs::read_to_string(config_path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|config| {
-            config.get("agent_monitor").map(|value| match value {
-                Value::String(text) => text.clone(),
-                other => other.to_string(),
-            })
-        })
-        .unwrap_or_default()
-}
-
-/// The agent's screen, or None if there is none.
-pub fn agent_monitor(config_path: &Path) -> Option<Monitor> {
-    let wanted = named_monitor(config_path);
+/// The agent's screen: the one called `wanted` ("agent_monitor" in config.json), or
+/// with "" the virtual one. None if it isn't there.
+pub fn agent_monitor(wanted: &str) -> Option<Monitor> {
     list_monitors().into_iter().find(|monitor| {
         if wanted.is_empty() {
             monitor.adapter.to_lowercase().contains("virtual display")
@@ -193,7 +177,7 @@ fn monitor_of(rect: (i32, i32, i32, i32)) -> Option<Monitor> {
         .find(|m| m.x <= cx && cx < m.x + m.width && m.y <= cy && cy < m.y + m.height)
 }
 
-// --- the state file (shared with the Python version) -------------------------------------
+// --- the state file -------------------------------------
 
 fn read_state(path: &Path) -> Value {
     std::fs::read_to_string(path)

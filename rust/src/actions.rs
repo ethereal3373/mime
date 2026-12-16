@@ -1,5 +1,5 @@
-//! actions.rs - what the agent can do (like mime/actions.py), using only the
-//! methods that passed the guard in Stage 1 (docs/stage-1-summary.md):
+//! actions.rs - what the agent can do, using only the
+//! methods that passed the guard in the first experiments (docs/history/):
 //!
 //!   screenshot  PrintWindow, as PNG bytes (never saved to disk), never half-drawn
 //!   click       posted mouse-button messages to the control under the point
@@ -46,8 +46,7 @@ pub const CHROMIUM_CLASSES: &[&str] = &[
     "Chrome_RenderWidgetHostHWND",
 ];
 
-/// Why an action didn't happen. `text()` gives the words Claude gets, the
-/// same as the Python version's.
+/// Why an action didn't happen. `text()` gives the words Claude gets.
 pub enum ActionError {
     /// The stop key was pressed.
     Stopped(String),
@@ -94,7 +93,7 @@ fn is_text_field(hwnd: HWND) -> bool {
     win32::class_name(hwnd).to_lowercase().contains("edit")
 }
 
-/// The checks before every action (Python: Actions._prepare).
+/// The checks before every action.
 pub fn prepare(safety: &Safety, hwnd: HWND, needs_input: bool) -> Result<(), ActionError> {
     safety.check(hwnd)?;
     if win32::is_minimized(hwnd) {
@@ -138,7 +137,7 @@ const NOT_PREPARED: &str = "This window could not be made ready for background i
                             click or key there could bring it to the front.";
 
 /// Make `hwnd` its own program's active window WITHOUT bringing it forward
-/// (Python: Actions._make_active_quietly, since v0.9.1).
+/// (since 0.9.1).
 ///
 /// Each program remembers which of its windows is "active"; when the user
 /// switches to another program, that is cleared. A click (or key) into a
@@ -357,7 +356,7 @@ pub fn scroll(
     ))
 }
 
-// --- typing and keys (Rust step 6) -------------------------------------------------
+// --- typing and keys -------------------------------------------------
 
 impl From<OfficeError> for ActionError {
     fn from(OfficeError(text): OfficeError) -> ActionError {
@@ -366,7 +365,7 @@ impl From<OfficeError> for ActionError {
 }
 
 /// Clicking a link in Excel opens it and Office's warning comes to the front
-/// (docs/office-spike.md), so links are never clicked. Word opens a link only
+/// (docs/history/office-spike.md), so links are never clicked. Word opens a link only
 /// on Ctrl+click, unless the person changed that setting.
 fn refuse_office_link(hwnd: HWND, control: HWND, sx: i32, sy: i32) -> Result<(), ActionError> {
     let class = win32::class_name(control);
@@ -443,7 +442,7 @@ fn type_in_office(
 }
 
 /// The control that has the keyboard focus inside hwnd's program, if it's
-/// inside hwnd (Python: Actions._focused_control).
+/// inside hwnd.
 fn focused_control(hwnd: HWND) -> Option<HWND> {
     win32::focus_of_thread(win32::thread_id(hwnd)).filter(|&focus| win32::is_inside(focus, hwnd))
 }
@@ -528,7 +527,7 @@ const VK_CONTROL: u8 = 0x11;
 /// Keys that have the "extended" flag on a real keyboard (arrows, Home, Delete...).
 pub const EXTENDED_KEYS: &[u32] = &[0x2D, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28];
 
-/// The keys press_keys understands, name -> virtual-key code (as in Python).
+/// The keys press_keys understands, name -> virtual-key code.
 pub fn key_code(name: &str) -> Option<u32> {
     let named = match name {
         "enter" | "return" => 0x0D,
@@ -696,7 +695,7 @@ pub fn press_keys(
     ))
 }
 
-// --- the agent's screen (Rust step 7) ------------------------------------------------------
+// --- the agent's screen ------------------------------------------------------
 
 /// The virtual screen is optional: without it, Claude works in the window where it is.
 pub const NOT_MOVED: &str = "Not moved: there is no agent screen here (the virtual screen is optional). That is fine: go on with the \
@@ -710,7 +709,7 @@ pub fn move_to_agent_screen(
     hwnd: HWND,
 ) -> Result<String, ActionError> {
     safety.check(hwnd)?;
-    let Some(monitor) = monitors::agent_monitor(&safety.config_path) else {
+    let Some(monitor) = monitors::agent_monitor(&safety.settings().agent_monitor) else {
         return Ok(NOT_MOVED.into()); // not an error: Claude would stop there
     };
     let (moved, guard) = guarded(safety, hwnd, || mover.move_to(hwnd, &monitor))?;
@@ -759,7 +758,7 @@ mod tests {
     }
 
     #[test]
-    fn key_names_like_python() {
+    fn key_names() {
         assert_eq!(key_code("enter"), Some(0x0D));
         assert_eq!(key_code("f1"), Some(0x70));
         assert_eq!(key_code("f12"), Some(0x7B));

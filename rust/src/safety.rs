@@ -1,4 +1,4 @@
-//! safety.rs - WHICH windows the agent may touch (like mime/safety.py).
+//! safety.rs - WHICH windows the agent may touch.
 //!
 //! A window is allowed if a rule in config.json allows it, or if the user
 //! pressed Ctrl+Alt+F11 while it was in front; and never if:
@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::UI::Shell::IsUserAnAdmin;
@@ -27,13 +27,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GetAncestor, GetForegroundWindow, MESSAGEBOX_STYLE,
 };
 
+use crate::config::{self, Settings, normal_path};
 use crate::history;
-use crate::projects::Projects;
-use crate::shortcuts::{self, For, Shortcuts};
+use crate::shortcuts::{self, For};
 use crate::win32;
 
 /// Programs the agent may never use, whatever the user allows (lower case).
-/// The same list as BLOCKED_PROGRAMS in mime/safety.py, with the same reasons.
 const BLOCKED_PROGRAMS: &[&str] = &[
     // terminals and script hosts: typing a line runs it
     "cmd.exe",
@@ -147,7 +146,7 @@ const FILE_BROWSER_CLASSES: &[&str] = &[
     "duiviewwndclassname",
 ];
 
-/// Office's own windows Mime never uses (docs/office-spike.md).
+/// Office's own windows Mime never uses.
 const OFFICE_RISKY_CLASSES: &[&str] = &["wndclass_desked_gsk", "nuidialog", "basicembeddedbrowser"];
 const OFFICE_RISKY_PREFIX: &str = "bosa_sdm_";
 
@@ -245,220 +244,11 @@ pub fn running_as_admin() -> bool {
     unsafe { IsUserAnAdmin() }.as_bool()
 }
 
-// --- comparing program paths the Windows way ---------------------------------------
-
-/// Replace %NAME%, ${NAME} and $NAME with the environment variable's value,
-/// like Python's os.path.expandvars on Windows. Unknown names stay as they are.
-pub fn expand_vars(text: &str) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = String::new();
-    let mut i = 0;
-    let is_name = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
-    while i < chars.len() {
-        let c = chars[i];
-        if c == '%' {
-            if let Some(end) = chars[i + 1..].iter().position(|&d| d == '%') {
-                let name: String = chars[i + 1..i + 1 + end].iter().collect();
-                match std::env::var(&name) {
-                    Ok(value) if !name.is_empty() => out.push_str(&value),
-                    _ => out.push_str(&format!("%{name}%")),
-                }
-                i += end + 2;
-                continue;
-            }
-        } else if c == '$' && i + 1 < chars.len() {
-            if chars[i + 1] == '{' {
-                if let Some(end) = chars[i + 2..].iter().position(|&d| d == '}') {
-                    let name: String = chars[i + 2..i + 2 + end].iter().collect();
-                    match std::env::var(&name) {
-                        Ok(value) => out.push_str(&value),
-                        Err(_) => out.push_str(&format!("${{{name}}}")),
-                    }
-                    i += end + 3;
-                    continue;
-                }
-            } else if is_name(chars[i + 1]) {
-                let length = chars[i + 1..].iter().take_while(|&&d| is_name(d)).count();
-                let name: String = chars[i + 1..i + 1 + length].iter().collect();
-                match std::env::var(&name) {
-                    Ok(value) => out.push_str(&value),
-                    Err(_) => out.push_str(&format!("${name}")),
-                }
-                i += length + 1;
-                continue;
-            }
-        }
-        out.push(c);
-        i += 1;
-    }
-    out
-}
-
-/// Lower case, one kind of slash, no "." or ".." or doubled slashes, variables
-/// expanded: two paths that name the same file come out equal.
-pub fn normal_path(path: &str) -> String {
-    let text = expand_vars(path).replace('/', "\\");
-    let (prefix, rest) = if let Some(rest) = text.strip_prefix("\\\\") {
-        ("\\\\".to_string(), rest.to_string())
-    } else if text.len() >= 2 && text.as_bytes()[1] == b':' {
-        let drive = text[..2].to_string();
-        let rest = text[2..].to_string();
-        let rooted = rest.starts_with('\\');
-        (if rooted { drive + "\\" } else { drive }, rest)
-    } else if text.starts_with('\\') {
-        ("\\".to_string(), text.clone())
-    } else {
-        (String::new(), text.clone())
-    };
-    let mut parts: Vec<&str> = Vec::new();
-    for part in rest.split('\\') {
-        match part {
-            "" | "." => {}
-            ".." if parts.last().is_some_and(|&last| last != "..") => {
-                parts.pop();
-            }
-            ".." if !prefix.ends_with('\\') => parts.push(".."),
-            ".." => {}
-            other => parts.push(other),
-        }
-    }
-    let joined = prefix + &parts.join("\\");
-    let joined = if joined.is_empty() {
-        ".".to_string()
-    } else {
-        joined
-    };
-    joined.to_lowercase()
-}
-
-// --- the rules from config.json ---------------------------------------------------------
-
-struct Rule {
-    program: String,        // lower-case file name, e.g. "notepad.exe"
-    path: String,           // normalized full path, or "" if the rule names only the file
-    title_contains: String, // lower case; "" = any title
-}
-
-/// Python's str() of a JSON value, so odd rules are read exactly as before.
-fn python_text(value: Option<&Value>) -> String {
-    match value {
-        None => String::new(),
-        Some(Value::String(text)) => text.clone(),
-        Some(Value::Null) => "None".into(),
-        Some(Value::Bool(true)) => "True".into(),
-        Some(Value::Bool(false)) => "False".into(),
-        Some(other) => other.to_string(),
-    }
-}
-
 /// (process id, program) of a window. Windows reuses window numbers after a
 /// window closes, so a number alone could later point to an unrelated window.
 fn window_identity(hwnd: HWND) -> (u32, String) {
     let pid = win32::process_id(hwnd);
     (pid, win32::process_name(pid).to_lowercase())
-}
-
-/// Everything config.json allows. It never changes: a change makes a new one
-/// and swaps it in, so nobody ever sees half a change.
-#[derive(Default)]
-pub struct Settings {
-    rules: Vec<Rule>,
-    /// What the agent may start on the invisible desktop (projects.rs).
-    pub projects: Projects,
-    /// The user's keys for stop, allow and preview.
-    pub shortcuts: Shortcuts,
-    /// May Mime ask once a day whether there is a newer version? (updates.rs)
-    pub look_for_updates: bool,
-    /// No sounds ("sounds": false in the file).
-    pub silent: bool,
-    /// Entries that were left out, and why.
-    pub problems: Vec<String>,
-    /// The file couldn't be read (then nothing is allowed).
-    pub unreadable: Option<String>,
-}
-
-/// The file's text; "" if there is no file.
-pub fn read_settings_file(path: &Path) -> Result<String, String> {
-    match std::fs::read_to_string(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-        read => read.map_err(|error| error.to_string()),
-    }
-}
-
-pub fn parse(text: &str) -> Result<Map<String, Value>, String> {
-    if text.is_empty() {
-        return Ok(Map::new());
-    }
-    match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
-        Ok(Value::Object(data)) => Ok(data),
-        Ok(_) => Err("config.json must be a JSON object { ... }".into()),
-        Err(error) => Err(format!("config.json is not valid JSON: {error}")),
-    }
-}
-
-impl Settings {
-    pub fn from_text(text: &str) -> Result<Settings, String> {
-        Settings::from_map(&parse(text)?)
-    }
-
-    pub fn from_map(data: &Map<String, Value>) -> Result<Settings, String> {
-        let projects = Projects::from_config(data)?;
-        let mut settings = Settings {
-            problems: projects.ignored.clone(),
-            projects,
-            ..Default::default()
-        };
-        settings.shortcuts = Shortcuts::from_config(data, &mut settings.problems);
-        settings.look_for_updates = data.get("look_for_updates") == Some(&Value::Bool(true)); // anything else: off
-        settings.silent = data.get("sounds") == Some(&Value::Bool(false)); // anything else: they are on
-        let rules = match data.get("allow") {
-            None => Vec::new(),
-            Some(Value::Array(rules)) => rules.clone(),
-            Some(_) => return Err("\"allow\" in config.json must be a list [ ... ]".into()),
-        };
-        for rule in &rules {
-            let rule = rule
-                .as_object()
-                .ok_or("each rule in \"allow\" must be an object { ... }")?;
-            let program = python_text(rule.get("program")).trim().to_string();
-            if program.is_empty() {
-                settings
-                    .problems
-                    .push("a rule in \"allow\" names no program".into());
-                continue;
-            }
-            let path = if program.contains('\\') || program.contains('/') {
-                normal_path(&program)
-            } else {
-                String::new()
-            };
-            let name = if path.is_empty() {
-                program.to_lowercase()
-            } else {
-                path.rsplit('\\').next().unwrap_or_default().to_string()
-            };
-            if is_blocked_program(&name) {
-                settings.problems.push(format!(
-                    "{name} can never be allowed (it could start other programs)"
-                ));
-                continue;
-            }
-            let title_contains = python_text(rule.get("title_contains")).to_lowercase();
-            settings.rules.push(Rule {
-                program: name,
-                path,
-                title_contains,
-            });
-        }
-        Ok(settings)
-    }
-
-    /// For the log: what was left out.
-    fn print_problems(&self) {
-        for problem in &self.problems {
-            eprintln!("mime: ignored in config.json: {problem}");
-        }
-    }
 }
 
 /// Shared by the threads (tool calls and hotkeys): everything that can change
@@ -487,7 +277,7 @@ impl Safety {
         if elevated {
             eprintln!("mime: runs as administrator -> refusing all actions");
         }
-        let text = read_settings_file(config_path)?;
+        let text = config::read_file(config_path)?;
         let settings = Settings::from_text(&text)?;
         settings.print_problems();
         shortcuts::set(settings.shortcuts);
@@ -540,7 +330,7 @@ impl Safety {
     /// allowed (the old settings may hold something the user removed).
     pub fn reload(&self) {
         let mut loaded = self.loaded.lock().unwrap_or_else(|p| p.into_inner());
-        let read = read_settings_file(&self.config_path).and_then(|text| {
+        let read = config::read_file(&self.config_path).and_then(|text| {
             if text == *loaded {
                 Ok(None)
             } else {
@@ -890,35 +680,13 @@ impl Safety {
             .with_file_name(format!("{stem}.seen-rules.json"))
     }
 
-    /// Everything that is allowed now, as short descriptions.
-    pub fn rule_descriptions(&self) -> std::collections::BTreeSet<String> {
-        let settings = self.settings();
-        settings
-            .rules
-            .iter()
-            .map(|rule| {
-                let base = if rule.path.is_empty() {
-                    &rule.program
-                } else {
-                    &rule.path
-                };
-                if rule.title_contains.is_empty() {
-                    base.clone()
-                } else {
-                    format!("{base} (title contains \"{}\")", rule.title_contains)
-                }
-            })
-            .chain(settings.projects.descriptions())
-            .collect()
-    }
-
     /// Allow rules that weren't there at the last start, as short descriptions.
     /// The leading server calls this at start: if the list isn't empty it beeps
     /// and tells the agent to tell the user, so a rule that someone or something
     /// else added gets noticed. No remembered list yet counts as "all new".
     /// remember=false only looks (for the setup check).
     pub fn new_rules_since_last_start(&self, remember: bool) -> Vec<String> {
-        let now = self.rule_descriptions();
+        let now = self.settings().descriptions();
         let path = self.seen_rules_path();
         let seen: HashSet<String> = std::fs::read_to_string(&path)
             .ok()
@@ -957,26 +725,6 @@ impl Safety {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn paths_compare_the_windows_way() {
-        assert_eq!(
-            normal_path(r"C:\Windows\System32\NOTEPAD.EXE"),
-            r"c:\windows\system32\notepad.exe"
-        );
-        assert_eq!(
-            normal_path("C:/Windows//System32/./x/../notepad.exe"),
-            r"c:\windows\system32\notepad.exe"
-        );
-        assert_eq!(normal_path(r"C:\..\Windows"), r"c:\windows");
-        // SAFETY: tests run in one process; nothing else reads this variable.
-        unsafe { std::env::set_var("MIME_TEST_DIR", r"D:\Tools") };
-        assert_eq!(normal_path(r"%MIME_TEST_DIR%\app.exe"), r"d:\tools\app.exe");
-        assert_eq!(
-            normal_path(r"%NOT_SET_ANYWHERE%\app.exe"),
-            r"%not_set_anywhere%\app.exe"
-        );
-    }
 
     /// Ctrl+Alt+F11 and the stop key, on real windows: the Notepad test window
     /// (scratch/test.txt, if open) and the taskbar (File Explorer: blocked).

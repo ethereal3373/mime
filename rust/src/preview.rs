@@ -1,5 +1,4 @@
-//! preview.rs - a small window that shows the AGENT's screen, live (like
-//! mime/preview.py, and the Activity of mime/actions.py).
+//! preview.rs - a small window that shows the AGENT's screen, live.
 //!
 //! What you see: the virtual monitor, scaled down to fit the window, refreshed
 //! 5 times per second while the agent works, and once per second when it has
@@ -31,7 +30,6 @@
 //! look.rs says how all of it looks.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Instant;
@@ -86,7 +84,7 @@ const TIMER_ID: usize = 1;
 const SIZE_MINIMIZED: usize = 1;
 const PICTURE_READY: u32 = 0x8000; // WM_APP: the other thread has a new picture
 
-// --- the agent's last action (Python: Activity) ---------------------------------------
+// --- the agent's last action ---------------------------------------
 
 struct Latest {
     what: String,
@@ -198,10 +196,9 @@ fn window() -> HWND {
     HWND(WINDOW.load(Ordering::SeqCst) as *mut std::ffi::c_void)
 }
 
-// --- showing and hiding (Python: PreviewControl) ----------------------------------------
+// --- showing and hiding ----------------------------------------
 
 struct Setup {
-    config_path: PathBuf,
     safety: Arc<Safety>,
     programs: Arc<Programs>,
 }
@@ -210,12 +207,8 @@ static SETUP: OnceLock<Setup> = OnceLock::new();
 static SHOW_HIDE: Mutex<()> = Mutex::new(());
 
 /// Called once by the server: what the preview needs to know.
-pub fn set_up(config_path: PathBuf, safety: Arc<Safety>, programs: Arc<Programs>) {
-    let _ = SETUP.set(Setup {
-        config_path,
-        safety,
-        programs,
-    });
+pub fn set_up(safety: Arc<Safety>, programs: Arc<Programs>) {
+    let _ = SETUP.set(Setup { safety, programs });
 }
 
 pub fn is_open() -> bool {
@@ -231,14 +224,10 @@ pub fn show() {
         return;
     }
     let (ready, opened) = mpsc::channel();
-    let (config_path, safety, programs) = (
-        setup.config_path.clone(),
-        Arc::clone(&setup.safety),
-        Arc::clone(&setup.programs),
-    );
+    let (safety, programs) = (Arc::clone(&setup.safety), Arc::clone(&setup.programs));
     let started = std::thread::Builder::new()
         .name("preview".into())
-        .spawn(move || run(config_path, safety, programs, ready));
+        .spawn(move || run(safety, programs, ready));
     if started.is_ok() {
         let _ = opened.recv_timeout(std::time::Duration::from_secs(5));
     }
@@ -260,7 +249,6 @@ pub fn toggle() {
 // --- the window ---------------------------------------------------------------------------
 
 struct State {
-    config_path: PathBuf,
     safety: Arc<Safety>,
     programs: Arc<Programs>,
     /// The program on the invisible desktop that is shown now, if any.
@@ -351,13 +339,8 @@ fn title(monitor: &Option<Monitor>) -> String {
     }
 }
 
-fn run(
-    config_path: PathBuf,
-    safety: Arc<Safety>,
-    programs: Arc<Programs>,
-    ready: mpsc::Sender<()>,
-) {
-    let monitor = agent_monitor(&config_path);
+fn run(safety: Arc<Safety>, programs: Arc<Programs>, ready: mpsc::Sender<()>) {
+    let monitor = agent_monitor(&safety.settings().agent_monitor);
     let window_title: Vec<u16> = wide(&title(&monitor))
         .into_iter()
         .chain(std::iter::once(0))
@@ -374,7 +357,6 @@ fn run(
         RegisterClassW(&class); // a second time just fails: the class is already there
         STATE.with(|state| {
             *state.borrow_mut() = Some(State {
-                config_path,
                 safety,
                 programs,
                 hidden: None,
@@ -757,7 +739,9 @@ unsafe extern "system" fn window_procedure(
         }
         WM_DISPLAYCHANGE => {
             // monitors changed: look again
-            with_state(|state| state.monitor = agent_monitor(&state.config_path));
+            with_state(|state| {
+                state.monitor = agent_monitor(&state.safety.settings().agent_monitor)
+            });
             LRESULT(0)
         }
         WM_DESTROY => {
@@ -1132,7 +1116,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn titles_like_python() {
+    fn titles() {
         assert_eq!(title(&None), "Mime");
         let monitor = Monitor {
             device: r"\\.\DISPLAY5".into(),

@@ -1,5 +1,4 @@
-//! mcp.rs - the small part of MCP (Model Context Protocol) Mime needs
-//! (like mime/mcp_stdio.py).
+//! mcp.rs - the small part of MCP (Model Context Protocol) Mime needs.
 //!
 //! How Claude Code talks to the server: one JSON message per line on stdin,
 //! one answer per line on stdout ("JSON-RPC 2.0 over stdio"). The server only
@@ -58,17 +57,16 @@ pub struct Server {
 /// Given a name and arguments: the answer (text) if it is such a question.
 pub type Quick = dyn Fn(&str, &Value) -> Option<String> + Send + Sync;
 
-/// Python's name for a JSON value's type, so error messages match the
-/// Python version's word for word.
-fn python_type(value: &Value) -> &'static str {
+/// What a JSON value is, for an error message.
+fn kind_of(value: &Value) -> &'static str {
     match value {
-        Value::Null => "NoneType",
-        Value::Bool(_) => "bool",
-        Value::Number(number) if number.is_f64() => "float",
-        Value::Number(_) => "int",
-        Value::String(_) => "str",
-        Value::Array(_) => "list",
-        Value::Object(_) => "dict",
+        Value::Null => "null",
+        Value::Bool(_) => "true or false",
+        Value::Number(number) if number.is_f64() => "a fraction",
+        Value::Number(_) => "a number",
+        Value::String(_) => "a text",
+        Value::Array(_) => "a list",
+        Value::Object(_) => "an object",
     }
 }
 
@@ -134,7 +132,7 @@ fn convert(name: &str, value: &Value, schema: &Value) -> Result<Value, ToolError
     Err(ToolError(format!(
         "'{name}' must be {}, not {}",
         wanted.join(" or "),
-        python_type(value)
+        kind_of(value)
     )))
 }
 
@@ -371,8 +369,7 @@ fn call(tools: &[Value], handler: &Handler, params: &Value) -> Value {
     }
 }
 
-/// Bytes -> base64 text (standard alphabet, with "=" padding), as Python's
-/// base64.b64encode makes it.
+/// Bytes -> base64 text (the standard alphabet, with "=" at the end).
 fn base64(bytes: &[u8]) -> String {
     const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -394,7 +391,7 @@ fn base64(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn base64_like_python() {
+    fn base64_of_every_length() {
         assert_eq!(super::base64(b""), "");
         assert_eq!(super::base64(b"M"), "TQ==");
         assert_eq!(super::base64(b"Ma"), "TWE=");

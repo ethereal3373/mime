@@ -50,7 +50,7 @@
    "result": {
     "content": [
      {
-      "text": "'text' must be string, not int",
+      "text": "'text' must be string, not a number",
       "type": "text"
      }
     ],
@@ -80,7 +80,7 @@
    "result": {
     "content": [
      {
-      "text": "'y' must be integer or null, not bool",
+      "text": "'y' must be integer or null, not true or false",
       "type": "text"
      }
     ],
@@ -177,7 +177,7 @@
    "result": {
     "content": [
      {
-      "text": "'window_id' must be integer, not str",
+      "text": "'window_id' must be integer, not a text",
       "type": "text"
      }
     ],
@@ -192,7 +192,7 @@
    "result": {
     "content": [
      {
-      "text": "'x' must be integer, not float",
+      "text": "'x' must be integer, not a fraction",
       "type": "text"
      }
     ],

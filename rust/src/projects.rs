@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+use crate::config;
 use crate::safety;
 use crate::shortcuts::{self, For};
 
@@ -121,7 +122,7 @@ impl Projects {
             let text = item
                 .as_str()
                 .ok_or("each entry in \"project_folders\" must be a folder in quotes")?;
-            let path = PathBuf::from(safety::expand_vars(text.trim()));
+            let path = PathBuf::from(config::expand_variables(text.trim()));
             if !path.is_absolute() {
                 projects
                     .ignored
@@ -150,7 +151,7 @@ impl Projects {
                 ),
                 _ => return Err("each entry in \"project_programs\" must be a full path in quotes, or { \"program\": ... }".into()),
             };
-            let path = PathBuf::from(safety::expand_vars(text.trim()));
+            let path = PathBuf::from(config::expand_variables(text.trim()));
             if !path.is_absolute() {
                 projects
                     .ignored

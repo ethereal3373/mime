@@ -22,6 +22,8 @@ SITUATIONS = {
     "the preview at the start": {"allow": [RULE], "preview": "at_start"},
     "a screen that isn't there": {"allow": [RULE], "agent_monitor": "\\\\.\\DISPLAY99"},
     "accents in a rule": {"allow": [{"program": "notepad.exe", "title_contains": "città"}]},
+    "entries of the wrong kind": {"allow": [{"program": 5}, {"program": "notepad.exe", "title_contains": None}]},
+    "a file saved by Windows PowerShell": "\ufeff" + json.dumps({"allow": [RULE]}),
     "a broken file": "{not json",
 }
 
@@ -49,7 +51,7 @@ def situations(check):
         code, report = server.setup_check()
         reports[name] = {"exit code": code, **same_everywhere(report)}
     expected.same(check, f"{len(reports)} situations: the reports written down", "setup-check", reports)
-    check("ready, unless something really prevents it", [name for name, report in reports.items() if not report["ready"]] == ["a wrong preview option", "a broken file"], reports)
+    check("ready, unless something really prevents it", [name for name, report in reports.items() if not report["ready"]] == ["a broken file"], reports)
     server.write_config(SITUATIONS["one rule"])
     code, text = server.setup_check(text=True)
     check("as text: one line for each of the 6 checks, and the result", code == 0 and text.rstrip().endswith("RESULT: ready")

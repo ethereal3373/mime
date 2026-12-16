@@ -1,5 +1,5 @@
-//! win32.rs - the small set of Windows functions Mime needs, in one place
-//! (like mime/win32.py). Everything else calls these, never Windows directly.
+//! win32.rs - the Windows functions that several parts of Mime need, each wrapped
+//! so that calling it is safe.
 //!
 //! A "window handle" (HWND) is Windows' number for one window. Mime passes it
 //! to Claude as `window_id`.
@@ -19,8 +19,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, PWSTR};
 
-/// Real pixel coordinates even on monitors with scaling (125 %, 150 %...), as
-/// in the Python version. Without it Windows gives Mime shrunken sizes there.
+/// Real pixel coordinates even on monitors with scaling (125 %, 150 %...).
+/// Without it Windows gives Mime shrunken sizes there.
 pub fn use_real_pixels() {
     use windows::Win32::UI::HiDpi::{
         DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
@@ -150,7 +150,7 @@ pub fn child_windows(parent: HWND) -> Vec<HWND> {
     found
 }
 
-// --- for actions (Rust step 5) ------------------------------------------------
+// --- for actions ------------------------------------------------
 
 pub const WM_VSCROLL: u32 = 0x0115;
 pub const WM_LBUTTONDOWN: u32 = 0x0201;
@@ -200,7 +200,7 @@ pub fn wants_double_clicks(hwnd: HWND) -> bool {
 
 /// PostMessage: put a message in the window's queue and return at once.
 /// If Windows refuses because the app runs as administrator (we don't),
-/// says so in the same words as the Python version.
+/// says so.
 pub fn post_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> Result<(), String> {
     match unsafe { PostMessageW(Some(hwnd), message, WPARAM(wparam), LPARAM(lparam)) } {
         Ok(()) => Ok(()),
@@ -216,7 +216,7 @@ pub fn post_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> R
 
 /// Did the click message that is being handled come from a real mouse (or touch
 /// screen, pen, touchpad)? Windows knows: messages another program sent come
-/// back as "unknown", input made by a program as "injected" (docs/settings-window-plan.md).
+/// back as "unknown", input made by a program as "injected" (docs/history/settings-window-plan.md).
 /// Only for Mime's own buttons that give the agent more; STOP takes any click.
 pub fn real_click() -> bool {
     use windows::Win32::UI::Input::{
@@ -304,7 +304,7 @@ pub fn foreground_window() -> HWND {
     unsafe { GetForegroundWindow() }
 }
 
-// --- typing and keys (Rust step 6) --------------------------------------------------
+// --- typing and keys --------------------------------------------------
 
 pub const WM_GETTEXTLENGTH: u32 = 0x000E;
 pub const WM_KEYDOWN: u32 = 0x0100;

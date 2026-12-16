@@ -1,5 +1,5 @@
 //! test_window.rs - a plain Windows window with a text box, used ONLY by the
-//! tests (tests/test_rust_server.py) as a target for clicks and scrolling.
+//! tests as a target for clicks and scrolling.
 //! It is a separate program, not part of mime.exe.
 //!
 //! Each test gets a FRESH window: never active inside its own program, which

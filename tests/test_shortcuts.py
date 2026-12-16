@@ -99,7 +99,7 @@ def main():
     def setup_check():
         report = subprocess.run([str(rust.RUST_EXE), "check", "--json"], capture_output=True, text=True, encoding="utf-8",
                                 env={**os.environ, "MIME_CONFIG": str(rust.CONFIG)}).stdout
-        return next(str(part) for part in json.loads(report)["checks"] if "Hotkeys" in str(part))
+        return str([part for part in json.loads(report)["checks"] if part["check"] in ("Config", "Hotkeys")])
 
     try:
         plain = {"preview": "hotkey_only", "allow": [], "own_note": "stays"}

@@ -4,27 +4,48 @@
 //!   mime.exe check       the setup check (--json for programs)
 //!   mime.exe --version   prints the version
 //!
-//! The parts, each matching a file of the Python version in mime/:
-//!   mcp.rs     talking to Claude (MCP)          server.rs  the tools
-//!   safety.rs  which windows are allowed        paths.rs   where files live
-//!   win32.rs   the Windows functions Mime uses  hotkeys.rs the user's keys, "one server leads"
-//!   guard.rs   proves an action broke no rule    actions.rs what the agent can do
-//!   picture.rs a window's picture as PNG       check.rs   the setup check
-//! New in 1.1.0, not in the Python version (programs the agent builds):
-//!   projects.rs what may be started             programs.rs start, list, stop
-//!   hidden.rs  the invisible desktop they run on
-//!   record.rs  a short recording, as one sheet of pictures
-//!   handed.rs  pictures of OpenGL programs, which they hand over themselves
-//! And since 1.2.0:
-//!   settings.rs changing config.json while Mime runs
-//!   settings_window.rs the user's window for that   pick.rs what they can choose there
-//!   history.rs what Claude did, for the user    updates.rs "is there a newer Mime?" (off by default)
-//!   shortcuts.rs which keys the user's three shortcuts are
-//!   look.rs    how Mime's windows look: colours, buttons, transitions
+//! The parts:
+//!
+//! | Talking to Claude  |                                                        |
+//! |--------------------|--------------------------------------------------------|
+//! | mcp                | the protocol: messages in, answers out                 |
+//! | server             | the tools, and which session may act                   |
+//! | commands           | the check before Claude runs a terminal command        |
+//!
+//! | What is allowed    |                                                        |
+//! |--------------------|--------------------------------------------------------|
+//! | config             | config.json: what is in it, and what that means        |
+//! | settings           | changing it while Mime runs                            |
+//! | safety             | which windows may be used, the stop, new rules         |
+//! | projects           | which programs may be started                          |
+//! | hotkeys, shortcuts | the user's three keys; only one Mime acts at a time    |
+//! | guard              | proves that an action broke no rule                    |
+//!
+//! | Doing things       |                                                        |
+//! |--------------------|--------------------------------------------------------|
+//! | actions, office    | in the user's windows; Word and Excel                  |
+//! | monitors           | to the agent's own screen and back                     |
+//! | hidden, programs   | the invisible desktop, and the programs on it          |
+//! | play               | pictures and input there                               |
+//! | picture, handed    | pictures of windows; those of OpenGL programs          |
+//! | wait, record       | waiting for a change; short recordings                 |
+//!
+//! | For the user       |                                                        |
+//! |--------------------|--------------------------------------------------------|
+//! | preview            | the window to watch Claude, with the STOP button       |
+//! | settings_window, pick | the settings, and what can be chosen there          |
+//! | history, updates   | what Claude did; is there a newer Mime?                |
+//! | look               | how these windows look                                 |
+//! | check              | the setup check                                        |
+//!
+//! | Windows            |                                                        |
+//! |--------------------|--------------------------------------------------------|
+//! | win32, paths       | Windows functions many parts need; where files live    |
 
 mod actions;
 mod check;
 mod commands;
+mod config;
 mod guard;
 mod handed;
 mod hidden;
@@ -89,7 +110,7 @@ fn main() {
         }
         Some(other) => {
             eprintln!("mime: unknown command '{other}'\n{USAGE}");
-            1 // 1 = failed, as in the Python version
+            1
         }
     };
     std::process::exit(code);

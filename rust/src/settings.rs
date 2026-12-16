@@ -1,4 +1,4 @@
-//! settings.rs - changing config.json while Mime runs (docs/settings-window-plan.md).
+//! settings.rs - changing config.json while Mime runs (docs/history/settings-window-plan.md).
 //!
 //! Only the user's own clicks in Mime's settings window lead here: there is NO
 //! tool for it. One change at a time:
@@ -16,10 +16,11 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use crate::config::{self, Settings};
 use crate::monitors;
 use crate::paths;
 use crate::programs::Programs;
-use crate::safety::{self, Safety, Settings};
+use crate::safety::Safety;
 use crate::shortcuts::{For, Shortcut, Shortcuts};
 
 /// The three lists in config.json.
@@ -59,7 +60,7 @@ pub const CHANGED_ELSEWHERE: &str = "The settings file was changed outside this 
 /// Make one change; an error says why nothing was changed.
 pub fn change(safety: &Safety, programs: &Programs, change: &Change) -> Result<(), String> {
     safety.replace_settings(|loaded| {
-        if safety::read_settings_file(&safety.config_path)? != loaded {
+        if config::read_file(&safety.config_path)? != loaded {
             return Err(CHANGED_ELSEWHERE.into());
         }
         let Some(text) = changed(loaded, change)? else {
@@ -88,7 +89,7 @@ pub fn send_back(safety: &Safety) {
 
 /// The file's text after the change. None: it already is that way.
 fn changed(text: &str, change: &Change) -> Result<Option<String>, String> {
-    let mut data = safety::parse(text)?;
+    let mut data = config::parse(text)?;
     match change {
         Change::Add(list, entry) => {
             let alone =

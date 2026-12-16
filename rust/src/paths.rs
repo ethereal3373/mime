@@ -1,4 +1,4 @@
-//! paths.rs - where Mime keeps its files on this PC (like mime/paths.py).
+//! paths.rs - where Mime keeps its files on this PC.
 //!
 //!   %LOCALAPPDATA%\mime\config.json          the allow-list (only the user edits it)
 //!   %LOCALAPPDATA%\mime\moved-windows.json   which windows are on the agent screen
@@ -54,7 +54,7 @@ pub fn state_file() -> PathBuf {
     app_dir().join("moved-windows.json")
 }
 
-/// The help text in a new config.json: the Python version's, plus the project lists.
+/// The help text in a new config.json.
 const CONFIG_HELP: &str = "Easier than editing this file: Ctrl+Alt+F10 opens Mime's preview, there press Settings. Only YOU edit this file - the agent cannot. A window is allowed if its program matches AND its title contains the text (leave title_contains empty to allow every window of that program). Example rule: {\"program\": \"notepad.exe\", \"title_contains\": \"notes.txt\"}. program can also be a full path (only that exact file matches). Terminals, File Explorer, Claude Code and similar can never be allowed. You can also allow a window by pressing Ctrl+Alt+F11 while it is in front. preview: when_used (opens when the agent moves a window to its screen), at_start, or hotkey_only. Ctrl+Alt+F10 shows/hides the preview at any time. project_folders: full paths of projects whose programs the agent may start on an invisible desktop, e.g. [\"C:\\\\Users\\\\me\\\\my-game\"]. project_programs: full paths of programs from elsewhere that those projects need, e.g. a game engine or python.exe; for one built on Chrome write {\"program\": \"...\", \"chromium\": true}. shortcuts: other keys, e.g. {\"stop\": \"ctrl+shift+f12\", \"allow\": \"ctrl+shift+f11\", \"preview\": \"ctrl+shift+f10\"}. sounds: false turns Mime's sounds off. look_for_updates: true asks GitHub once a day whether there is a newer Mime. Restart the tool after editing this file.";
 
 /// Where a file really is, for people to find it. The Claude desktop app has its

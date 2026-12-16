@@ -1,4 +1,4 @@
-//! settings_window.rs - Mime's settings, for the USER (docs/settings-window-plan.md).
+//! settings_window.rs - Mime's settings, for the USER (docs/history/settings-window-plan.md).
 //!
 //! The preview's "Settings" button opens it. It shows what Claude may use and
 //! start, with a Remove button for each, and when the preview opens. More can
@@ -36,6 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
+use crate::config::{self, Settings};
 use crate::history;
 use crate::hotkeys;
 use crate::look::{
@@ -45,7 +46,7 @@ use crate::look::{
 use crate::monitors::place_for_windows;
 use crate::pick::{self, Kind};
 use crate::programs::Programs;
-use crate::safety::{self, Safety, Settings, Stop};
+use crate::safety::{Safety, Stop};
 use crate::settings::{self, Change, List};
 use crate::shortcuts::{self, For, Shortcut};
 use crate::updates;
@@ -192,7 +193,7 @@ fn cards(safety: &Safety) -> Vec<Card> {
             ..Default::default()
         }];
     }
-    let data = safety::parse(&safety.settings_text()).unwrap_or_default();
+    let data = config::parse(&safety.settings_text()).unwrap_or_default();
     let shown = |list: List| -> Vec<Row> {
         let entries = data
             .get(list.key())

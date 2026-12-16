@@ -1,6 +1,5 @@
-# Cargo.toml - the Rust version of Mime (see docs/rust-plan.md).
-# Cargo is Rust's build tool: this file says what the program is called,
-# its version, and which outside libraries it uses (none yet).
+# Cargo.toml - for Cargo, Rust's build tool: what the program is called, its
+# version, and which outside libraries it uses.
 
 [package]
 name = "mime"
@@ -16,13 +15,13 @@ publish = false                # never uploaded to Rust's public library site
 all = { level = "warn", priority = -1 }
 
 [dependencies]
-# Every library is named and explained in docs/STEP_LOG.md. Keep this list short.
+# Every library is one more thing to trust. Keep this list short.
 
 # Reading and writing JSON: the messages with Claude and config.json.
 # preserve_order: keys stay in the order they were written ("window_id" first).
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 
-# Compressing screenshots into PNG (the same "deflate" Python's zlib does).
+# Compressing screenshots into PNG (the method is called "deflate").
 # Pure Rust, no C code; also used by Rust's own tools.
 miniz_oxide = "0.9.1"
 

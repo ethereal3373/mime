@@ -3,9 +3,9 @@
   "checks": [
    {
     "check": "Config",
-    "found": "<project>\\scratch\\test-rust-config.json: the rule(s) for cmd.exe are ignored",
+    "found": "<project>\\scratch\\test-rust-config.json: ignored: cmd.exe can never be allowed (it could start other programs)",
     "status": "NOTE",
-    "todo": "These programs can never be allowed: they could start other programs (terminals, File Explorer, Claude Code itself...). Remove those rules."
+    "todo": "Correct or remove these entries. (Programs that could start others, such as terminals, File Explorer or Claude Code itself, can never be allowed.)"
    },
    {
     "check": "Agent screen",
@@ -33,7 +33,7 @@
   "checks": [
    {
     "check": "Config",
-    "found": "config.json can't be read: key must be a string at line 1 column 2",
+    "found": "<project>\\scratch\\test-rust-config.json: config.json is not valid JSON: key must be a string at line 1 column 2",
     "status": "FAIL",
     "todo": "Fix the file, or delete it to get a new empty one."
    },
@@ -58,6 +58,36 @@
   ],
   "exit code": 1,
   "ready": false
+ },
+ "a file saved by Windows PowerShell": {
+  "checks": [
+   {
+    "check": "Config",
+    "found": "<project>\\scratch\\test-rust-config.json: 1 rule(s), preview when_used; new since Mime last started: notepad.exe (title contains \"test.txt\")",
+    "status": "NOTE",
+    "todo": "If you didn't add these rules yourself, remove them. (Right after installing, this lists the apps you named.)"
+   },
+   {
+    "check": "Agent screen",
+    "found": "(this PC's screens)",
+    "status": "",
+    "todo": ""
+   },
+   {
+    "check": "Hotkeys",
+    "found": "Ctrl+Alt+F12, F11 and F10 are free.",
+    "status": "OK",
+    "todo": ""
+   },
+   {
+    "check": "Server",
+    "found": "Starts and offers its 16 tools.",
+    "status": "OK",
+    "todo": ""
+   }
+  ],
+  "exit code": 0,
+  "ready": true
  },
  "a screen that isn't there": {
   "checks": [
@@ -93,9 +123,9 @@
   "checks": [
    {
     "check": "Config",
-    "found": "<project>\\scratch\\test-rust-config.json: preview is 'always'",
-    "status": "FAIL",
-    "todo": "Use when_used, at_start or hotkey_only."
+    "found": "<project>\\scratch\\test-rust-config.json: ignored: preview is \"always\": it must be \"when_used\", \"at_start\" or \"hotkey_only\"",
+    "status": "NOTE",
+    "todo": "Correct or remove these entries. (Programs that could start others, such as terminals, File Explorer or Claude Code itself, can never be allowed.)"
    },
    {
     "check": "Agent screen",
@@ -116,8 +146,8 @@
     "todo": ""
    }
   ],
-  "exit code": 1,
-  "ready": false
+  "exit code": 0,
+  "ready": true
  },
  "accents in a rule": {
   "checks": [
@@ -149,13 +179,43 @@
   "exit code": 0,
   "ready": true
  },
+ "entries of the wrong kind": {
+  "checks": [
+   {
+    "check": "Config",
+    "found": "<project>\\scratch\\test-rust-config.json: ignored: a rule in \"allow\" names no program; the rule for notepad.exe: title_contains must be a text in \"\"",
+    "status": "NOTE",
+    "todo": "Correct or remove these entries. (Programs that could start others, such as terminals, File Explorer or Claude Code itself, can never be allowed.)"
+   },
+   {
+    "check": "Agent screen",
+    "found": "(this PC's screens)",
+    "status": "",
+    "todo": ""
+   },
+   {
+    "check": "Hotkeys",
+    "found": "Ctrl+Alt+F12, F11 and F10 are free.",
+    "status": "OK",
+    "todo": ""
+   },
+   {
+    "check": "Server",
+    "found": "Starts and offers its 16 tools.",
+    "status": "OK",
+    "todo": ""
+   }
+  ],
+  "exit code": 0,
+  "ready": true
+ },
  "no rules": {
   "checks": [
    {
     "check": "Config",
     "found": "<project>\\scratch\\test-rust-config.json: no windows allowed yet",
     "status": "NOTE",
-    "todo": "Allow a window with Ctrl+Alt+F11 while it is in front, or add a rule to this file."
+    "todo": "Allow a window with Ctrl+Alt+F11 while it is in front, or add one in Mime's settings."
    },
    {
     "check": "Agent screen",

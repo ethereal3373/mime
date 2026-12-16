@@ -407,7 +407,7 @@ fn settle<T: PartialEq>(mut take: impl FnMut() -> Option<T>, tries: usize) -> Op
     Some(seen.swap_remove(best))
 }
 
-/// The PNG checksum (CRC-32), the same one Python's zlib.crc32 computes.
+/// The PNG checksum (CRC-32).
 fn crc32(parts: &[&[u8]]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for part in parts {
@@ -432,8 +432,7 @@ fn chunk(png: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     png.extend_from_slice(&crc32(&[kind, data]).to_be_bytes());
 }
 
-/// Raw 32-bit BGRA pixels -> PNG bytes (8-bit RGB, no transparency), the same
-/// layout as the Python version makes.
+/// Raw 32-bit BGRA pixels -> PNG bytes (8-bit RGB, no transparency).
 pub fn encode_png(bgra: &[u8], width: u32, height: u32) -> Vec<u8> {
     let stride = width as usize * 3;
     let mut rows = Vec::with_capacity((stride + 1) * height as usize);

@@ -80,7 +80,8 @@ def users_rules(check):
                 ("  ...written differently", rule(str(ODD).upper().replace("\\", "/")), (True, True)),
                 ("  ...with a variable", rule(str(ODD).lower().replace(os.environ["USERPROFILE"].lower(), "%USERPROFILE%")), (True, True)),
                 ("  ...the same file name in another folder", rule(r"C:\Elsewhere\odd_window.exe"), (False, False)),
-                ("rules that say nothing", {"allow": [{"program": ""}, {"title_contains": "x"}, {"program": 5}, {"program": None}]}, (False, False))):
+                ("rules that say nothing", {"allow": [{"program": ""}, {"title_contains": "x"}, {"program": 5}, {"program": None}]}, (False, False)),
+                ("a title that can't be read doesn't mean every title", {"allow": [{"program": "odd_window.exe", "title_contains": None}]}, (False, False))):
             answers = asked(config, one.window, other.window)
             check(f"{name}: {sum(wanted)} of 2 windows", tuple(listed for listed, _ in answers) == wanted
                   and all(("guard: PASS" if listed else "Not allowed: ") in text for listed, text in answers), answers)
@@ -124,8 +125,7 @@ def setup_check_tells(check):
         server.write_config({"allow": [{"program": program}], "preview": "hotkey_only"})
         _, report = server.setup_check()
         config = next(entry for entry in report["checks"] if entry["check"] == "Config")
-        check(f"the setup check says that a rule for {program} is ignored", config["status"] == "NOTE" and "cmd.exe" in config["found"]
-              and "never be allowed" in config["todo"], config)
+        check(f"the setup check says that a rule for {program} is ignored", config["status"] == "NOTE" and "cmd.exe can never be allowed" in config["found"], config)
 
 
 def allow_key(check):
