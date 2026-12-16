@@ -51,3 +51,23 @@ jobs:
       - name: Rust's own tests
         shell: bash
         run: python tools/as_normal_user.py python tools/with_normal_window_in_front.py cargo test --locked --release --manifest-path rust/Cargo.toml
+      - run: python -m pip install -q -r tests/requirements.txt
+      - name: The documents
+        run: python -m tests.test_docs
+      # Each test starts mime.exe like Claude Code does. All of them run, then the step fails
+      # if one did. (test_notepad, test_office: need Windows 11's Notepad and Office. test_play_games,
+      # test_claude_code, test_launcher: need programs or places that GitHub's computer lacks.)
+      - name: The tests from outside
+        shell: bash
+        run: |
+          mkdir -p scratch
+          failed=""
+          for test in test_protocol test_check test_allow_rules test_lead_and_stop test_actions test_agent_screen test_without_screen \
+                      test_wait test_record test_settings_window test_history test_shortcuts test_updates test_watch test_programs; do
+            echo "::group::$test"
+            python tools/as_normal_user.py python -m tests.$test || failed="$failed $test"
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then echo "::error::failed:$failed"; exit 1; fi
+      - name: As administrator, Mime refuses to work
+        run: python -m tests.test_admin
