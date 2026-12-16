@@ -3505,3 +3505,33 @@ Mime knew the problem, and took pictures until two in a row were the same. But t
 picture is proven complete. **Measured again:** 0 wrong out of 12, and 120 pictures in a row were exactly the same. One takes about 23 ms.
 
 **What I learned from it:** the old remedy had been tested, with luck. A test that passes is no proof that the cause was understood.
+
+### Checks, cleaning up, and splitting (2026-12-16)
+
+**Checks that can fail.** GitHub now runs on every push: the standard format, Rust's checker clippy, the Rust tests, and most tests from outside. I proved it with a
+deliberate mistake on a branch of its own: both jobs turned red. The old run had hidden two failed tests.
+
+**Removed:** the old Python version (about 3,300 lines), 25 files of experiments, and the tests that only tested them. Every rule
+they checked is now tested on `mime.exe` itself, with real windows: for example every kind of window that may never be used. What Mime answers to
+many questions is written down in `tests/expected/`, so a change can't slip in.
+
+**One place for each thing.** The settings file was read in five places, each with its own idea of what it means; now only `config.rs` does. Claude's questions become
+typed values once (`request.rs`). Both windows share one module, and so do keys and mouse buttons. The longest function had 426 lines in the standard format; now none has
+more than 90, and the long ones that are left are mostly tests.
+
+**`unsafe`:** where Rust can't check the code, a comment now says why it is right: 200 of them, and the checks refuse an `unsafe` without one. Reading every place
+turned up two that were wrong, though they had never failed: a list of which Rust was only promised the first entry, and pixels passed on without checking how many there are.
+
+### Trying to break it (2026-12-16)
+
+Random input, damaged messages, extreme numbers, windows that close in the middle of an action, and frozen programs. **Four real mistakes:**
+- **A frozen program blocked Mime for good.** One click into it, and nothing worked any more until Claude Code was restarted, because Windows waits without limit when a
+  window is made active. Now Mime asks for a sign of life first (2 seconds) and says that the program is stuck. The stop key doesn't wait for a stuck program either.
+- **A crash inside `wait_for_change`,** if the window became smaller at the wrong moment. (Mime would have answered with an error and gone on.)
+- **A double click with the right button** sent a left one as its second click.
+- **A faulty program could have handed over an endless picture.** Its size was checked before reading, and it could still grow.
+
+What held: 3,000 damaged messages, 300 calls with extreme values, 36 windows closed in the middle of an action, and 20,000 random command lines that Windows had
+to split again exactly as they were meant.
+
+**Not done yet:** the tests on the real screen. `test_notepad` and `test_office` are new and have never run; they need the user's screen.

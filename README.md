@@ -7,7 +7,7 @@
   <a href="#requirements"><img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6" alt="Windows 10 | 11"></a>
   <a href="INSTALL.md"><img src="https://img.shields.io/badge/Claude%20Code-plugin-D97757" alt="Claude Code plugin"></a>
   <a href="#how-it-works"><img src="https://img.shields.io/badge/MCP-server-555" alt="MCP server"></a>
-  <a href="docs/test-results/README.md"><img src="docs/assets/tests-badge.svg" alt="Tests: 767 checks passing"></a>
+  <a href="https://github.com/ethereal3373/mime/actions/workflows/checks.yml"><img src="https://github.com/ethereal3373/mime/actions/workflows/checks.yml/badge.svg" alt="Checks on GitHub"></a>
 </p>
 
 <p align="center">

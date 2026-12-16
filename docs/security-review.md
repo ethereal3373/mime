@@ -424,6 +424,31 @@ found no secrets today, so this is about the future.
   block the server's running marker. That is outside what any normal program
   can defend against.
 
+## Second re-check (2026-12-16)
+
+**Who did it:** Claude, the same AI that wrote the code, by reading every `unsafe` place and by attacking the finished
+program with random input ([test_nonsense](../tests/test_nonsense.py), [nonsense.rs](../rust/src/nonsense.rs)).
+That finds mistakes, but it is **not an independent review**. Nobody else has reviewed Mime yet.
+
+### 15. MEDIUM – a stuck program could block Mime *(confirmed, fixed)*
+
+A click, a key or typed text into a window whose program doesn't react made Mime wait for good. Nothing could be abused
+that way, but Claude could do nothing more until Claude Code was restarted, and putting a moved window back after the stop key could
+have waited too. **Fix:** Mime asks for a sign of life first. Windows of a stuck program move back once it reacts again.
+
+### 16. LOW – a hidden program could hand over an endless picture *(fixed)*
+
+Only for programs with the [OpenGL helper](opengl-pictures.md). The size of the file was checked before reading it, and the file
+could still grow meanwhile. **Fix:** Mime never reads more than the biggest picture there can be.
+
+### 17. LOW – two places where Rust's own rules were broken *(fixed)*
+
+Reading the account's groups, and passing a recording's pixels to Windows. Neither has ever failed, as far as known. Now each
+`unsafe` says why it is right, and GitHub refuses one that doesn't.
+
+**What held:** no random rule in `config.json` allowed a blocked program. Windows split 20,000 random command lines exactly as meant, so no
+argument can turn into another one.
+
 ## Order of fixes, and where they stand
 
 | # | What | Status |
@@ -446,10 +471,8 @@ found no secrets today, so this is about the future.
 | 13 | Brackets fix in the new-rules warning (13) | ✅ fixed, commit a86eb03 |
 | 14 | Secret scanning, push protection, Dependabot alerts (14) | ✅ on (GitHub setting) |
 
-Each code fix has its own test (`test_folder_code`, `test_blocked`,
-`test_rights`, `test_full_path`, `test_new_rules`, `test_file_dialogs`), and
-each runs with every full test run.
+Everything up to finding 14 was found in the old Python version, which is gone since 2026-12-16
+(finding 1 with it). The rules are tested on `mime.exe` itself now: `test_allow_rules` (2, 8, 11, 12), `test_admin` (6)
+and `test_lead_and_stop` (3, 13).
 
-The re-check fixes are on `main`. The newest release is still v0.6.0, so
-installs and updates get them only after the next release (see "Releasing"
-in DEVELOPMENT.md).
+Findings 15 to 17 are fixed on the branch `quality`, not in a release yet (1.5.0 still has them).

@@ -70,6 +70,11 @@ missing: `MIME_TEST_GODOT` (the path of Godot's `.exe`), `MIME_TEST_CLAUDE` (of 
 **Answers written down:** `tests/expected/` holds what Mime answers to many questions. If one changes, the
 test fails. If you meant it, run the test with `--accept`, and read what git shows as changed.
 
+**Trying to break it:** `test_nonsense` sends thousands of damaged messages, closes windows in the middle of an action and
+freezes programs. With `--long` it also works for half an hour without a break and checks that nothing grows. Inside,
+[nonsense.rs](../rust/src/nonsense.rs) throws random input at everything that reads something from outside. If you add such a
+thing, add it there.
+
 **What Mime costs while it waits:** `.venv\Scripts\python.exe tools\measure.py 60`.
 
 ## The Done test (the project's goal)
