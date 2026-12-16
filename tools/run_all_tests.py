@@ -35,10 +35,9 @@ CHECK = re.compile(r"^(OK  |FAIL) (.*)$")
 KEEP_AS_IS = re.compile(r"^(RESULT: \w+|CPU while [^:]*: \{['\w: ,.]*\})$")   # only words and numbers
 
 
-# Tests that need nothing of the real screen. (Not test_play and test_without_screen:
-# they also prove that your mouse and your front window are left alone.)
-UNSEEN = ["test_claude_code", "test_commands", "test_history", "test_launcher", "test_new_rules", "test_opengl", "test_play_games",
-          "test_programs", "test_record", "test_settings_window", "test_shortcuts", "test_updates", "test_wait", "test_watch"]
+# Tests that need the real screen: real apps, or proof that your front window and your
+# mouse are left alone. All others run on an invisible desktop.
+REAL_SCREEN = ["test_frame_focus", "test_guard", "test_notepad", "test_office", "test_open_real_game", "test_play", "test_without_screen"]
 
 
 def safe_lines(output):
@@ -73,7 +72,7 @@ def main():
     commit = git("rev-parse", "--short", "HEAD")
     changed = bool(git("status", "--porcelain", "--untracked-files=no"))
     tests = sorted(p.stem for p in (ROOT / "tests").glob("test_*.py")
-                   if args.part is None or (p.stem in UNSEEN) == (args.part == "unseen"))
+                   if args.part is None or (p.stem in REAL_SCREEN) == (args.part == "real-screen"))
 
     sections, summary = [], []
     for test in tests:

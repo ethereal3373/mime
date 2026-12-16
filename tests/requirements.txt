@@ -1,0 +1,1 @@
+mcp>=2.3,<3          # test_protocol.py talks to Mime with the official MCP client

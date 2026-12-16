@@ -15,7 +15,6 @@ What a test prints is in scratch/hidden-<test>.txt (stays on this PC).
 """
 
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -35,7 +34,7 @@ def run(test):
     code = (f"import pathlib, subprocess, sys; f = open(r'{output}', 'w', encoding='utf-8'); "
             f"r = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'tests.{test}', *{options}], stdout=f, stderr=f, stdin=subprocess.DEVNULL); "
             f"f.close(); pathlib.Path(r'{done}').write_text(str(r.returncode))")
-    desktop = HiddenDesktop("MimeTests", protect=False, weaker=False)
+    desktop = HiddenDesktop("MimeTests")
     try:
         desktop.start([sys.executable, "-c", code], ROOT)
         end = time.time() + LONGEST
@@ -55,7 +54,5 @@ def run(test):
 
 if __name__ == "__main__":
     for name in [word for word in sys.argv[1:] if not word.startswith("--")]:
-        thread = threading.Thread(target=run, args=(name,))     # a thread of its own goes to the invisible desktop
-        thread.start()
-        thread.join()
+        run(name)
     sys.exit(0 if results and all(code == 0 for code in results.values()) else 1)
