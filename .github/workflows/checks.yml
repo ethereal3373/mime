@@ -46,6 +46,8 @@ jobs:
           cargo build --locked --release --features fake-clicks-for-tests --target-dir target/for-tests
           cargo build --locked --release --example test_window
           cargo test --locked --release --no-run
+      - name: A screen like on most PCs (GitHub's is 1024 x 768)
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       # As a normal user (GitHub's account is an administrator, and Mime refuses to work
       # like that), and with an ordinary window in front, as on a PC that someone uses.
       - name: Rust's own tests

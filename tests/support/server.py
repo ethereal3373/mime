@@ -183,6 +183,17 @@ def threads_of(pids):
     return threads
 
 
+def bring_to_front(window):
+    """Only for tests that need a window really in front. Windows allows that only to the
+    program in front, so for a moment this thread shares its input with that one."""
+    user32, mine = win32.user32, win32.kernel32.GetCurrentThreadId()
+    front = win32.thread_and_process(user32.GetForegroundWindow())[0]
+    user32.AttachThreadInput(mine, front, True)
+    user32.SetForegroundWindow(window)
+    user32.AttachThreadInput(mine, front, False)
+    time.sleep(0.2)
+
+
 def cursor_position():
     point = (ctypes.c_long * 2)()
     win32.user32.GetCursorPos(point)
