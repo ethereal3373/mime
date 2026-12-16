@@ -22,7 +22,7 @@ and a simple install are.
 ## What stays exactly the same
 
 All of the project rules, word for word (they are in
-[DEVELOPMENT.md](DEVELOPMENT.md) and the README). In short: never real mouse
+[DEVELOPMENT.md](../DEVELOPMENT.md) and the README). In short: never real mouse
 or keyboard input, never move the cursor or take the focus, only allowed
 windows, the stop key, no driver of our own, ask before anything that
 needs admin rights, about 0% idle CPU, no AI inside the tool, no secrets,
@@ -124,7 +124,7 @@ The referee test: `.venv/Scripts/python.exe -m tests.test_rust_server`.
 ## Results (2026-12-11, before 1.0.0)
 
 The full test run: 22 test files, 373 checks, all passing
-([report](test-results/2026-12-11_1903.md)). 166 of those compare the Rust
+([report](../test-results/2026-12-11_1903.md)). 166 of those compare the Rust
 version with the Python version, answer by answer, and with the Python guard
 watching `mime.exe` (no fake input, never in front).
 

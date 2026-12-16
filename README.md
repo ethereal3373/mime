@@ -307,7 +307,7 @@ Windows gives the desktop app a private copy of such folders. So a file you see 
 - **Preview window:** about 1 % of one CPU core while it is shown and the
   agent is idle, about 6 % for 10 s after each action, and nothing while it
   is minimized or closed.
-- **Measure it yourself:** run `tools\measure_usage.py` (see
+- **Measure it yourself:** run `tools\measure.py` (see
   [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
 
 </details>
@@ -386,7 +386,7 @@ Mime is a small MCP server, written in Rust, with 16 tools: `list_windows`,
 - **Developing and running the tests:** [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 - **Every test run, with results:** [docs/test-results](docs/test-results/README.md).
 - **How it was built, step by step, in plain language:** [docs/STEP_LOG.md](docs/STEP_LOG.md).
-- **The latest stage (packaging) and its known limits:** [docs/stage-5-summary.md](docs/stage-5-summary.md).
+- **How it works inside, and why:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Security:** the [security review](docs/security-review.md) (what was
   found and fixed), and how to report a problem privately in
   [SECURITY.md](SECURITY.md).

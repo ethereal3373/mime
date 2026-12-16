@@ -3,13 +3,13 @@
 Done on 2026-12-06. The plan ([stage-5-plan.md](stage-5-plan.md)) was adapted to
 two notes: the front page should be the full guide, and a person should be
 able to paste the repo link into Claude Code and have it install everything.
-Every step in plain language: [STEP_LOG.md](STEP_LOG.md).
+Every step in plain language: [STEP_LOG.md](../STEP_LOG.md).
 
 ## What someone gets now
 
 1. They paste `https://github.com/ethereal3373/second-screen` into Claude Code
    and say **"install this"**.
-2. Claude Code follows [INSTALL.md](../INSTALL.md) and does the work itself:
+2. Claude Code follows [INSTALL.md](../../INSTALL.md) and does the work itself:
    - checks the PC
    - installs uv
    - runs the setup check
@@ -35,7 +35,7 @@ Every step in plain language: [STEP_LOG.md](STEP_LOG.md).
 | 4a | One server leads, others answer BUSY and take over when it ends (needed because every session starts one) | cfebcd7 |
 | 4b | The repo is a Claude Code plugin and its own marketplace. It has a usage skill, and the server is started through uv with its Python environment in the plugin's data folder. | d94c879 |
 | 5 | INSTALL.md, the guide Claude Code follows | 369abbf |
-| 6 | The README as the front-page guide. Dev setup and history moved to [DEVELOPMENT.md](DEVELOPMENT.md). | 6994d64 |
+| 6 | The README as the front-page guide. Dev setup and history moved to [DEVELOPMENT.md](../DEVELOPMENT.md). | 6994d64 |
 | 7 | Clean-install test → fixes (see below) and INSTALL.md rewritten | 7593071, 187e16c, a598f03, 242051d |
 
 ## The clean-install test and what it fixed
@@ -60,7 +60,7 @@ command blocks was run as written.
 
 ## Tests
 
-- **Last full run** of the program code: [15:06](test-results/2026-12-06_1506.md),
+- **Last full run** of the program code: [15:06](../test-results/2026-12-06_1506.md),
   **10 of 10 test files, 89 checks**. That includes the new `test_check`
   (11 checks) and `test_two_servers` (8 checks). The program code
   (`second_screen/`) hasn't changed since. Later commits touched only the

@@ -43,7 +43,7 @@ CDP talks to Chrome *from the inside*, so no window has to be in front.
 for a minute and reports how much processor time and memory it used. Then
 I measured Python with all Stage 1 code loaded, waiting: **0.000 seconds of
 CPU in 60 seconds, about 38 MB of memory**. I also wrote
-[stage-1-summary.md](stage-1-summary.md): the "recipe" of which method works
+[stage-1-summary.md](history/stage-1-summary.md): the "recipe" of which method works
 for which action in which app, and the list of forbidden methods.
 
 **Why.** Your rule: measure idle CPU/memory at the end of every stage. And
@@ -520,7 +520,7 @@ app the tools were built and tested on first; other apps are Stage 5's list.
 **What I did.** Added a `LICENSE` file with the MIT license
 (copyright 2026 ethereal3373), and a short "License" section at the end of
 the README. The plan for the rest of Stage 5 is in
-[stage-5-plan.md](stage-5-plan.md).
+[stage-5-plan.md](history/stage-5-plan.md).
 
 **Why.** The repo is public, but without a license nobody else is legally
 allowed to use, copy or change the code. They could only read it. MIT
@@ -876,7 +876,7 @@ Your `config.json` is back (1 rule).
 ## Stage 5 – done: summary
 
 You chose to skip a second full clean-install run. The Stage 5 summary is
-in [stage-5-summary.md](stage-5-summary.md). It covers:
+in [stage-5-summary.md](history/stage-5-summary.md). It covers:
 - what someone gets now: paste the link, say "install this", at most 4
   hand-needed moments
 - what was built in each step, with its commit
@@ -921,7 +921,7 @@ preview image for shared links, and listing the repo in MCP directories and
 ## Demo video – the plan
 
 You asked for a plan for a demo GIF. The plan is in
-[demo-plan.md](demo-plan.md). In short:
+[demo-plan.md](history/demo-plan.md). In short:
 - It becomes a short **MP4 video** (20–30 s) rather than a GIF: GitHub plays
   MP4 right in the README, and it is sharper and smaller.
 - It shows three windows: Claude Code with the prompt, a "Your work" window
@@ -1957,7 +1957,7 @@ that installs as one `.exe`, and to do it on its own branch, `rust`, so the
 released Python version on `main` stays untouched until the Rust one has
 passed the same checks.
 
-New: [rust-plan.md](rust-plan.md), 12 steps. The Python tests stay the
+New: [rust-plan.md](history/rust-plan.md), 12 steps. The Python tests stay the
 referee (most of them talk to the server through MCP, like Claude, so they
 can test `mime.exe` unchanged), and the guard stays in Python as an
 outside witness. All project rules stay word for word, and so do the
@@ -2527,7 +2527,7 @@ Word and Excel test windows open:
   ([report](test-results/2026-12-11_1903.md)).
 
 The numbers of both versions are in one table in
-[rust-plan.md](rust-plan.md#results-2026-12-11-before-100). Idle after work:
+[rust-plan.md](history/rust-plan.md#results-2026-12-11-before-100). Idle after work:
 - Rust: 0% CPU, 10.2 MB (1.7 MB of its own).
 - Python: 0% CPU, 25.2 MB (14.0 MB of its own).
 
@@ -2626,7 +2626,7 @@ can't start programs, only move a window after it has opened.
 
 The idea tested is a second Windows desktop that is never shown. Only spike
 scripts were written; Mime itself is unchanged. All results and limits are in
-[hidden-desktop-spike.md](hidden-desktop-spike.md).
+[hidden-desktop-spike.md](history/hidden-desktop-spike.md).
 
 - **Your input doesn't reach it:** 182 key presses, 83 mouse buttons and
   thousands of mouse moves were counted on the normal desktop, 0 on the
@@ -2654,7 +2654,7 @@ The hands-off test. Mime itself is still unchanged.
   (a box one pixel smaller than the screens, and one the size of the main
   monitor). That was a mistake for the second one: with several monitors it can
   be felt. Later tries had a guard that frees the mouse at once.
-- Details and the ways to close the gap: [hidden-desktop-spike.md](hidden-desktop-spike.md).
+- Details and the ways to close the gap: [hidden-desktop-spike.md](history/hidden-desktop-spike.md).
 
 ## Programs Claude builds, step 1 (part 3): the mouse lock is prevented
 
@@ -2669,7 +2669,7 @@ With your OK, a small temporary permission was tested. Mime is still unchanged.
   runs programs. No admin rights; it was removed after each test.
 - **Chrome is the exception:** it doesn't start without the badge, so it gets the
   weaker protection from part 2.
-- Step 1 of 6 is done. Details: [hidden-desktop-spike.md](hidden-desktop-spike.md).
+- Step 1 of 6 is done. Details: [hidden-desktop-spike.md](history/hidden-desktop-spike.md).
 
 ## Programs Claude builds, step 2: start, list and stop
 
@@ -2943,7 +2943,7 @@ prints a line. A program asked only for its version or help is now left alone.
 
 ## Settings window, step 1: trying the risky parts
 
-The plan is in [settings-window-plan.md](settings-window-plan.md). Before building the
+The plan is in [settings-window-plan.md](history/settings-window-plan.md). Before building the
 real window, a small test window answered the open questions:
 - **Only real clicks count.** Nine click messages sent by another program were ignored,
   and the user's own three clicks counted. Windows itself says where a click came from.
@@ -3011,7 +3011,7 @@ was being moved to Claude's screen, the window could have stayed there. Now it g
 **Tests.** New: `test_settings_window` (20 checks). With the other tests this touches: 208
 checks, all passed, and 33 Rust tests. The buttons ignore faked clicks, so the tests that
 press them use a build of their own that can't be published
-([settings-window-plan.md](settings-window-plan.md), "Results of step 3").
+([settings-window-plan.md](history/settings-window-plan.md), "Results of step 3").
 
 **Not tested yet:** a real click on the new button, and a screen with scaling.
 
@@ -3102,7 +3102,7 @@ open question from step 1: the front now goes back after a dialog.
 ## A new look for both windows
 
 The user asked for a redesign: premium, minimalist, graphite. The plan and the results are in
-[redesign-plan.md](redesign-plan.md). What the windows do didn't change, only how they look.
+[redesign-plan.md](history/redesign-plan.md). What the windows do didn't change, only how they look.
 
 - **One design system.** Both windows had their own colours and drawing code. Now
   `rust/src/look.rs` has it once, so they always match.

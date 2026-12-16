@@ -122,7 +122,7 @@ line of defence.
 
 ## What doesn't work
 
-1. **OpenGL games: blank pictures.** (Solved since, in another way: [opengl-pictures.md](opengl-pictures.md).) `PrintWindow` (all its modes), copying the
+1. **OpenGL games: blank pictures.** (Solved since, in another way: [opengl-pictures.md](../opengl-pictures.md).) `PrintWindow` (all its modes), copying the
    window's pixels, a resize, a minimise and restore, and the "layered window"
    trick all failed. Windows Graphics Capture can't see windows on an invisible
    desktop at all ("invalid parameter"). Ways around it: start the game with
