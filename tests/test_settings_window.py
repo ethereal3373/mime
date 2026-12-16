@@ -60,8 +60,11 @@ def buttons():
 
 
 def press(hwnd, name, number=0):
-    """Press a button; `number`: which one, if several have this text."""
-    places = [(x, y) for text, x, y in buttons() if text == name]
+    """Press a button; `number`: which one, if several have this text. (Some pages follow
+    what happened only once a second, so it may take a moment to appear.)"""
+    find = lambda: [(x, y) for text, x, y in buttons() if text == name]
+    rust.wait_until(lambda: number < len(find()), 3)
+    places = find()
     assert number < len(places), f"no button {name!r} number {number}: {buttons()}"
     click_at(hwnd, *places[number])
     win32.post_message(hwnd, 0x0202, 0, 0)       # WM_LBUTTONUP

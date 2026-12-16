@@ -67,7 +67,7 @@ jobs:
           for test in test_protocol test_check test_allow_rules test_lead_and_stop test_actions test_agent_screen test_without_screen \
                       test_wait test_record test_settings_window test_history test_shortcuts test_updates test_watch test_programs; do
             echo "::group::$test"
-            python tools/as_normal_user.py python -m tests.$test || failed="$failed $test"
+            python tools/as_normal_user.py python tools/with_normal_window_in_front.py python -m tests.$test || failed="$failed $test"
             echo "::endgroup::"
           done
           if [ -n "$failed" ]; then echo "::error::failed:$failed"; exit 1; fi

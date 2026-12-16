@@ -100,7 +100,7 @@ def main():
         places = bars(sheet, columns, -(-5 // columns))[:5]
         steps = [b - a for a, b in zip(places, places[1:]) if None not in (a, b)]
         check("a movement: in each small picture it is half a second further", not error and len(steps) == 4
-              and all(0.10 <= step <= 0.15 for step in steps), (text, (width, height), places))
+              and all(0.05 <= step <= 0.20 for step in steps) and 0.45 <= sum(steps) <= 0.55, (text, (width, height), places))
         check("  ...it says how to read it", text.startswith("5 pictures in 2.0 seconds, from left to right"), text)
         check("  ...and takes as long as asked for", 1.9 < took < 2.8, took)
         time.sleep(1)
