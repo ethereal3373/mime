@@ -3535,3 +3535,21 @@ What held: 3,000 damaged messages, 300 calls with extreme values, 36 windows clo
 to split again exactly as they were meant.
 
 **Not done yet:** the tests on the real screen. `test_notepad` and `test_office` are new and have never run; they need the user's screen.
+
+### The unseen run at the end (2026-12-16)
+
+**On this PC:** 22 test files on an invisible desktop, while the user was away. 20 passed at once, 2 didn't ([report](test-results/2026-12-16_2031.md)); both passed afterwards:
+- `test_play_games`: Chrome showed only a white page. The published 1.5.0 did the same, so it was nothing new: **Chrome stops drawing while the screens are off.** With one
+  more switch at its start it draws all the same; Claude's instructions name it now.
+- `test_launcher`: Windows still held a file whose program had just ended. The test waits for that now.
+
+**On GitHub's Windows Server:** all green, for the first time with checks that can fail.
+
+**The long run:** 2,800 actions without a break, none failed. Memory 3.3 MB before and 4.6 MB after, handles and drawing objects the same. Idle: 0 s of CPU in 30 s.
+
+### What is left
+
+1. **The real screen, hands off:** `tools/run_all_tests.py --part real-screen`. Never run yet: `test_notepad` and `test_office`.
+2. **A look at Mime's windows by the user:** their code was split up. The pictures look the same, and all their tests pass.
+3. **Outside eyes:** someone experienced in Rust and Windows reads the code; a few people use Mime on other PCs.
+4. **The user learns the code,** starting with [ARCHITECTURE.md](ARCHITECTURE.md).
