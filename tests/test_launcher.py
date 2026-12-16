@@ -152,8 +152,14 @@ def main():
                     code == 0 and output.strip().startswith("mime ") and code_bad != 0 and "usage" in errors_bad,
                     f"--version: exit {code} {output!r}; wrong word: exit {code_bad} {errors_bad!r}"))
 
-    with open(downloaded, "ab") as file:                  # someone changes the file
-        file.write(b"\0")
+    def change():                                         # someone changes the file
+        try:                                              # (Windows may hold it for a moment after its program has ended)
+            with open(downloaded, "ab") as file:
+                file.write(b"\0")
+            return True
+        except PermissionError:
+            return False
+    assert wait_until(change, 10), "the downloaded file can't be changed"
     code, output, errors = start(launcher, appdata, stdin=HANDSHAKE)
     results.append(("a changed mime.exe: deleted and not started",
                     code == 1 and output == "" and not downloaded.exists() and "NOT started" in errors,

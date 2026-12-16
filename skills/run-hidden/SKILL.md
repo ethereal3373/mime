@@ -81,6 +81,8 @@ if they say that is fine.
   messages instead (engines do).
 - **Programs that ask Windows where the mouse is** get no answer: hover effects can
   vanish at once, and Tkinter sometimes reports a stray point during a drag.
+- **Chrome shows only a white page while the user's screens are off** (they are away): it stops
+  drawing then. Start it with `--disable-features=CalculateNativeWinOcclusion` to prevent that.
 - **Sound is heard** by the user. Start games muted (`--audio-driver Dummy` in Godot,
   `--mute-audio` in Chrome, `os.environ["SDL_AUDIODRIVER"] = "dummy"` behind a test
   switch in pygame).

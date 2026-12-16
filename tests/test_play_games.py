@@ -116,7 +116,7 @@ def main():
         if not browser:
             print("OK   skipped: no Chrome or Edge")
         else:
-            number, window = start(browser, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--mute-audio",
+            number, window = start(browser, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--mute-audio", "--disable-features=CalculateNativeWinOcclusion",
                                    "--window-size=600,450", f"--app={(PROJECT / 'page.html').as_uri()}")
             state = lambda: next((w["title"] for w in about(number).get("windows", []) if w["title"].startswith("web ")), "")
             rust.wait_until(state, 10)
