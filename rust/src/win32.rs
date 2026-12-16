@@ -25,6 +25,7 @@ pub fn use_real_pixels() {
     use windows::Win32::UI::HiDpi::{
         DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
     };
+    // SAFETY: only sets how this program counts pixels.
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
 }
 
@@ -42,7 +43,9 @@ pub fn window_of(id: i64) -> HWND {
 /// window's picture, and its size (x, y, width, height).
 pub fn inside(hwnd: HWND) -> (i32, i32, i32, i32) {
     let (mut size, mut corner) = (RECT::default(), POINT::default());
+    // SAFETY: fills in our own struct.
     let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::GetClientRect(hwnd, &mut size) };
+    // SAFETY: fills in our own struct.
     let _ = unsafe { ClientToScreen(hwnd, &mut corner) };
     let (left, top, _, _) = window_rect(hwnd);
     (corner.x - left, corner.y - top, size.right, size.bottom)
@@ -51,6 +54,7 @@ pub fn inside(hwnd: HWND) -> (i32, i32, i32, i32) {
 /// A window's title (or a control's text).
 pub fn window_text(hwnd: HWND) -> String {
     let mut buffer = [0u16; 512];
+    // SAFETY: writes into our own array, and knows how long it is.
     let length = unsafe { GetWindowTextW(hwnd, &mut buffer) };
     String::from_utf16_lossy(&buffer[..length.max(0) as usize])
 }
@@ -58,6 +62,7 @@ pub fn window_text(hwnd: HWND) -> String {
 /// The window's class: the kind of window, e.g. "Notepad" or "EXCEL7".
 pub fn class_name(hwnd: HWND) -> String {
     let mut buffer = [0u16; 256];
+    // SAFETY: writes into our own array, and knows how long it is.
     let length = unsafe { GetClassNameW(hwnd, &mut buffer) };
     String::from_utf16_lossy(&buffer[..length.max(0) as usize])
 }
@@ -65,6 +70,7 @@ pub fn class_name(hwnd: HWND) -> String {
 /// The id of the process (running program) that owns a window.
 pub fn process_id(hwnd: HWND) -> u32 {
     let mut pid = 0u32;
+    // SAFETY: a place for the number.
     unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
     pid
 }
@@ -72,6 +78,8 @@ pub fn process_id(hwnd: HWND) -> u32 {
 /// Full program path of a process, e.g. `C:\Windows\System32\notepad.exe`,
 /// or "?" if Windows won't tell.
 pub fn process_path(pid: u32) -> String {
+    // SAFETY: the handle is closed before the end, and the path goes into our own array, whose
+    // length is in `size`.
     unsafe {
         let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             return "?".into();
@@ -103,20 +111,24 @@ pub fn process_name(pid: u32) -> String {
 /// (left, top, right, bottom) of a window, in screen pixels.
 pub fn window_rect(hwnd: HWND) -> (i32, i32, i32, i32) {
     let mut rect = RECT::default();
+    // SAFETY: fills in our own struct.
     let _ = unsafe { GetWindowRect(hwnd, &mut rect) };
     (rect.left, rect.top, rect.right, rect.bottom)
 }
 
 pub fn is_window(hwnd: HWND) -> bool {
+    // SAFETY: only a window handle; Windows checks it.
     unsafe { IsWindow(Some(hwnd)) }.as_bool()
 }
 
 pub fn is_minimized(hwnd: HWND) -> bool {
+    // SAFETY: only a window handle; Windows checks it.
     unsafe { IsIconic(hwnd) }.as_bool()
 }
 
 /// True if this is a top-level window (not a part inside another window).
 pub fn is_top_level(hwnd: HWND) -> bool {
+    // SAFETY: only a window handle; Windows checks it.
     let root = unsafe { GetAncestor(hwnd, GA_ROOT) };
     root == hwnd
 }
@@ -124,6 +136,8 @@ pub fn is_top_level(hwnd: HWND) -> bool {
 /// Windows calls this once per window found; it adds the window to the list
 /// that `list` points to. Returning TRUE means "go on".
 unsafe extern "system" fn collect(hwnd: HWND, list: LPARAM) -> BOOL {
+    // SAFETY: `list` is the Vec that this file gave to EnumWindows or EnumChildWindows; nobody
+    // else touches it meanwhile.
     let found = unsafe { &mut *(list.0 as *mut Vec<HWND>) };
     found.push(hwnd);
     BOOL(1)
@@ -132,7 +146,9 @@ unsafe extern "system" fn collect(hwnd: HWND, list: LPARAM) -> BOOL {
 /// All visible top-level windows, front to back.
 pub fn top_level_windows() -> Vec<HWND> {
     let mut found: Vec<HWND> = Vec::new();
+    // SAFETY: `collect` gets our own list, and only during this call.
     let _ = unsafe { EnumWindows(Some(collect), LPARAM(&mut found as *mut _ as isize)) };
+    // SAFETY: only a window handle; Windows checks it.
     found.retain(|&hwnd| unsafe { IsWindowVisible(hwnd) }.as_bool());
     found
 }
@@ -140,6 +156,7 @@ pub fn top_level_windows() -> Vec<HWND> {
 /// ALL windows inside `parent`, at any depth.
 pub fn child_windows(parent: HWND) -> Vec<HWND> {
     let mut found: Vec<HWND> = Vec::new();
+    // SAFETY: `collect` gets our own list, and only during this call.
     let _ = unsafe {
         EnumChildWindows(
             Some(parent),
@@ -173,7 +190,9 @@ pub fn deepest_child_at(top: HWND, screen_x: i32, screen_y: i32) -> (HWND, i32, 
             x: screen_x,
             y: screen_y,
         };
+        // SAFETY: fills in our own struct.
         let _ = unsafe { ScreenToClient(current, &mut point) };
+        // SAFETY: a window handle and numbers; Windows checks them.
         let child = unsafe {
             ChildWindowFromPointEx(current, point, CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT)
         };
@@ -187,6 +206,7 @@ pub fn deepest_child_at(top: HWND, screen_x: i32, screen_y: i32) -> (HWND, i32, 
 /// True if this kind of control gets a special message for a double click.
 pub fn wants_double_clicks(hwnd: HWND) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{CS_DBLCLKS, GCL_STYLE, GetClassLongPtrW};
+    // SAFETY: only a window handle; Windows checks it.
     let style = unsafe { GetClassLongPtrW(hwnd, GCL_STYLE) };
     style & CS_DBLCLKS.0 as usize != 0
 }
@@ -195,6 +215,7 @@ pub fn wants_double_clicks(hwnd: HWND) -> bool {
 /// If Windows refuses because the app runs as administrator (we don't),
 /// says so.
 pub fn post_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> Result<(), String> {
+    // SAFETY: what Mime posts are numbers, never pointers.
     match unsafe { PostMessageW(Some(hwnd), message, WPARAM(wparam), LPARAM(lparam)) } {
         Ok(()) => Ok(()),
         Err(error) if error.code() == ERROR_ACCESS_DENIED.to_hresult() => {
@@ -219,6 +240,7 @@ pub fn real_click() -> bool {
         return true;
     }
     let mut source = INPUT_MESSAGE_SOURCE::default();
+    // SAFETY: fills in our own struct.
     unsafe { GetCurrentInputMessageSource(&mut source) }.is_ok() && source.originId == IMO_HARDWARE
 }
 
@@ -229,10 +251,13 @@ pub fn real_click() -> bool {
 pub fn started_at(pid: u32) -> Option<u64> {
     use windows::Win32::Foundation::FILETIME;
     use windows::Win32::System::Threading::GetProcessTimes;
+    // SAFETY: the handle is closed below.
     let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
     let (mut start, mut end, mut kernel, mut user) = Default::default();
     let asked: windows::core::Result<()> =
+        // SAFETY: an open handle, and places for its four answers.
         unsafe { GetProcessTimes(handle, &mut start, &mut end, &mut kernel, &mut user) };
+    // SAFETY: ours, and used by nobody after this.
     let _ = unsafe { CloseHandle(handle) };
     asked.ok()?;
     let number =
@@ -247,17 +272,21 @@ pub fn host() -> Option<(u32, u64)> {
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
         TH32CS_SNAPPROCESS,
     };
+    // SAFETY: the handle is closed below.
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }.ok()?;
     let mut parents = std::collections::HashMap::new();
     let mut entry = PROCESSENTRY32W {
         dwSize: size_of::<PROCESSENTRY32W>() as u32,
         ..Default::default()
     };
+    // SAFETY: fills in our own struct, whose size it says.
     let mut more = unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok();
     while more {
         parents.insert(entry.th32ProcessID, entry.th32ParentProcessID);
+        // SAFETY: fills in our own struct, whose size it says.
         more = unsafe { Process32NextW(snapshot, &mut entry) }.is_ok();
     }
+    // SAFETY: ours, and used by nobody after this.
     let _ = unsafe { CloseHandle(snapshot) };
     let mut pid = std::process::id();
     for _ in 0..8 {
@@ -275,6 +304,7 @@ pub fn host() -> Option<(u32, u64)> {
 
 /// The thread that owns a window (its "program", as far as input goes).
 pub fn thread_id(hwnd: HWND) -> u32 {
+    // SAFETY: without a place for the process, it only gives the thread.
     unsafe { GetWindowThreadProcessId(hwnd, None) }
 }
 
@@ -284,16 +314,19 @@ pub fn active_window_of_thread(thread: u32) -> Option<HWND> {
         cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
         ..Default::default()
     };
+    // SAFETY: fills in our own struct, whose size it says.
     unsafe { GetGUIThreadInfo(thread, &mut info) }.ok()?;
     (!info.hwndActive.0.is_null()).then_some(info.hwndActive)
 }
 
 /// The top window that owns `hwnd` (for a dialog: the window it belongs to).
 pub fn root_owner(hwnd: HWND) -> HWND {
+    // SAFETY: only a window handle; Windows checks it.
     unsafe { GetAncestor(hwnd, GA_ROOTOWNER) }
 }
 
 pub fn foreground_window() -> HWND {
+    // SAFETY: nothing but numbers go in and out.
     unsafe { GetForegroundWindow() }
 }
 
@@ -309,6 +342,8 @@ const EM_REPLACESEL: u32 = 0x00C2;
 /// The window's answer, or None if it didn't answer in time.
 pub fn send_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> Option<usize> {
     let mut result = 0usize;
+    // SAFETY: `lparam` is a number, or in `insert_text` a text that lives until this returns.
+    // Windows hands the other program a copy of it, so it may even answer too late.
     let ok = unsafe {
         SendMessageTimeoutW(
             hwnd,
@@ -343,15 +378,18 @@ pub fn focus_of_thread(thread: u32) -> Option<HWND> {
         cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
         ..Default::default()
     };
+    // SAFETY: fills in our own struct, whose size it says.
     unsafe { GetGUIThreadInfo(thread, &mut info) }.ok()?;
     (!info.hwndFocus.0.is_null()).then_some(info.hwndFocus)
 }
 
 /// True if `child` is `parent` or inside it.
 pub fn is_inside(child: HWND, parent: HWND) -> bool {
+    // SAFETY: only a window handle; Windows checks it.
     child == parent || unsafe { IsChild(parent, child) }.as_bool()
 }
 
 pub fn is_visible(hwnd: HWND) -> bool {
+    // SAFETY: only a window handle; Windows checks it.
     unsafe { IsWindowVisible(hwnd) }.as_bool()
 }

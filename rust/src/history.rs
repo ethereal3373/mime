@@ -32,6 +32,7 @@ pub struct Time {
 }
 
 pub fn now() -> Time {
+    // SAFETY: asks for nothing but the time.
     let t = unsafe { GetLocalTime() };
     Time {
         year: t.wYear,

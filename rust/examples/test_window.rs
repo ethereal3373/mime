@@ -28,6 +28,8 @@ unsafe extern "system" fn on_message(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    // SAFETY: `hwnd` is the window this message is for, and what we don't handle is passed on as
+    // it is.
     unsafe {
         match message {
             WM_SIZE => {
@@ -49,6 +51,8 @@ unsafe extern "system" fn on_message(
 }
 
 fn main() {
+    // SAFETY: the plain way to make a window: the class name is a constant, the texts live until
+    // each call returns, and on_message has the signature Windows expects.
     unsafe {
         let module = GetModuleHandleW(None).expect("module");
         let class = WNDCLASSW {

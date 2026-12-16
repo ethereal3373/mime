@@ -31,13 +31,16 @@ const SWITCH: u32 = 0x8001; // WM_APP + 1
 /// The named lock. A handle is only a number, so it can be passed between
 /// threads; Windows itself keeps track of which thread owns the lock.
 pub struct Marker(HANDLE);
+// SAFETY: a handle is only a number, and Windows lets any thread use it.
 unsafe impl Send for Marker {}
+// SAFETY: as above.
 unsafe impl Sync for Marker {}
 
 impl Marker {
     /// Called at start: the lock exists while any Mime server runs (`mime
     /// check` looks for it). Nobody owns it yet.
     pub fn create() -> Marker {
+        // SAFETY: a constant name.
         Marker(unsafe { CreateMutexW(None, false, w!("Local\\MimeServer")) }.unwrap_or_default())
     }
 
@@ -48,6 +51,7 @@ impl Marker {
         if self.0.is_invalid() {
             return false;
         }
+        // SAFETY: an open handle (checked above), and no waiting.
         let result = unsafe { WaitForSingleObject(self.0, 0) };
         result == WAIT_OBJECT_0 || result == WAIT_ABANDONED
     }
@@ -75,6 +79,7 @@ impl Hotkeys {
 
     pub fn stop_listening(&self) {
         if self.thread_id != 0 {
+            // SAFETY: only numbers.
             let _ = unsafe {
                 PostThreadMessageW(
                     self.thread_id,
@@ -131,6 +136,7 @@ pub fn switch(what: For, shortcut: Shortcut) -> Result<(), String> {
         });
         shared.thread_id
     };
+    // SAFETY: only numbers. The wish itself is in SHARED.
     unsafe { PostThreadMessageW(thread_id, SWITCH, Default::default(), Default::default()) }
         .map_err(|_| "Mime isn't listening to shortcuts now.".to_string())?;
     done.recv_timeout(std::time::Duration::from_secs(5))
@@ -149,10 +155,12 @@ pub fn is_free(shortcut: Shortcut) -> bool {
 
 fn register(id: i32, shortcut: Shortcut) -> bool {
     let (held, key) = shortcut.for_windows();
+    // SAFETY: only numbers; without a window, the messages come to this thread.
     unsafe { RegisterHotKey(None, id, held, key) }.is_ok()
 }
 
 fn give_back(id: i32) {
+    // SAFETY: only a number: a shortcut this thread doesn't have is just an error.
     let _ = unsafe { UnregisterHotKey(None, id) };
 }
 
@@ -188,6 +196,7 @@ fn listen(safety: Arc<Safety>, ready: mpsc::Sender<u32>) {
     // new shortcut can be taken before the old one is given back).
     let mut numbers = For::ALL.map(|what| what as i32);
     keys::make_message_queue(); // (so nothing posted from now on is lost)
+    // SAFETY: nothing but numbers go in and out.
     let thread_id = unsafe { GetCurrentThreadId() };
     *shared() = Shared {
         thread_id,
@@ -197,6 +206,7 @@ fn listen(safety: Arc<Safety>, ready: mpsc::Sender<u32>) {
     let _ = ready.send(thread_id);
 
     let mut message = MSG::default();
+    // SAFETY: fills in our own struct.
     while unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
         match (message.message, message.wParam.0 as i32 % 10) {
             (SWITCH, _) => {

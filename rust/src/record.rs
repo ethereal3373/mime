@@ -125,8 +125,10 @@ impl Sheet {
             right: size.0,
             bottom: size.1,
         };
+        // SAFETY: given back right below.
         let screen = unsafe { GetDC(None) };
         let canvas = Canvas::new(screen, area);
+        // SAFETY: the one from above; the canvas doesn't need it any more.
         unsafe { ReleaseDC(None, screen) };
         let mut canvas = canvas?;
         canvas.fill(area, PAGE);

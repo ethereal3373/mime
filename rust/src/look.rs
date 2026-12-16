@@ -69,6 +69,7 @@ fn for_windows(color: u32) -> COLORREF {
 /// page shows itself; the taskbar still has it.
 pub fn dress(hwnd: HWND, only_frame: bool) {
     let set = |attribute, value: u32| {
+        // SAFETY: `value` is the 4 bytes that each of these attributes wants.
         let _ = unsafe {
             DwmSetWindowAttribute(
                 hwnd,
@@ -91,6 +92,7 @@ pub fn dress(hwnd: HWND, only_frame: bool) {
         dwFlags: flags,
         dwMask: WTNCA_NODRAWICON | WTNCA_NODRAWCAPTION,
     };
+    // SAFETY: our own struct, and its size.
     let _ = unsafe {
         SetWindowThemeAttribute(
             hwnd,
@@ -115,6 +117,7 @@ pub fn dpi_of(hwnd: HWND) -> i32 {
     {
         return dpi; // the tests look at the windows as on a scaled screen
     }
+    // SAFETY: only a window handle; Windows checks it.
     unsafe { GetDpiForWindow(hwnd) }.max(96) as i32
 }
 
@@ -129,6 +132,7 @@ pub struct Fonts {
 
 impl Fonts {
     pub fn new(dpi: i32) -> Fonts {
+        // SAFETY: numbers, and a constant name.
         let font = |size: i32, weight: i32| unsafe {
             CreateFontW(
                 -(size * dpi / 96),
@@ -159,6 +163,7 @@ impl Fonts {
 impl Drop for Fonts {
     fn drop(&mut self) {
         for font in [self.title, self.strong, self.normal, self.small] {
+            // SAFETY: made in `new`, and deleted only here. No canvas keeps a font selected.
             let _ = unsafe { DeleteObject(font.into()) };
         }
     }
@@ -200,6 +205,8 @@ pub fn size_of_text(text: &str, font: HFONT, fit: Fit, width: i32) -> (i32, i32)
     if letters.is_empty() {
         return (0, 0);
     }
+    // SAFETY: a DC of our own, deleted here; `letters` and `area` are ours. The font is given back
+    // before.
     unsafe {
         let dc = CreateCompatibleDC(None);
         let old = SelectObject(dc, font.into());
@@ -257,6 +264,8 @@ impl Canvas {
         if width <= 0 || height <= 0 {
             return None;
         }
+        // SAFETY: makes the three things that `drop` gives back. The bitmap's memory is there as
+        // long as the bitmap, and has width * height pixels of 4 bytes.
         unsafe {
             let mut pixels = std::ptr::null_mut();
             let bitmap = CreateDIBSection(
@@ -290,6 +299,7 @@ impl Canvas {
             right,
             bottom,
         } = self.area;
+        // SAFETY: both DCs are valid during the call.
         let _ = unsafe {
             BitBlt(
                 window,
@@ -323,6 +333,7 @@ impl Canvas {
 
     /// All its pixels, 4 bytes each, the top row first.
     pub fn pixels(&mut self) -> Vec<u8> {
+        // SAFETY: only waits until GDI has finished drawing.
         let _ = unsafe { GdiFlush() };
         let RECT {
             left,
@@ -342,6 +353,7 @@ impl Canvas {
     }
 
     pub fn fill(&mut self, area: RECT, color: u32) {
+        // SAFETY: only waits until GDI has finished drawing.
         let _ = unsafe { GdiFlush() }; // what GDI still has to draw comes first
         for y in area.top.max(self.area.top)..area.bottom.min(self.area.bottom) {
             self.row(y, area.left, area.right).1.fill(color);
@@ -350,6 +362,7 @@ impl Canvas {
 
     /// Let everything in `area` fade towards one colour.
     pub fn fade(&mut self, area: RECT, color: u32, part: f32) {
+        // SAFETY: only waits until GDI has finished drawing.
         let _ = unsafe { GdiFlush() };
         for y in area.top.max(self.area.top)..area.bottom.min(self.area.bottom) {
             for pixel in self.row(y, area.left, area.right).1 {
@@ -391,6 +404,7 @@ impl Canvas {
         color: impl Fn(u32, f32, f32) -> u32,
         middle: Option<u32>,
     ) {
+        // SAFETY: only waits until GDI has finished drawing.
         let _ = unsafe { GdiFlush() };
         let edge = (radius.max(thick)).ceil() as i32 + 1;
         let (half_width, half_height) = (
@@ -436,6 +450,7 @@ impl Canvas {
 
     /// A smooth ring, or a dot if it is as thick as its radius. `part`: how visible.
     pub fn ring(&mut self, x: i32, y: i32, radius: f32, thick: f32, color: u32, part: f32) {
+        // SAFETY: only waits until GDI has finished drawing.
         let _ = unsafe { GdiFlush() };
         let reach = radius.ceil() as i32 + 1;
         for row_y in y - reach..=y + reach {
@@ -511,6 +526,7 @@ impl Canvas {
         if letters.is_empty() || area.right <= area.left {
             return;
         }
+        // SAFETY: `letters` and `area` are ours, and the old font is selected again.
         unsafe {
             let old = SelectObject(self.dc, font.into());
             SetTextColor(self.dc, for_windows(color));
@@ -522,6 +538,8 @@ impl Canvas {
 
 impl Drop for Canvas {
     fn drop(&mut self) {
+        // SAFETY: made in `new`, and given back only here. (The bitmap must not be selected any
+        // more then.)
         unsafe {
             SelectObject(self.dc, self.old);
             let _ = DeleteDC(self.dc);
@@ -694,6 +712,7 @@ impl<K: Clone + PartialEq> Pointer<K> {
                 hwndTrack: hwnd,
                 dwHoverTime: 0,
             };
+            // SAFETY: fills in our own struct, whose size it says.
             self.tracking = unsafe { TrackMouseEvent(&mut wish) }.is_ok();
         }
         self.over(key)
@@ -756,6 +775,7 @@ impl<K: Clone + PartialEq> Pointer<K> {
 /// Did the user leave animations switched on in Windows?
 fn animations_wanted() -> bool {
     let mut wanted = BOOL(1);
+    // SAFETY: for this question, the answer is one BOOL.
     let _ = unsafe {
         SystemParametersInfoW(
             SPI_GETCLIENTAREAANIMATION,
@@ -769,11 +789,14 @@ fn animations_wanted() -> bool {
 
 /// Draw the steps from now on, until `rest`.
 pub fn start_transition(hwnd: HWND) {
+    // SAFETY: without a function of our own, Windows only sends messages.
     unsafe { SetTimer(Some(hwnd), TRANSITION_TIMER, 15, None) };
+    // SAFETY: only numbers.
     let _ = unsafe { PostMessageW(Some(hwnd), WM_TIMER, WPARAM(TRANSITION_TIMER), LPARAM(0)) };
 }
 
 pub fn rest(hwnd: HWND) {
+    // SAFETY: only a window handle; Windows checks it.
     let _ = unsafe { KillTimer(Some(hwnd), TRANSITION_TIMER) };
 }
 
@@ -802,6 +825,7 @@ mod tests {
 
     #[test]
     fn shapes_are_smooth_and_stay_on_the_canvas() {
+        // SAFETY: a DC for the test, deleted at its end.
         unsafe {
             let dc = CreateCompatibleDC(None);
             let area = RECT {
@@ -849,6 +873,7 @@ mod tests {
     /// set to a file, the picture is kept, to look at it.
     #[test]
     fn all_buttons_in_all_states() {
+        // SAFETY: a DC for the test, deleted at its end.
         unsafe {
             let dc = CreateCompatibleDC(None);
             let area = RECT {

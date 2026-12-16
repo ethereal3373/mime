@@ -166,6 +166,7 @@ pub fn inner_area(hwnd: HWND) -> Option<Area> {
         cbSize: std::mem::size_of::<WINDOWINFO>() as u32,
         ..Default::default()
     };
+    // SAFETY: fills in our own struct, whose size it says.
     unsafe { GetWindowInfo(hwnd, &mut info) }.ok()?;
     let (all, inner) = (info.rcWindow, info.rcClient);
     let length = |from: i32, to: i32| usize::try_from(to - from).ok().filter(|&length| length > 0);

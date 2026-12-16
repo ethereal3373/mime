@@ -45,22 +45,27 @@ static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 unsafe extern "system" fn on_mouse(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 {
+        // SAFETY: for a code of 0 or more, Windows gives a pointer to this struct, valid during
+        // the call.
         let event = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
         if event.flags & LLMHF_INJECTED != 0 {
             INJECTED_MOUSE.fetch_add(1, Ordering::SeqCst);
         }
     }
+    // SAFETY: passes on exactly what Windows gave us.
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
 unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 {
         // Only the "made by a program" flag; vkCode (which key) is never read.
+        // SAFETY: as in `on_mouse`.
         let event = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
         if event.flags.0 & LLKHF_INJECTED.0 != 0 {
             INJECTED_KEYS.fetch_add(1, Ordering::SeqCst);
         }
     }
+    // SAFETY: passes on exactly what Windows gave us.
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
@@ -87,6 +92,8 @@ unsafe extern "system" fn on_foreground(
 /// The helper thread: install the watchers, run a message loop (Windows
 /// delivers hook events through it), remove them when told to quit.
 fn run_watchers(ready: mpsc::Sender<Result<u32, String>>) {
+    // SAFETY: the three functions have the signatures Windows expects and exist as long as the
+    // program. Every hook that was set is removed before the thread ends.
     unsafe {
         let module = GetModuleHandleW(None).ok().map(|m| m.into());
         let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(on_mouse), module, 0);
@@ -127,6 +134,7 @@ fn run_watchers(ready: mpsc::Sender<Result<u32, String>>) {
 
 fn cursor() -> (i32, i32) {
     let mut point = POINT::default();
+    // SAFETY: fills in our own struct.
     let _ = unsafe { GetCursorPos(&mut point) };
     (point.x, point.y)
 }
@@ -266,6 +274,7 @@ pub fn watch<T>(target_pid: u32, action: impl FnOnce() -> T) -> Result<(T, Repor
     let result = action();
     std::thread::sleep(SETTLE);
     let after = cursor();
+    // SAFETY: only numbers. (The thread is there: it has just sent its number.)
     let _ = unsafe { PostThreadMessageW(thread_id, WM_QUIT, WPARAM(0), LPARAM(0)) };
     let _ = helper.join();
 
@@ -306,6 +315,7 @@ pub(crate) mod tests {
                 },
             },
         };
+        // SAFETY: one correct INPUT, and its size.
         let sent = unsafe { SendInput(&[fake], std::mem::size_of::<INPUT>() as i32) };
         assert_eq!(sent, 1, "SendInput failed");
     }

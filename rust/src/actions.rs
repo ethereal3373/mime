@@ -159,6 +159,8 @@ fn make_active_quietly(safety: &Safety, hwnd: HWND) -> Result<(), ActionError> {
     }
     let front = win32::foreground_window();
     keys::make_message_queue();
+    // SAFETY: thread numbers and a window handle; Windows checks them. What is attached or locked
+    // is undone right here, whatever happens in between.
     unsafe {
         let our_thread = GetCurrentThreadId();
         // A program started by the app in front may take the front ONCE, and
@@ -390,6 +392,7 @@ mod tests {
     #[test]
     fn a_rule_break_stops_everything() {
         let safety = Safety::load(Path::new("no-such-config.json")).expect("no file = no rules");
+        // SAFETY: nothing but numbers go in and out.
         let desktop = unsafe { windows::Win32::UI::WindowsAndMessaging::GetDesktopWindow() };
 
         let fine = guarded(&safety, desktop, || 7);
@@ -414,6 +417,7 @@ mod tests {
     #[test]
     fn windows_not_allowed_are_refused_before_anything_happens() {
         let safety = Safety::load(Path::new("no-such-config.json")).expect("no file = no rules");
+        // SAFETY: nothing but numbers go in and out.
         let desktop = unsafe { windows::Win32::UI::WindowsAndMessaging::GetDesktopWindow() };
         for result in [
             click(&safety, desktop, (1, 1), false, false),

@@ -213,6 +213,7 @@ impl Handle {
 
 impl Drop for Handle {
     fn drop(&mut self) {
+        // SAFETY: opened by WinHTTP, and closed only here.
         let _ = unsafe { WinHttpCloseHandle(self.0) };
     }
 }
@@ -222,6 +223,8 @@ impl Drop for Handle {
 fn ask() -> Option<Version> {
     let (computer, port, encrypted) = whom();
     let mut address = [0u16; 500];
+    // SAFETY: each handle was checked and lives until the end, all texts are constants or live
+    // until their call returns, and `address` has room for `size` bytes.
     unsafe {
         let session = Handle::new(WinHttpOpen(
             w!("mime"),

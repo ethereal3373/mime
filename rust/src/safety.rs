@@ -241,6 +241,7 @@ pub fn is_mimes_own(hwnd: HWND) -> bool {
 }
 
 pub fn running_as_admin() -> bool {
+    // SAFETY: nothing but numbers go in and out.
     unsafe { IsUserAnAdmin() }.as_bool()
 }
 
@@ -636,7 +637,9 @@ impl Safety {
 
     /// Ctrl+Alt+F11: allow the window that is in front now, or remove it again.
     pub fn toggle_front_window(&self) {
+        // SAFETY: nothing but numbers go in and out.
         let front = unsafe { GetForegroundWindow() };
+        // SAFETY: only a window handle; Windows checks it.
         let hwnd = unsafe { GetAncestor(front, GA_ROOT) };
         self.toggle_window(hwnd);
     }
@@ -725,6 +728,7 @@ impl Safety {
     /// Not if the user turned the sounds off (or the tests did, with MIME_SILENT).
     fn beep(&self, kind: u32) {
         if !self.settings().silent && std::env::var_os("MIME_SILENT").is_none() {
+            // SAFETY: only a number.
             let _ = unsafe { MessageBeep(MESSAGEBOX_STYLE(kind)) };
         }
     }
@@ -745,6 +749,7 @@ mod tests {
         use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
         use windows::core::w;
         let safety = Safety::load(Path::new("no-such-config.json")).expect("no file = no rules");
+        // SAFETY: a constant name.
         if let Ok(taskbar) = unsafe { FindWindowW(w!("Shell_TrayWnd"), None) } {
             safety.toggle_window(taskbar); // refused: plays the "refused" sound
             assert!(

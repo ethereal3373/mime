@@ -52,6 +52,7 @@ fn offer(hwnd: HWND) -> Option<OpenWindow> {
     let title = win32::window_text(hwnd);
     let path = win32::process_path(win32::process_id(hwnd));
     let name = path.rsplit('\\').next().unwrap_or_default().to_lowercase();
+    // SAFETY: only a window handle; Windows checks it.
     let tool = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_TOOLWINDOW.0 != 0;
     let never = safety::is_blocked_program(&name)
         || name == STORE_FRAME
@@ -74,6 +75,7 @@ fn offer(hwnd: HWND) -> Option<OpenWindow> {
 /// sleep, other virtual desktops): the user wouldn't know what they are.
 fn is_cloaked(hwnd: HWND) -> bool {
     let mut cloaked = 0u32;
+    // SAFETY: this attribute is the 4 bytes of `cloaked`.
     let asked = unsafe {
         DwmGetWindowAttribute(
             hwnd,
@@ -141,15 +143,20 @@ pub fn ask(owner: HWND, kind: Kind) -> Result<Option<String>, String> {
     {
         return Ok((!answer.is_empty()).then_some(answer));
     }
+    // SAFETY: nothing but numbers go in and out.
     let before = unsafe { GetForegroundWindow() };
+    // SAFETY: undone below, on the same thread.
     let started = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
     let answer = show_dialog(owner, kind);
     if started {
+        // SAFETY: belongs to the successful CoInitializeEx above; the dialog is gone.
         unsafe { CoUninitialize() };
     }
+    // SAFETY: nothing but numbers go in and out.
     let front = unsafe { GetForegroundWindow() };
     let left_with_us = front.0.is_null() || win32::process_id(front) == std::process::id();
     if left_with_us && win32::is_window(before) && win32::process_id(before) != std::process::id() {
+        // SAFETY: only a window handle; Windows checks it.
         let _ = unsafe { SetForegroundWindow(before) };
     }
     const CANCELLED: i32 = 0x8007_04C7_u32 as i32;
@@ -161,6 +168,8 @@ pub fn ask(owner: HWND, kind: Kind) -> Result<Option<String>, String> {
 }
 
 fn show_dialog(owner: HWND, kind: Kind) -> windows::core::Result<String> {
+    // SAFETY: COM is started on this thread (by `ask`), all texts are constants, and the chosen
+    // path is ours to free once it is copied.
     unsafe {
         let dialog: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;

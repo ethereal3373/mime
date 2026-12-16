@@ -78,10 +78,13 @@ const ALL_PROGRAMS_ENDED: u32 = 4; // JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO
 
 /// A Windows handle that is closed when it is no longer used.
 pub struct Handle(pub HANDLE);
+// SAFETY: a handle is only a number, and Windows lets any thread use it.
 unsafe impl Send for Handle {} // a handle is only a number; any thread may use it
+// SAFETY: as above.
 unsafe impl Sync for Handle {}
 impl Drop for Handle {
     fn drop(&mut self) {
+        // SAFETY: ours, and used by nobody after this.
         let _ = unsafe { CloseHandle(self.0) };
     }
 }
@@ -92,7 +95,9 @@ fn failed(what: &str, error: windows::core::Error) -> String {
 
 /// Text that Windows made for us: copy it, give Windows' copy back.
 fn take_text(text: PWSTR) -> String {
+    // SAFETY: Windows made this text, with a 0 at its end.
     let copy = unsafe { text.to_string() }.unwrap_or_default();
+    // SAFETY: Windows made it with LocalAlloc for us, and the copy is done.
     unsafe { LocalFree(Some(HLOCAL(text.0 as *mut c_void))) };
     copy
 }
@@ -102,6 +107,8 @@ struct Permissions(PSECURITY_DESCRIPTOR);
 impl Permissions {
     fn from_text(text: &str) -> Result<Permissions, String> {
         let mut descriptor = PSECURITY_DESCRIPTOR::default();
+        // SAFETY: the text lives until the call returns; `descriptor` is ours to free (see
+        // `drop`).
         unsafe {
             ConvertStringSecurityDescriptorToSecurityDescriptorW(
                 &HSTRING::from(text),
@@ -116,12 +123,15 @@ impl Permissions {
 }
 impl Drop for Permissions {
     fn drop(&mut self) {
+        // SAFETY: made by Windows with LocalAlloc in `from_text`, and freed only here.
         unsafe { LocalFree(Some(HLOCAL(self.0.0))) };
     }
 }
 
 fn permissions_as_text(descriptor: PSECURITY_DESCRIPTOR) -> Result<String, String> {
     let mut text = PWSTR::null();
+    // SAFETY: the descriptor is valid (both callers have just got it from Windows); the text is
+    // freed by `take_text`.
     unsafe {
         ConvertSecurityDescriptorToStringSecurityDescriptorW(
             descriptor,
@@ -140,8 +150,10 @@ fn permissions_as_text(descriptor: PSECURITY_DESCRIPTOR) -> Result<String, Strin
 /// One answer about a token (a program's "passport"), in memory aligned for any struct.
 fn token_information(token: HANDLE, kind: TOKEN_INFORMATION_CLASS) -> Result<Vec<u64>, String> {
     let mut size = 0u32;
+    // SAFETY: without a buffer, it only says the size.
     let _ = unsafe { GetTokenInformation(token, kind, None, 0, &mut size) }; // asks only for the size
     let mut data = vec![0u64; (size as usize).div_ceil(8).max(1)];
+    // SAFETY: `data` has room for `size` bytes.
     unsafe { GetTokenInformation(token, kind, Some(data.as_mut_ptr().cast()), size, &mut size) }
         .map_err(|error| failed("can't read this program's token", error))?;
     Ok(data)
@@ -149,6 +161,8 @@ fn token_information(token: HANDLE, kind: TOKEN_INFORMATION_CLASS) -> Result<Vec
 
 fn sid_text(sid: PSID) -> Result<String, String> {
     let mut text = PWSTR::null();
+    // SAFETY: the number is part of a token's data, which the caller still holds; the text is
+    // freed by `take_text`.
     unsafe { ConvertSidToStringSidW(sid, &mut text) }
         .map_err(|error| failed("can't read an account number", error))?;
     Ok(take_text(text))
@@ -156,6 +170,7 @@ fn sid_text(sid: PSID) -> Result<String, String> {
 
 fn our_token() -> Result<Handle, String> {
     let mut token = HANDLE::default();
+    // SAFETY: our own process, and a place for the handle.
     unsafe {
         OpenProcessToken(
             GetCurrentProcess(),
@@ -170,6 +185,8 @@ fn our_token() -> Result<Handle, String> {
 /// The user's account number, e.g. "S-1-5-21-...".
 fn account() -> Result<String, String> {
     let data = token_information(our_token()?.0, TokenUser)?;
+    // SAFETY: for TokenUser, Windows filled `data` with this struct; u64 memory is aligned for it,
+    // and it lives until the end.
     sid_text(unsafe { &*(data.as_ptr() as *const TOKEN_USER) }.User.Sid)
 }
 
@@ -180,6 +197,8 @@ fn token_without_badge() -> Result<(Handle, String), String> {
     let groups = data.as_ptr().cast::<TOKEN_GROUPS>();
     // The struct declares a list of ONE group, but as many follow as it says. So the list
     // is reached without a reference to the struct, which would only cover the first.
+    // SAFETY: for TokenGroups, Windows filled `data` with this struct and as many groups as it
+    // says; `data` lives until the end.
     let groups = unsafe {
         let first = (&raw const (*groups).Groups).cast::<SID_AND_ATTRIBUTES>();
         std::slice::from_raw_parts(first, (*groups).GroupCount as usize)
@@ -194,6 +213,7 @@ fn token_without_badge() -> Result<(Handle, String), String> {
         Attributes: 0,
     }];
     let mut token = HANDLE::default();
+    // SAFETY: the token is open, and `without` points into `data`, which lives until the end.
     unsafe {
         CreateRestrictedToken(
             ours.0,
@@ -212,11 +232,14 @@ fn token_without_badge() -> Result<(Handle, String), String> {
 
 fn station_permissions() -> Result<String, String> {
     let station =
+        // SAFETY: asks for nothing but a handle, which must not be closed.
         unsafe { GetProcessWindowStation() }.map_err(|error| failed("no window station", error))?;
     let (wanted, mut size) = (DACL_SECURITY_INFORMATION.0, 0u32);
+    // SAFETY: without a buffer, it only says the size.
     let _ = unsafe { GetUserObjectSecurity(HANDLE(station.0), &wanted, None, 0, &mut size) };
     let mut data = vec![0u64; (size as usize).div_ceil(8).max(1)];
     let descriptor = PSECURITY_DESCRIPTOR(data.as_mut_ptr().cast());
+    // SAFETY: `data` has room for `size` bytes.
     unsafe {
         GetUserObjectSecurity(
             HANDLE(station.0),
@@ -232,11 +255,14 @@ fn station_permissions() -> Result<String, String> {
 
 fn set_station_permissions(text: &str) -> Result<(), String> {
     let permissions = Permissions::from_text(text)?;
+    // SAFETY: a constant name; the handle is closed below.
     let station = unsafe { OpenWindowStationW(w!("WinSta0"), false, READ_AND_CHANGE_PERMISSIONS) }
         .map_err(|error| failed("can't open the window station", error))?;
+    // SAFETY: an open handle, and a descriptor that lives until the end.
     let result = unsafe {
         SetUserObjectSecurity(HANDLE(station.0), &DACL_SECURITY_INFORMATION, permissions.0)
     };
+    // SAFETY: opened above, and not used after this.
     let _ = unsafe { CloseWindowStation(station) };
     result.map_err(|error| failed("can't change the window station's permissions", error))
 }
@@ -281,7 +307,9 @@ pub struct Desktop {
     handle: HDESK,
     name: String,
 }
+// SAFETY: like Handle: a number, which any thread may use.
 unsafe impl Send for Desktop {} // like Handle
+// SAFETY: as above.
 unsafe impl Sync for Desktop {}
 
 impl Desktop {
@@ -304,6 +332,7 @@ impl Desktop {
             lpSecurityDescriptor: permissions.0.0,
             bInheritHandle: BOOL(0),
         };
+        // SAFETY: the name and the permissions live until the call returns.
         let handle = unsafe {
             CreateDesktopW(
                 &HSTRING::from(&name),
@@ -324,6 +353,8 @@ impl Desktop {
     pub fn run<T: Send>(&self, action: impl FnOnce() -> T + Send) -> Result<T, String> {
         std::thread::scope(|scope| {
             let helper = scope.spawn(|| {
+                // SAFETY: a new thread without any window, and a desktop that lives longer than it
+                // (`scope`).
                 unsafe { SetThreadDesktop(self.handle) }
                     .map_err(|error| failed("can't go to the invisible desktop", error))?;
                 Ok(action())
@@ -338,10 +369,12 @@ impl Desktop {
     /// Windows itself adds to programs on a separate desktop ("UAC Input Indicator").
     pub fn windows(&self) -> Vec<HWND> {
         unsafe extern "system" fn collect(hwnd: HWND, list: LPARAM) -> BOOL {
+            // SAFETY: `list` is the Vec below; nobody else touches it meanwhile.
             unsafe { &mut *(list.0 as *mut Vec<HWND>) }.push(hwnd);
             BOOL(1)
         }
         let mut found: Vec<HWND> = Vec::new();
+        // SAFETY: `collect` gets our own list, and only during this call.
         let _ = unsafe {
             EnumDesktopWindows(
                 Some(self.handle),
@@ -357,6 +390,8 @@ impl Desktop {
 
 impl Drop for Desktop {
     fn drop(&mut self) {
+        // SAFETY: opened in `create`. No thread of ours is there any more: `run` waits for its
+        // helper.
         let _ = unsafe { CloseDesktop(self.handle) };
     }
 }
@@ -375,8 +410,10 @@ impl Job {
     /// other desktops and signing out (Chrome's own sandbox fails with them).
     fn create(chromium: bool) -> Result<Job, String> {
         let problem = |error| failed("Windows could not make the program's job", error);
+        // SAFETY: no name and no permissions: nothing to point at.
         let job = Handle(unsafe { CreateJobObjectW(None, PCWSTR::null()) }.map_err(problem)?);
         let no_file = HANDLE(-1isize as *mut c_void);
+        // SAFETY: this value means 'not for a file', as documented.
         let port = Handle(unsafe { CreateIoCompletionPort(no_file, None, 0, 1) }.map_err(problem)?);
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -403,6 +440,7 @@ impl Job {
         let mut data = vec![0usize; 1 + 1024]; // two counts (32 bits each), then the ids
         let size = (data.len() * size_of::<usize>()) as u32;
         // (more than 1024 programs: Windows says so, and still gives the first ones)
+        // SAFETY: `data` has room for `size` bytes, and memory for numbers of this size.
         let _ = unsafe {
             QueryInformationJobObject(
                 Some(self.job.0),
@@ -422,6 +460,7 @@ impl Job {
 
     /// End everything in the job now.
     pub fn end(&self) {
+        // SAFETY: an open job of ours.
         let _ = unsafe { TerminateJobObject(self.job.0, 1) };
     }
 
@@ -430,6 +469,8 @@ impl Job {
         loop {
             let (mut message, mut key, mut extra) =
                 (0u32, 0usize, std::ptr::null_mut::<OVERLAPPED>());
+            // SAFETY: an open port, and places for its three answers. The last one is never looked
+            // into.
             let told = unsafe {
                 GetQueuedCompletionStatus(self.port.0, &mut message, &mut key, &mut extra, 60_000)
             }
@@ -443,6 +484,8 @@ impl Job {
 }
 
 fn set<T>(job: &Handle, kind: JOBOBJECTINFOCLASS, value: &T) -> windows::core::Result<()> {
+    // SAFETY: the callers give the struct that belongs to `kind`, and its size is taken from its
+    // type.
     unsafe {
         SetInformationJobObject(
             job.0,
@@ -489,14 +532,18 @@ struct OnlyTheseHandles {
 impl OnlyTheseHandles {
     fn new(handles: &[HANDLE]) -> windows::core::Result<OnlyTheseHandles> {
         let mut size = 0usize;
+        // SAFETY: without a list, it only says the size.
         let _ = unsafe { InitializeProcThreadAttributeList(None, 1, None, &mut size) }; // asks only for the size
         let mut memory = vec![0usize; size.div_ceil(size_of::<usize>())];
         let list = LPPROC_THREAD_ATTRIBUTE_LIST(memory.as_mut_ptr().cast());
+        // SAFETY: `memory` has room for `size` bytes, and never moves (it is a Vec's heap memory).
         unsafe { InitializeProcThreadAttributeList(Some(list), 1, None, &mut size) }?;
         let only = OnlyTheseHandles {
             memory,
             handles: handles.into(),
         };
+        // SAFETY: the list is ready (above). It keeps pointing at `handles`, which is boxed and
+        // lives as long as the list.
         unsafe {
             UpdateProcThreadAttribute(
                 list,
@@ -518,6 +565,7 @@ impl OnlyTheseHandles {
 
 impl Drop for OnlyTheseHandles {
     fn drop(&mut self) {
+        // SAFETY: prepared in `new`, and deleted only here.
         unsafe { DeleteProcThreadAttributeList(self.list()) };
     }
 }
@@ -528,12 +576,14 @@ struct Station(HWINSTA);
 impl Station {
     /// For a program that inherits it: it can't lock the mouse.
     fn without_mouse_lock() -> windows::core::Result<Station> {
+        // SAFETY: a constant name; the handle is closed in `drop`.
         unsafe { OpenWindowStationW(w!("WinSta0"), true, STATION_WITHOUT_MOUSE_LOCK) }.map(Station)
     }
 }
 
 impl Drop for Station {
     fn drop(&mut self) {
+        // SAFETY: opened in `without_mouse_lock`, and closed only here.
         let _ = unsafe { CloseWindowStation(self.0) };
     }
 }
@@ -546,6 +596,7 @@ pub struct Started {
 impl Started {
     pub fn exit_code(&self) -> u32 {
         let mut code = 0;
+        // SAFETY: an open handle and a place for the number.
         let _ = unsafe { GetExitCodeProcess(self.process.0, &mut code) };
         code
     }
@@ -579,6 +630,7 @@ pub fn open_for_user(program: &Path, arguments: &[String], folder: &Path) -> Res
             command_line(program, arguments),
             PROCESS_INFORMATION::default(),
         );
+        // SAFETY: everything lives until the call returns, and `line` may be written to.
         unsafe {
             CreateProcessW(
                 &name,
@@ -649,6 +701,7 @@ pub fn start(desktop: &Desktop, order: &Order) -> Result<Started, String> {
     };
     let mut handles = vec![order.input, order.output];
     for &handle in &handles {
+        // SAFETY: open handles; the caller keeps them.
         unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT) }
             .map_err(problem)?;
     }
@@ -661,10 +714,13 @@ pub fn start(desktop: &Desktop, order: &Order) -> Result<Started, String> {
     let made = create_suspended(desktop, order, &only, token.as_ref()).map_err(problem)?;
     let (process, thread) = (Handle(made.hProcess), Handle(made.hThread));
     // It runs only once it is inside the job.
+    // SAFETY: both are open and ours.
     if let Err(error) = unsafe { AssignProcessToJobObject(job.job.0, process.0) } {
+        // SAFETY: the process is ours, and has not begun to run.
         let _ = unsafe { TerminateProcess(process.0, 1) };
         return Err(problem(error));
     }
+    // SAFETY: the first thread of that process, which we hold.
     unsafe { ResumeThread(thread.0) };
     Ok(Started { job, process })
 }
@@ -699,6 +755,8 @@ fn create_suspended(
         | EXTENDED_STARTUPINFO_PRESENT
         | CREATE_UNICODE_ENVIRONMENT;
     let mut made = PROCESS_INFORMATION::default();
+    // SAFETY: everything it points to is a variable of this function or of the caller, and lives
+    // until the call returns. The two texts it may write to are ours, each with a 0 at its end.
     unsafe {
         CreateProcessAsUserW(
             token.map(|token| token.0),

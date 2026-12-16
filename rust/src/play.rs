@@ -46,6 +46,7 @@ pub fn prepare(safety: &Safety, hwnd: HWND) -> Result<(), String> {
             .into());
     }
     if win32::is_minimized(hwnd) {
+        // SAFETY: only a window handle; Windows checks it.
         let _ = unsafe { ShowWindowAsync(hwnd, SW_SHOWNOACTIVATE) };
         sleep(Duration::from_millis(500));
     }

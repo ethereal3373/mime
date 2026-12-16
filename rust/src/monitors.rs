@@ -75,6 +75,7 @@ fn adapter_name(device: &str) -> String {
             cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32,
             ..Default::default()
         };
+        // SAFETY: fills in our own struct, whose size it says.
         if !unsafe { EnumDisplayDevicesW(PCWSTR::null(), index, &mut info, 0) }.as_bool() {
             return String::new();
         }
@@ -91,6 +92,7 @@ unsafe extern "system" fn collect_monitor(
     _rect: *mut RECT,
     list: LPARAM,
 ) -> BOOL {
+    // SAFETY: `list` is the Vec in `list_monitors`; nobody else touches it meanwhile.
     let list = unsafe { &mut *(list.0 as *mut Vec<HMONITOR>) };
     list.push(handle);
     BOOL(1)
@@ -98,6 +100,7 @@ unsafe extern "system" fn collect_monitor(
 
 pub fn list_monitors() -> Vec<Monitor> {
     let mut handles: Vec<HMONITOR> = Vec::new();
+    // SAFETY: `collect_monitor` gets our own list, and only during this call.
     let _ = unsafe {
         EnumDisplayMonitors(
             None,
@@ -111,6 +114,7 @@ pub fn list_monitors() -> Vec<Monitor> {
         .filter_map(|handle| {
             let mut info = MONITORINFOEXW::default();
             info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+            // SAFETY: the bigger struct begins with the smaller one, and says its own size.
             if !unsafe {
                 GetMonitorInfoW(handle, &mut info as *mut MONITORINFOEXW as *mut MONITORINFO)
             }
@@ -211,16 +215,20 @@ fn windows_of(state: &Value) -> Vec<Value> {
 }
 
 pub fn process_alive(pid: u32) -> bool {
+    // SAFETY: the handle is closed below.
     let Ok(handle) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }) else {
         return false;
     };
     let mut code = 0u32;
+    // SAFETY: an open handle and a place for the number.
     let _ = unsafe { GetExitCodeProcess(handle, &mut code) };
+    // SAFETY: ours, and used by nobody after this.
     let _ = unsafe { CloseHandle(handle) };
     code == STILL_ACTIVE
 }
 
 fn set_position(hwnd: HWND, x: i32, y: i32, width: i32, height: i32) -> bool {
+    // SAFETY: a window handle and numbers; Windows checks them.
     unsafe {
         SetWindowPos(
             hwnd,
@@ -341,6 +349,7 @@ impl Mover {
         }
         let (left, top, right, bottom) = monitor.work;
         let (x, y, width, height);
+        // SAFETY: only a window handle; Windows checks it.
         let zoomed = unsafe { IsZoomed(hwnd) }.as_bool();
         if let Some(current) = current.as_ref().filter(|_| zoomed) {
             // A maximized window is moved WITHOUT un-maximizing it (that would
@@ -472,7 +481,9 @@ pub fn watchdog_main(arguments: &[String]) -> i32 {
     ) else {
         return 1;
     };
+    // SAFETY: the handle is closed below.
     if let Ok(handle) = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) } {
+        // SAFETY: open, and closed only here.
         unsafe {
             WaitForSingleObject(handle, INFINITE);
             let _ = CloseHandle(handle);
@@ -495,6 +506,7 @@ mod place_tests {
     fn normally_on_the_main_screen() {
         crate::win32::use_real_pixels();
         let mut main = RECT::default();
+        // SAFETY: for this question, the answer is one RECT.
         unsafe {
             SystemParametersInfoW(
                 SPI_GETWORKAREA,

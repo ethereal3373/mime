@@ -71,6 +71,7 @@ pub fn visible_child(top: HWND, name: &str) -> Option<HWND> {
 /// A pop-up of the app (sign-in, a message...) disables its main window;
 /// then nothing can be done until the user closes it.
 fn check_not_blocked(top: HWND) -> Result<(), OfficeError> {
+    // SAFETY: only a window handle; Windows checks it.
     if unsafe { IsWindowEnabled(top) }.as_bool() {
         return Ok(());
     }
@@ -261,6 +262,8 @@ impl Dispatch {
         let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
         let names = [PCWSTR(wide.as_ptr())];
         let mut number = 0i32;
+        // SAFETY: one name with a 0 at its end, and a place for one number. `wide` lives until the
+        // end.
         unsafe {
             self.0
                 .GetIDsOfNames(&GUID::zeroed(), names.as_ptr(), 1, 0, &mut number)
@@ -277,6 +280,8 @@ impl Dispatch {
     ) -> windows::core::Result<Variant> {
         let mut result = Variant::default();
         let mut error = EXCEPINFO::default(); // (frees its own texts when dropped)
+        // SAFETY: `arguments` lives until the end, and `result` has the layout of a VARIANT (a
+        // test checks that).
         unsafe {
             self.0.Invoke(
                 number,
@@ -349,6 +354,7 @@ fn unwrap(mut result: Variant) -> Value {
             return if pointer.is_null() {
                 Value::Nothing
             } else {
+                // SAFETY: Office gave us this object, with one reference that is ours now.
                 Value::Object(Dispatch(unsafe { IDispatch::from_raw(pointer) }))
             };
         }
@@ -358,7 +364,10 @@ fn unwrap(mut result: Variant) -> Value {
                 Value::Text(String::new())
             } else {
                 // a BSTR keeps its length (in bytes) just before the text
+                // SAFETY: a text from Office is a BSTR: its length in bytes stands in the 4 bytes
+                // before it.
                 let length = unsafe { *(pointer as *const u32).offset(-1) } as usize / 2;
+                // SAFETY: ...and so many letters are there. The text is freed only below.
                 Value::Text(String::from_utf16_lossy(unsafe {
                     std::slice::from_raw_parts(pointer, length)
                 }))
@@ -370,6 +379,8 @@ fn unwrap(mut result: Variant) -> Value {
         VT_EMPTY => Value::Nothing,
         _ => Value::Other,
     };
+    // SAFETY: `result` came from a request, so what it points to is ours to free; nobody uses it
+    // after this.
     let _ = unsafe { VariantClear(&mut result as *mut Variant as *mut VARIANT) };
     value
 }
@@ -379,6 +390,7 @@ struct Apartment(bool);
 
 impl Apartment {
     fn start() -> Apartment {
+        // SAFETY: undone in `drop`, on the same thread: an Apartment never leaves its function.
         Apartment(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok())
     }
 }
@@ -386,6 +398,7 @@ impl Apartment {
 impl Drop for Apartment {
     fn drop(&mut self) {
         if self.0 {
+            // SAFETY: belongs to the successful CoInitializeEx in `start`.
             unsafe { CoUninitialize() };
         }
     }
@@ -395,6 +408,7 @@ impl Drop for Apartment {
 /// object). Use it inside an Apartment.
 fn window_object(control: HWND) -> Result<Dispatch, OfficeError> {
     let mut pointer = std::ptr::null_mut();
+    // SAFETY: asks for exactly the interface that `pointer` is for.
     let outcome = unsafe {
         AccessibleObjectFromWindow(
             control,
@@ -404,6 +418,7 @@ fn window_object(control: HWND) -> Result<Dispatch, OfficeError> {
         )
     };
     match outcome {
+        // SAFETY: Windows gave us this object, with one reference that is ours now.
         Ok(()) if !pointer.is_null() => Ok(Dispatch(unsafe { IDispatch::from_raw(pointer) })),
         Ok(()) => Err(OfficeError(
             "Office did not hand over this window's document (error 0x0).".into(),
@@ -520,6 +535,7 @@ mod tests {
         let copy = Variant {
             kind: VT_BSTR,
             value: [
+                // SAFETY: `text` lives until the end; `unwrap` frees the copy.
                 unsafe { SysAllocString(PCWSTR(text.as_ptr())) }.into_raw() as u64,
                 0,
             ],
