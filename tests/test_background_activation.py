@@ -35,9 +35,9 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
-from mime import win32
+from tests.support import win32
 from mime.actions import Actions
-from mime.guard import Guard, _GUITHREADINFO
+from tests.support.guard import Guard, _GUITHREADINFO
 from mime.safety import Safety
 from mime.win32 import user32, kernel32
 

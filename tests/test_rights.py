@@ -18,7 +18,7 @@ import json
 import sys
 from pathlib import Path
 
-from mime import win32
+from tests.support import win32
 from mime.safety import (Safety, NotAllowed, is_blocked_program, running_as_admin,
                                   window_identity)
 

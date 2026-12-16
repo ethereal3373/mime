@@ -16,8 +16,7 @@ import sys
 from ctypes import wintypes as W
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from desktop import SID_AND_ATTRIBUTES, advapi32, declare, kernel32, user32  # noqa: E402
+from tests.support.desktop import SID_AND_ATTRIBUTES, advapi32, declare, kernel32, user32
 
 SAVED = Path(__file__).resolve().parent.parent.parent / "scratch" / "station-permissions.txt"     # never committed
 # The least that works, found by trying: "sign out" (0x40, needed to start at all;

@@ -34,13 +34,11 @@ import time
 from ctypes import wintypes as W
 from pathlib import Path
 
-from mime import win32
-from mime.check import server_running
+from tests.support import permission, win32
+from tests.support import server as rust
+from tests.support.server import server_running
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "spike" / "hidden_desktop"))
-import permission  # noqa: E402
-from tests import test_rust_server as rust  # noqa: E402
 
 PROJECT = ROOT / "scratch" / "test project"            # a space in the name, on purpose
 PYTHON = str(Path(sys.base_prefix) / "python.exe")     # the real one, not the venv's small launcher

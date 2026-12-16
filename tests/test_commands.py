@@ -15,9 +15,9 @@ import subprocess
 import sys
 import time
 
-from mime.check import server_running
+from tests.support.server import server_running
 from tests import test_programs as base
-from tests import test_rust_server as rust
+from tests.support import server as rust
 from tests.test_programs import PROJECT, PYTHON
 
 CSC = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"

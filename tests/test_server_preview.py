@@ -25,9 +25,9 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
-from mime import win32
-from mime.actions import capture_pixels
-from mime.guard import Guard
+from tests.support import win32
+from tests.support.picture import capture_pixels
+from tests.support.guard import Guard
 from mime.monitors import agent_monitor, restore_all
 from mime.preview import PreviewControl, WM_LBUTTONDOWN, BAR_HEIGHT, BUTTON_WIDTH
 from mime.safety import Safety, HotkeyThread, HOTKEY_PREVIEW

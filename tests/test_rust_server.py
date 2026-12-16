@@ -70,9 +70,9 @@ from pathlib import Path
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from mime import win32
-from mime.check import server_running
-from mime.guard import Guard
+from tests.support import win32
+from tests.support.server import server_running
+from tests.support.guard import Guard
 
 ROOT = Path(__file__).resolve().parent.parent
 RUST_EXE = ROOT / "rust" / "target" / "release" / "mime.exe"
@@ -99,7 +99,7 @@ PREVIEW_EDGE, PREVIEW_BAR = 12, 40
 
 def preview_button(hwnd, name):
     """Where a button of the Rust version's preview is, as x, y in the window."""
-    from tests.test_server_preview import client_size
+    from tests.support.server import client_size
     width, height = client_size(hwnd)
     dpi = win32.user32.GetDpiForWindow(hwnd)
     return width - PREVIEW_BUTTONS[name] * dpi // 96, height - PREVIEW_BAR // 2 * dpi // 96
@@ -107,7 +107,7 @@ def preview_button(hwnd, name):
 
 def spot_in_rust_preview(hwnd, monitor, sx, sy):
     """Where a point of the agent's screen is in the Rust version's preview."""
-    from tests.test_server_preview import client_size
+    from tests.support.server import client_size
     width, height = client_size(hwnd)
     dpi = win32.user32.GetDpiForWindow(hwnd)
     edge, bar = PREVIEW_EDGE * dpi // 96, PREVIEW_BAR * dpi // 96
@@ -349,7 +349,7 @@ def open_test_window():
         if found:
             # Let it finish drawing: two pictures in a row the same (up to 3 s).
             # (A fixed wait was sometimes too short on a busy PC.)
-            from mime.actions import capture_pixels
+            from tests.support.picture import capture_pixels
             time.sleep(0.3)
             previous = None
             for _ in range(15):
@@ -564,7 +564,7 @@ def moving_checks(check):
     """The agent's screen (Rust step 7): moving there and back, the same answers
     from both; and the windows go back on exit, on the stop key, after a hard
     kill (the watchdog), and at the next start after a crash."""
-    from mime.monitors import agent_monitor, monitor_of
+    from tests.support.monitors import agent_monitor, monitor_of
     from mime.paths import STATE_FILE
     write_config({"allow": [{"program": "test_window.exe"}]})
     agent = agent_monitor(CONFIG)
@@ -832,10 +832,10 @@ def preview_checks(check):
     """The preview (Rust step 9): opened at the same moments by both versions,
     never taking the focus; the yellow ring; Ctrl+Alt+F10; its STOP button; gone
     when the server ends. (Since the redesign the two no longer look the same.)"""
-    from mime.monitors import agent_monitor
+    from tests.support.monitors import agent_monitor
     from mime.preview import BAR_HEIGHT, BUTTON_WIDTH
-    from mime.actions import capture_pixels
-    from tests.test_server_preview import client_size, spot_in_preview, yellow_near
+    from tests.support.picture import capture_pixels
+    from tests.support.server import client_size, spot_in_preview, yellow_near
     write_config({"allow": [{"program": "test_window.exe"}]})
     agent = agent_monitor(CONFIG)
     if agent is None:

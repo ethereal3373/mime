@@ -1,10 +1,10 @@
 """
 guard.py - proves that an action did not touch the user's cursor, keyboard
-or front window. (Tested version from spike/guard.py, moved into the package.)
+or front window. Independent of Mime's own guard (rust/src/guard.rs).
 
     with Guard(target_hwnd) as guard:
         do_the_action()
-    if guard.tool_violations: ...   # the tool broke the rules -> stop
+    assert not guard.tool_violations   # else Mime broke the rules
 
 While the action runs, it watches:
   1. "injected" mouse/keyboard events - created by a program, never by
@@ -21,7 +21,7 @@ import threading
 import time
 from ctypes import wintypes
 
-from .win32 import user32, kernel32, ULONG_PTR, LRESULT, WM_QUIT, thread_and_process, process_name
+from tests.support.win32 import user32, kernel32, ULONG_PTR, LRESULT, WM_QUIT, thread_and_process, process_name
 
 WH_KEYBOARD_LL, WH_MOUSE_LL = 13, 14
 LLKHF_INJECTED, LLMHF_INJECTED = 0x10, 0x01
@@ -38,7 +38,7 @@ class _KBDLLHOOKSTRUCT(ctypes.Structure):
                 ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
 
 
-class _GUITHREADINFO(ctypes.Structure):
+class GUITHREADINFO(ctypes.Structure):
     _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD),
                 ("hwndActive", wintypes.HWND), ("hwndFocus", wintypes.HWND),
                 ("hwndCapture", wintypes.HWND), ("hwndMenuOwner", wintypes.HWND),
@@ -58,7 +58,7 @@ user32.SetWinEventHook.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.HMOD
                                    wintypes.DWORD, wintypes.DWORD, wintypes.DWORD]
 user32.SetWinEventHook.restype = wintypes.HANDLE
 user32.UnhookWinEvent.argtypes = [wintypes.HANDLE]
-user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(_GUITHREADINFO)]
+user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GUITHREADINFO)]
 kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 
@@ -67,7 +67,7 @@ def snapshot():
     """Cursor position, front window and keyboard focus right now."""
     point = wintypes.POINT()
     user32.GetCursorPos(ctypes.byref(point))
-    info = _GUITHREADINFO()
+    info = GUITHREADINFO()
     info.cbSize = ctypes.sizeof(info)
     user32.GetGUIThreadInfo(0, ctypes.byref(info))
     return {"cursor": (point.x, point.y),
@@ -75,7 +75,7 @@ def snapshot():
             "focus": info.hwndFocus or 0}
 
 
-class _Watcher(threading.Thread):
+class Watcher(threading.Thread):
     """Helper thread: installs the hooks and counts events (needs its own
     message loop, because Windows delivers hook events through messages)."""
 
@@ -143,7 +143,7 @@ class Guard:
         self.watcher = None
 
     def __enter__(self):
-        self.watcher = _Watcher()
+        self.watcher = Watcher()
         self.watcher.start()
         self.watcher.ready.wait(timeout=2)
         if self.watcher.error:

@@ -22,9 +22,9 @@ import sys
 import time
 from pathlib import Path
 
-from mime import win32
+from tests.support import win32
 from mime.actions import Activity, capture_pixels
-from mime.guard import Guard
+from tests.support.guard import Guard
 from mime.monitors import Mover, agent_monitor
 from mime.preview import Preview
 from mime.safety import Safety

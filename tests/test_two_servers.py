@@ -19,8 +19,8 @@ import json
 import sys
 import time
 
-from mime import win32
-from mime.guard import Guard
+from tests.support import win32
+from tests.support.guard import Guard
 from mime.monitors import restore_all
 from mime.safety import Safety
 from tests.test_server_preview import CONFIG, Server

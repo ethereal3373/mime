@@ -20,8 +20,8 @@ import sys
 import time
 from pathlib import Path
 
-from mime import win32
-from mime.guard import Guard
+from tests.support import win32
+from tests.support.guard import Guard
 from mime.monitors import Mover, agent_monitor, list_monitors, monitor_of, restore_all, _write_state
 from mime.safety import Safety
 

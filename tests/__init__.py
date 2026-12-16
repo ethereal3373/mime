@@ -12,7 +12,7 @@ Mime makes no sounds in any test.
 
 import os
 
-from mime.monitors import list_monitors
+from tests.support.monitors import list_monitors
 
 os.environ["MIME_SILENT"] = "1"
 

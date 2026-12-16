@@ -8,20 +8,19 @@ don't click the preview.
 Run:  .venv\\Scripts\\python.exe -m tests.test_watch
 """
 
-import ctypes
 import json
 import shutil
 import sys
 import time
 
-from mime import win32
-from mime.actions import capture_pixels
-from mime.check import server_running
+from tests.support import win32
+from tests.support.picture import capture_pixels
+from tests.support.server import server_running
 from tests import test_programs as base
-from tests import test_rust_server as rust
+from tests.support import server as rust
 from tests.test_play import GAME
 from tests.test_programs import PROJECT, PYTHON
-from tests.test_server_preview import client_size
+from tests.support.server import client_size
 
 # F4: the program hangs, like a program with a bug.
 HANGS = GAME.replace('field.focus_set()\nsay("ready")', 'root.bind("<F4>", lambda e: (say("hangs"), __import__("time").sleep(600)))\n'
@@ -72,17 +71,9 @@ def click_at(hwnd, x, y):
 def save_preview(hwnd, name="preview"):
     """With --picture: keep how the preview looks in scratch/ (only Mime's own window)."""
     if "--picture" in sys.argv:
-        from mime.actions import encode_png
+        from tests.support.picture import encode_png
         pixels, width, height = capture_pixels(hwnd)
         (rust.ROOT / "scratch" / f"{name}.png").write_bytes(encode_png(pixels, width, height))
-
-
-def my_desktop():
-    """The desktop this test runs on: the user's, or with tools/hidden_test.py an invisible one."""
-    user32, name = win32.user32, ctypes.create_unicode_buffer(99)
-    user32.GetThreadDesktop.restype = ctypes.c_void_p
-    user32.GetUserObjectInformationW(ctypes.c_void_p(user32.GetThreadDesktop(ctypes.windll.kernel32.GetCurrentThreadId())), 2, name, 198, None)
-    return name.value
 
 
 def main():
@@ -165,7 +156,7 @@ def main():
         rust.wait_until(copies, 10)
         time.sleep(1.5)
         mine_now = copies()
-        check("'Open on my screen' starts a copy on the user's own desktop", len(mine_now) >= 1 and mine_now[0]["desktop"] == my_desktop()
+        check("'Open on my screen' starts a copy on the user's own desktop", len(mine_now) >= 1 and mine_now[0]["desktop"] == rust.desktop_name()
               and mine_now[0]["normal"], mine_now)
         check("  ...only one, also after two clicks", len(mine_now) == 1, mine_now)
         check("  ...in the project's folder, with the arguments meant for the user", mine_now[0]["folder"].lower() == str(PROJECT).lower()

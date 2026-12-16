@@ -22,12 +22,12 @@ import shutil
 import sys
 import time
 
-from mime import win32
-from mime.actions import capture_pixels, encode_png
-from mime.check import server_running
-from mime.monitors import agent_monitor
+from tests.support import win32
+from tests.support.picture import capture_pixels, encode_png
+from tests.support.server import server_running
+from tests.support.monitors import agent_monitor
 from tests import test_programs as base
-from tests import test_rust_server as rust
+from tests.support import server as rust
 from tests.test_programs import PROJECT, PYTHON
 from tests.test_watch import click_at, press_preview_key, previews
 

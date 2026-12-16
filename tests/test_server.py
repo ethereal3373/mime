@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from mcp import ClientSession
-from mime import win32
+from tests.support import win32
 from mime.monitors import agent_monitor, list_monitors, monitor_of
 from mime.safety import Safety
 from mcp.client.stdio import stdio_client, StdioServerParameters

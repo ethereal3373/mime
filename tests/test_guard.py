@@ -15,8 +15,8 @@ import sys
 import time
 from ctypes import wintypes
 
-from mime.guard import Guard
-from mime.win32 import user32, ULONG_PTR
+from tests.support.guard import Guard
+from tests.support.win32 import user32, ULONG_PTR
 
 
 def send_harmless_f24_release():

@@ -39,8 +39,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from mime import win32  # noqa: E402
-from mime.guard import _Watcher  # noqa: E402
+from tests.support import win32  # noqa: E402
+from tests.support.guard import Watcher as _Watcher  # noqa: E402
 
 AGENT_FILE = ROOT / "scratch" / "test.txt"
 RESULT_FILE = ROOT / "scratch" / "done-test-result.json"

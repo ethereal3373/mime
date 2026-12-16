@@ -26,9 +26,9 @@ import subprocess
 import sys
 import time
 
-from mime import win32
-from mime.check import server_running
-from tests import test_rust_server as rust
+from tests.support import win32
+from tests.support.server import server_running
+from tests.support import server as rust
 from tests.test_settings_window import PLACES, buttons, picture, press, press_settings
 from tests.test_updates import ROWS
 from tests.test_watch import previews

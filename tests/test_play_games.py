@@ -16,11 +16,11 @@ import tempfile
 import time
 from pathlib import Path
 
-from mime import win32
-from mime.check import server_running
+from tests.support import win32
+from tests.support.server import server_running
 from tests import test_programs as base
-from tests import test_rust_server as rust
-from tests.test_play import count_colour, unpack
+from tests.support import server as rust
+from tests.support.picture import count_colour, unpack
 from tests.test_programs import PROJECT
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,7 +56,7 @@ def main():
         print(f"{'OK  ' if ok else 'FAIL'} {name}" + ("" if ok else f"  - {str(detail)[:600]}"), flush=True)
 
     shutil.rmtree(PROJECT, ignore_errors=True)
-    shutil.copytree(ROOT / "spike" / "hidden_desktop" / "games" / "godot", PROJECT)
+    shutil.copytree(ROOT / "tests" / "games" / "godot", PROJECT)
     (PROJECT / "page.html").write_text(PAGE, encoding="utf-8")
     engine, browser, profile = godot(), base.chrome(), tempfile.mkdtemp()
     base.config(project_programs=[p for p in (engine, browser and {"program": browser, "chromium": True}) if p])

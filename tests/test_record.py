@@ -14,10 +14,10 @@ import sys
 import threading
 import time
 
-from mime.check import server_running
+from tests.support.server import server_running
 from tests import test_programs as base
-from tests import test_rust_server as rust
-from tests.test_play import unpack
+from tests.support import server as rust
+from tests.support.picture import unpack
 from tests.test_programs import PROJECT, PYTHON
 
 # The bar is 10 wide and moves 100 pixels a second, for 3 seconds after F1. Holding D paints the lower part red.

@@ -18,10 +18,10 @@ import threading
 import time
 from ctypes import wintypes
 
-from mime import win32
-from mime.check import server_running
+from tests.support import win32
+from tests.support.server import server_running
 from tests import test_programs as base
-from tests import test_rust_server as rust
+from tests.support import server as rust
 from tests.test_programs import PROJECT, PYTHON
 from tests.test_without_screen import FrontWatch
 

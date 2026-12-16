@@ -24,8 +24,8 @@ import sys
 import threading
 import time
 
-from mime.check import server_running
-from tests import test_rust_server as rust
+from tests.support.server import server_running
+from tests.support import server as rust
 from tests.test_settings_window import PLACES, picture, press, press_settings
 
 ROWS = rust.ROOT / "scratch" / "test-settings-rows.json"    # the tests' own build writes what the page says

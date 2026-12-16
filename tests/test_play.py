@@ -13,17 +13,16 @@ Run:  .venv\\Scripts\\python.exe -m tests.test_play
 
 import json
 import shutil
-import struct
 import subprocess
 import sys
 import time
-import zlib
 from pathlib import Path
 
-from mime import win32
-from mime.check import server_running
+from tests.support import win32
+from tests.support.picture import count_colour, unpack
+from tests.support.server import server_running
 from tests import test_programs as base
-from tests import test_rust_server as rust
+from tests.support import server as rust
 from tests.test_programs import PROJECT, PYTHON
 
 # A window with a blue field, a text field and a button. Says what it gets.
@@ -54,19 +53,6 @@ root.mainloop()
 '''
 
 
-def unpack(png):
-    """(width, height, colour(x, y)) of a PNG made by Mime."""
-    width, height = struct.unpack(">II", png[16:24])
-    data, at = b"", 8
-    while at < len(png):
-        size, kind = struct.unpack(">I4s", png[at:at + 8])
-        if kind == b"IDAT":
-            data += png[at + 8:at + 8 + size]
-        at += size + 12
-    rows = zlib.decompress(data)
-    return width, height, lambda x, y: tuple(rows[y * (width * 3 + 1) + 1 + x * 3:][:3])
-
-
 # Tries to fake a mouse move over no distance and the release of F24 (a key normal
 # keyboards don't have), both harmless.
 FAKER = '''import ctypes, sys, time, tkinter
@@ -83,11 +69,6 @@ print("accepted", sum(user32.SendInput(1, ctypes.byref(one), 40) for one in (mou
 if "hidden" in sys.argv:
     root.mainloop()
 '''
-
-
-def count_colour(png, wanted):
-    width, height, colour = unpack(png)
-    return sum(colour(x, y) == wanted for x in range(0, width, 5) for y in range(0, height, 5))
 
 
 def main():

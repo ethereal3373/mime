@@ -20,8 +20,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "spike" / "hidden_desktop"))
-from desktop import HiddenDesktop  # noqa: E402
+sys.path.insert(0, str(ROOT))
+from tests.support.desktop import HiddenDesktop  # noqa: E402
 
 LONGEST = 280           # seconds a test may take; then everything it started is ended
 results = {}

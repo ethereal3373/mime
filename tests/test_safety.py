@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from mime import win32
+from tests.support import win32
 from mime.safety import Safety, HotkeyThread, NotAllowed, Stopped, HOTKEY_STOP
 
 CONFIG = Path(__file__).resolve().parent.parent / "scratch" / "test-config.json"

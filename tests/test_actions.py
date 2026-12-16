@@ -18,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-from mime import win32
+from tests.support import win32
 from mime.actions import Actions, NotPossible, Violation
 from mime.safety import Safety, NotAllowed, Stopped
 

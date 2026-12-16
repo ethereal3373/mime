@@ -33,7 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from mime.guard import _Watcher  # noqa: E402
+from tests.support.guard import Watcher as _Watcher  # noqa: E402
 
 HOME = Path(os.environ["USERPROFILE"]) / "mime-proof"
 CLAUDE = os.environ.get("MIME_TEST_CLAUDE") or shutil.which("claude.exe")

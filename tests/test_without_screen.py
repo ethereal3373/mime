@@ -18,11 +18,11 @@ import sys
 import threading
 import time
 
-from mime import win32
-from mime.check import server_running
-from mime.guard import Guard
-from mime.monitors import agent_monitor, monitor_of
-from tests import test_rust_server as rust
+from tests.support import win32
+from tests.support.server import server_running
+from tests.support.guard import Guard
+from tests.support.monitors import agent_monitor, monitor_of
+from tests.support import server as rust
 from tests.test_watch import press_preview_key, previews
 
 
@@ -106,7 +106,7 @@ def main():
                         where = [monitor_of(win32.window_rect(h))["device"] for h in (opened[0], window)] if opened else []
                         check("  ...on the screen chosen for the tests", not wanted or where == [wanted] * 2, where)
                         if "--picture" in sys.argv and opened:
-                            from mime.actions import capture_pixels, encode_png
+                            from tests.support.picture import capture_pixels, encode_png
                             (rust.SCRATCH / "preview-no-screen.png").write_bytes(encode_png(*capture_pixels(opened[0])))
                 finally:
                     server.end()
