@@ -89,6 +89,8 @@ pub fn is_text_field(hwnd: HWND) -> bool {
     win32::class_name(hwnd).to_lowercase().contains("edit")
 }
 
+pub const STUCK: &str = "The program doesn't react right now: it is busy, or stuck. So nothing was done. Try again in a few seconds.";
+
 /// The checks before every action.
 pub fn prepare(safety: &Safety, hwnd: HWND, needs_input: bool) -> Result<(), ActionError> {
     safety.check(hwnd)?;
@@ -102,6 +104,9 @@ pub fn prepare(safety: &Safety, hwnd: HWND, needs_input: bool) -> Result<(), Act
             "This is a Chromium/Electron window (Chrome, Edge, VS Code...). They come to the front or ignore \
              background clicks and typing, so this is not possible in the background. Reading and screenshots work.",
         ));
+    }
+    if needs_input && !win32::reacts(hwnd) {
+        return Err(ActionError::Other(STUCK.into()));
     }
     Ok(())
 }

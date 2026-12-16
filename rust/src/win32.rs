@@ -366,8 +366,9 @@ pub fn insert_text(field: HWND, text: &str) -> bool {
     send_message(field, EM_REPLACESEL, 1, wide.as_ptr() as isize).is_some()
 }
 
-/// Does the window react at all? One that is stuck (or very busy) would keep
-/// Mime waiting without end for its picture.
+/// Does the window react at all? Many of Windows' functions wait for the window's
+/// program without any limit, so a stuck one would block Mime for good. Ask this
+/// before taking its picture, making it active or moving it.
 pub fn reacts(hwnd: HWND) -> bool {
     send_message(hwnd, 0, 0, 0).is_some() // WM_NULL: a message that means nothing
 }

@@ -183,6 +183,14 @@ def threads_of(pids):
     return threads
 
 
+def freeze(pid, frozen=True):
+    """Stop a program in the middle of whatever it does, as if it was stuck; or let it go on."""
+    handle = ctypes.windll.kernel32.OpenProcess(0x0800, False, pid)            # PROCESS_SUSPEND_RESUME
+    handle, ntdll = ctypes.c_void_p(handle), ctypes.WinDLL("ntdll")
+    (ntdll.NtSuspendProcess if frozen else ntdll.NtResumeProcess)(handle)
+    ctypes.windll.kernel32.CloseHandle(handle)
+
+
 def bring_to_front(window):
     """Only for tests that need a window really in front. Windows allows that only to the
     program in front, so for a moment this thread shares its input with that one."""

@@ -83,6 +83,17 @@ def always_back(check, screen):
 
         mime = server.Running()
         mime.call("move_to_agent_screen", window_id=int(window))
+        server.freeze(process.pid)
+        mime.press_stop_key()
+        began = time.time()
+        note = mime.call("list_windows")[2]["note"]
+        check("the stop key while the program is stuck: Mime doesn't wait for it", note.startswith("STOPPED") and time.time() - began < 10, time.time() - began)
+        server.freeze(process.pid, False)
+        check("  ...and the window comes back as soon as it reacts again", back(), win32.window_rect(window))
+        mime.end()
+
+        mime = server.Running()
+        mime.call("move_to_agent_screen", window_id=int(window))
         away = win32.window_rect(window) != original
         subprocess.run(["taskkill", "/F", "/PID", str(mime.process.pid)], capture_output=True)
         check("Mime is killed: its watchdog brings the window back", away and back())

@@ -37,7 +37,7 @@ use windows::Win32::System::Threading::{
     PROCESS_SYNCHRONIZE, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    IsZoomed, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos,
+    IsZoomed, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos,
 };
 use windows::core::{BOOL, PCWSTR};
 
@@ -227,20 +227,15 @@ pub fn process_alive(pid: u32) -> bool {
     code == STILL_ACTIVE
 }
 
+/// Without activating it. A window that doesn't react moves later, when it does again:
+/// the stop key must never have to wait for a stuck program.
 fn set_position(hwnd: HWND, x: i32, y: i32, width: i32, height: i32) -> bool {
-    // SAFETY: a window handle and numbers; Windows checks them.
-    unsafe {
-        SetWindowPos(
-            hwnd,
-            None,
-            x,
-            y,
-            width,
-            height,
-            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
-        )
+    let mut flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+    if !win32::reacts(hwnd) {
+        flags |= SWP_ASYNCWINDOWPOS;
     }
-    .is_ok()
+    // SAFETY: a window handle and numbers; Windows checks them.
+    unsafe { SetWindowPos(hwnd, None, x, y, width, height, flags) }.is_ok()
 }
 
 /// Move one recorded window back. False if the window is gone.

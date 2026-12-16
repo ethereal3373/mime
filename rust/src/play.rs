@@ -143,6 +143,9 @@ fn guarded(
     action: impl FnOnce(HWND) -> Result<String, String> + Send,
 ) -> Result<Answer, String> {
     prepare(safety, hwnd)?;
+    if !win32::reacts(hwnd) {
+        return Err(actions::STUCK.into());
+    }
     let id = win32::id_of(hwnd); // (a plain number may go to another thread)
     let (result, report) = guard::watch(win32::process_id(hwnd), || {
         desktop.run(move || {
