@@ -17,10 +17,11 @@ use windows::Win32::Foundation::{HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId, WaitForSingleObject};
 use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, WM_HOTKEY, WM_QUIT,
+    GetMessageW, MSG, PostThreadMessageW, WM_HOTKEY, WM_QUIT,
 };
 use windows::core::w;
 
+use crate::keys;
 use crate::safety::Safety;
 use crate::shortcuts::{self, For, Shortcut};
 
@@ -141,7 +142,7 @@ pub fn is_free(shortcut: Shortcut) -> bool {
     const TRY: i32 = 0xA000;
     let free = register(TRY, shortcut);
     if free {
-        let _ = unsafe { UnregisterHotKey(None, TRY) };
+        give_back(TRY);
     }
     free
 }
@@ -151,31 +152,24 @@ fn register(id: i32, shortcut: Shortcut) -> bool {
     unsafe { RegisterHotKey(None, id, held, key) }.is_ok()
 }
 
-fn listen(safety: Arc<Safety>, ready: mpsc::Sender<u32>) {
+fn give_back(id: i32) {
+    let _ = unsafe { UnregisterHotKey(None, id) };
+}
+
+/// Ask Windows for the user's three shortcuts. Gives which of them Mime has now.
+fn register_all(safety: &Safety) -> [bool; 3] {
     let shortcuts = safety.settings().shortcuts;
-    // Windows sends back a number: 1, 2 or 3, or 10 more after a switch (so the
-    // new shortcut can be taken before the old one is given back).
-    let mut numbers = For::ALL.map(|what| what as i32);
     let works = For::ALL.map(|what| register(what as i32, shortcuts.of(what)));
-    let problems: Vec<String> = For::ALL
-        .iter()
-        .zip(["stop", "allow window", "preview"])
-        .filter(|(what, _)| !works[**what as usize - 1])
-        .map(|(what, name)| {
-            format!(
-                "{} ({name}) is already used by another program",
-                shortcuts.of(*what)
-            )
+    let taken = For::ALL.into_iter().zip(works).filter(|(_, works)| !works);
+    let problems: Vec<String> = taken
+        .map(|(what, _)| {
+            let (keys, name) = (shortcuts.of(what), what.key());
+            format!("{keys} ({name}) is already used by another program")
         })
         .collect();
-    let all = format!(
-        "{} = stop, {} = allow/remove front window, {} = show/hide preview",
-        shortcuts.of(For::Stop),
-        shortcuts.of(For::Allow),
-        shortcuts.of(For::Preview)
-    );
+    let [stop, allow, preview] = For::ALL.map(|what| shortcuts.of(what));
     safety.set_hotkey_status(if problems.is_empty() {
-        all
+        format!("{stop} = stop, {allow} = allow/remove front window, {preview} = show/hide preview")
     } else {
         problems.join("; ")
     });
@@ -184,9 +178,16 @@ fn listen(safety: Arc<Safety>, ready: mpsc::Sender<u32>) {
         safety.refuse_everything();
         eprintln!("mime: stop hotkey unavailable -> refusing all actions");
     }
-    let mut message = MSG::default();
-    // (this makes the thread's message queue, so nothing posted from now on is lost)
-    let _ = unsafe { PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE) };
+    works
+}
+
+/// The thread that waits for the shortcuts. Only it can register them.
+fn listen(safety: Arc<Safety>, ready: mpsc::Sender<u32>) {
+    let works = register_all(&safety);
+    // Windows sends back a number: 1, 2 or 3, or 10 more after a switch (so the
+    // new shortcut can be taken before the old one is given back).
+    let mut numbers = For::ALL.map(|what| what as i32);
+    keys::make_message_queue(); // (so nothing posted from now on is lost)
     let thread_id = unsafe { GetCurrentThreadId() };
     *shared() = Shared {
         thread_id,
@@ -195,34 +196,15 @@ fn listen(safety: Arc<Safety>, ready: mpsc::Sender<u32>) {
     };
     let _ = ready.send(thread_id);
 
+    let mut message = MSG::default();
     while unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
         match (message.message, message.wParam.0 as i32 % 10) {
             (SWITCH, _) => {
-                let Some(Wish {
-                    what,
-                    shortcut,
-                    answer,
-                }) = shared().wish.take()
-                else {
-                    continue;
-                };
-                let number = &mut numbers[what as usize - 1];
-                let other = if *number < 10 {
-                    *number + 10
-                } else {
-                    *number - 10
-                };
-                let result = if register(other, shortcut) {
-                    let _ = unsafe { UnregisterHotKey(None, *number) };
-                    *number = other;
-                    shared().works[what as usize - 1] = true;
-                    Ok(())
-                } else {
-                    Err(format!(
-                        "Another program uses {shortcut}. Nothing was changed."
-                    ))
-                };
-                let _ = answer.send(result);
+                let wish = shared().wish.take();
+                if let Some(wish) = wish {
+                    let number = &mut numbers[wish.what as usize - 1];
+                    let _ = wish.answer.send(switch_now(number, &wish));
+                }
             }
             (WM_HOTKEY, 1) => safety.stop(&format!("by the user ({})", shortcuts::of(For::Stop))),
             (WM_HOTKEY, 2) => {
@@ -234,6 +216,25 @@ fn listen(safety: Arc<Safety>, ready: mpsc::Sender<u32>) {
         }
     }
     for number in numbers {
-        let _ = unsafe { UnregisterHotKey(None, number) };
+        give_back(number);
     }
+}
+
+/// `number`: what Windows calls the shortcut of now; then, that of the new one.
+fn switch_now(number: &mut i32, wish: &Wish) -> Result<(), String> {
+    let other = if *number < 10 {
+        *number + 10
+    } else {
+        *number - 10
+    };
+    let shortcut = wish.shortcut;
+    if !register(other, shortcut) {
+        return Err(format!(
+            "Another program uses {shortcut}. Nothing was changed."
+        ));
+    }
+    give_back(*number);
+    *number = other;
+    shared().works[wish.what as usize - 1] = true;
+    Ok(())
 }

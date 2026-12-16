@@ -177,9 +177,13 @@ fn account() -> Result<String, String> {
 fn token_without_badge() -> Result<(Handle, String), String> {
     let ours = our_token()?;
     let data = token_information(ours.0, TokenGroups)?;
-    let groups = unsafe { &*(data.as_ptr() as *const TOKEN_GROUPS) };
-    let groups =
-        unsafe { std::slice::from_raw_parts(groups.Groups.as_ptr(), groups.GroupCount as usize) };
+    let groups = data.as_ptr().cast::<TOKEN_GROUPS>();
+    // The struct declares a list of ONE group, but as many follow as it says. So the list
+    // is reached without a reference to the struct, which would only cover the first.
+    let groups = unsafe {
+        let first = (&raw const (*groups).Groups).cast::<SID_AND_ATTRIBUTES>();
+        std::slice::from_raw_parts(first, (*groups).GroupCount as usize)
+    };
     let badge = groups
         .iter()
         .find(|group| group.Attributes & SE_GROUP_LOGON_ID == SE_GROUP_LOGON_ID)
@@ -518,7 +522,16 @@ impl Drop for OnlyTheseHandles {
     }
 }
 
+/// The window station, opened with fewer rights than Mime has itself.
 struct Station(HWINSTA);
+
+impl Station {
+    /// For a program that inherits it: it can't lock the mouse.
+    fn without_mouse_lock() -> windows::core::Result<Station> {
+        unsafe { OpenWindowStationW(w!("WinSta0"), true, STATION_WITHOUT_MOUSE_LOCK) }.map(Station)
+    }
+}
+
 impl Drop for Station {
     fn drop(&mut self) {
         let _ = unsafe { CloseWindowStation(self.0) };
@@ -628,24 +641,47 @@ fn environment(variable: &(&'static str, PathBuf)) -> Vec<u16> {
 pub fn start(desktop: &Desktop, order: &Order) -> Result<Started, String> {
     let problem = |error| failed("Windows could not start the program", error);
     let job = Job::create(order.chromium)?;
-    let mut line = command_line(order.program, order.arguments);
-    let mut desktop_name: Vec<u16> = desktop.name.encode_utf16().chain([0]).collect();
-
-    let mut handles = vec![order.input, order.output];
-    let _station = if order.chromium {
-        let weaker = unsafe { OpenWindowStationW(w!("WinSta0"), true, STATION_WITHOUT_MOUSE_LOCK) }
-            .map_err(problem)?;
-        handles.push(HANDLE(weaker.0));
-        Some(Station(weaker))
+    let station = if order.chromium {
+        Some(Station::without_mouse_lock().map_err(problem)?)
     } else {
         allow_bare_account()?;
         None
     };
-    for handle in [order.input, order.output] {
+    let mut handles = vec![order.input, order.output];
+    for &handle in &handles {
         unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT) }
             .map_err(problem)?;
     }
+    handles.extend(station.as_ref().map(|station| HANDLE(station.0.0)));
     let only = OnlyTheseHandles::new(&handles).map_err(problem)?;
+    let token = match order.chromium {
+        true => None,
+        false => Some(token_without_badge()?.0),
+    };
+    let made = create_suspended(desktop, order, &only, token.as_ref()).map_err(problem)?;
+    let (process, thread) = (Handle(made.hProcess), Handle(made.hThread));
+    // It runs only once it is inside the job.
+    if let Err(error) = unsafe { AssignProcessToJobObject(job.job.0, process.0) } {
+        let _ = unsafe { TerminateProcess(process.0, 1) };
+        return Err(problem(error));
+    }
+    unsafe { ResumeThread(thread.0) };
+    Ok(Started { job, process })
+}
+
+/// The program, stopped before its first step. `token`: None = our own.
+fn create_suspended(
+    desktop: &Desktop,
+    order: &Order,
+    only: &OnlyTheseHandles,
+    token: Option<&Handle>,
+) -> windows::core::Result<PROCESS_INFORMATION> {
+    // Windows reads all of these during the call, and may write into the first two.
+    let mut line = command_line(order.program, order.arguments);
+    let mut desktop_name: Vec<u16> = desktop.name.encode_utf16().chain([0]).collect();
+    let variables = order.variable.as_ref().map(environment);
+    let program = HSTRING::from(order.program.as_os_str());
+    let folder = HSTRING::from(order.folder.as_os_str());
     let info = STARTUPINFOEXW {
         StartupInfo: STARTUPINFOW {
             cb: size_of::<STARTUPINFOEXW>() as u32,
@@ -658,54 +694,27 @@ pub fn start(desktop: &Desktop, order: &Order) -> Result<Started, String> {
         },
         lpAttributeList: only.list(),
     };
-    let (program, folder) = (
-        HSTRING::from(order.program.as_os_str()),
-        HSTRING::from(order.folder.as_os_str()),
-    );
-    let start_info = std::ptr::from_ref(&info).cast::<STARTUPINFOW>();
-    // Suspended: it runs only once it is inside the job.
     let flags = CREATE_SUSPENDED
         | CREATE_NO_WINDOW
         | EXTENDED_STARTUPINFO_PRESENT
         | CREATE_UNICODE_ENVIRONMENT;
-    let variables = order.variable.as_ref().map(environment);
-    let variables = variables
-        .as_ref()
-        .map(|block| block.as_ptr().cast::<c_void>());
-    let line = Some(PWSTR(line.as_mut_ptr()));
     let mut made = PROCESS_INFORMATION::default();
-    if order.chromium {
-        unsafe {
-            CreateProcessW(
-                &program, line, None, None, true, flags, variables, &folder, start_info, &mut made,
-            )
-        }
-    } else {
-        let (token, _) = token_without_badge()?;
-        unsafe {
-            CreateProcessAsUserW(
-                Some(token.0),
-                &program,
-                line,
-                None,
-                None,
-                true,
-                flags,
-                variables,
-                &folder,
-                start_info,
-                &mut made,
-            )
-        }
-    }
-    .map_err(problem)?;
-    let (process, thread) = (Handle(made.hProcess), Handle(made.hThread));
-    if let Err(error) = unsafe { AssignProcessToJobObject(job.job.0, process.0) } {
-        let _ = unsafe { TerminateProcess(process.0, 1) };
-        return Err(problem(error));
-    }
-    unsafe { ResumeThread(thread.0) };
-    Ok(Started { job, process })
+    unsafe {
+        CreateProcessAsUserW(
+            token.map(|token| token.0),
+            &program,
+            Some(PWSTR(line.as_mut_ptr())),
+            None,
+            None,
+            true,
+            flags,
+            variables.as_ref().map(|block| block.as_ptr().cast()),
+            &folder,
+            std::ptr::from_ref(&info).cast(),
+            &mut made,
+        )
+    }?;
+    Ok(made)
 }
 
 #[cfg(test)]

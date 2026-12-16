@@ -8,10 +8,7 @@
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::RECT;
-use windows::Win32::Graphics::Gdi::{
-    DIB_RGB_COLORS, GetDC, HALFTONE, ReleaseDC, SRCCOPY, SetBrushOrgEx, SetStretchBltMode,
-    StretchDIBits,
-};
+use windows::Win32::Graphics::Gdi::{GetDC, ReleaseDC};
 
 use crate::look::{Canvas, Fit, Fonts, PAGE, TEXT};
 use crate::mcp::{self, Answer};
@@ -157,25 +154,13 @@ impl Sheet {
         let scale =
             (self.grid.width as f64 / width as f64).min(self.grid.height as f64 / height as f64);
         let small = |length: i32| ((length as f64 * scale).round() as i32).max(1);
-        unsafe {
-            SetStretchBltMode(self.canvas.dc, HALFTONE); // smooth when shrinking
-            let _ = SetBrushOrgEx(self.canvas.dc, 0, 0, None);
-            StretchDIBits(
-                self.canvas.dc,
-                left,
-                top + LABEL,
-                small(width),
-                small(height),
-                0,
-                0,
-                width,
-                height,
-                Some(pixels.as_ptr().cast()),
-                &picture::header_of(width, height),
-                DIB_RGB_COLORS,
-                SRCCOPY,
-            );
-        }
+        let place = RECT {
+            left,
+            top: top + LABEL,
+            right: left + small(width),
+            bottom: top + LABEL + small(height),
+        };
+        self.canvas.picture(place, pixels, width, height);
     }
 
     /// The sheet as PNG, only as high as the first `pictures` need.

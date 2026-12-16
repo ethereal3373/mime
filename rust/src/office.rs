@@ -205,100 +205,124 @@ impl Value {
     }
 }
 
+/// The arguments of a request, as Office wants them: the last one first.
+struct Arguments {
+    list: Vec<Variant>,
+    /// `list` points to these texts. They are freed together, after the request.
+    _texts: Vec<BSTR>,
+}
+
+impl Arguments {
+    fn new(args: &[Arg]) -> Arguments {
+        let (mut list, mut texts) = (Vec::new(), Vec::new());
+        for arg in args.iter().rev() {
+            let (kind, value) = match arg {
+                Arg::Int(number) => (VT_I4, u64::from(*number as u32)),
+                Arg::Text(text) => {
+                    let text = BSTR::from(*text);
+                    let place = text.as_ptr() as u64;
+                    texts.push(text); // (the letters stay where they are)
+                    (VT_BSTR, place)
+                }
+            };
+            list.push(Variant {
+                kind,
+                value: [value, 0],
+                ..Default::default()
+            });
+        }
+        Arguments {
+            list,
+            _texts: texts,
+        }
+    }
+
+    /// Valid as long as `self` is there.
+    fn for_office(&mut self) -> DISPPARAMS {
+        let list = match self.list.is_empty() {
+            true => std::ptr::null_mut(),
+            false => self.list.as_mut_ptr().cast(),
+        };
+        DISPPARAMS {
+            rgvarg: list,
+            rgdispidNamedArgs: std::ptr::null_mut(),
+            cArgs: self.list.len() as u32,
+            cNamedArgs: 0,
+        }
+    }
+}
+
 /// Get a property or call a method by name.
 pub struct Dispatch(IDispatch);
 
 impl Dispatch {
+    /// Office's number for a name.
+    fn number_of(&self, name: &str) -> windows::core::Result<i32> {
+        let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
+        let names = [PCWSTR(wide.as_ptr())];
+        let mut number = 0i32;
+        unsafe {
+            self.0
+                .GetIDsOfNames(&GUID::zeroed(), names.as_ptr(), 1, 0, &mut number)
+        }?;
+        Ok(number)
+    }
+
+    /// One request. Its answer must be read with `unwrap`, which frees it.
+    fn ask(
+        &self,
+        number: i32,
+        flags: DISPATCH_FLAGS,
+        arguments: &mut Arguments,
+    ) -> windows::core::Result<Variant> {
+        let mut result = Variant::default();
+        let mut error = EXCEPINFO::default(); // (frees its own texts when dropped)
+        unsafe {
+            self.0.Invoke(
+                number,
+                &GUID::zeroed(),
+                0,
+                flags,
+                &arguments.for_office(),
+                Some(std::ptr::from_mut(&mut result).cast::<VARIANT>()),
+                Some(&mut error),
+                None,
+            )
+        }?;
+        Ok(result)
+    }
+
     fn invoke(
         &self,
         name: &str,
         flags: DISPATCH_FLAGS,
         args: &[Arg],
     ) -> Result<Value, OfficeError> {
-        let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
-        let names = [PCWSTR(wide.as_ptr())];
-        let mut dispid = 0i32;
-        if let Err(error) = unsafe {
-            self.0
-                .GetIDsOfNames(&GUID::zeroed(), names.as_ptr(), 1, 0, &mut dispid)
-        } {
-            return Err(OfficeError(format!(
-                "Office doesn't know '{name}' (error {:#x}).",
-                error.code().0 as u32
-            )));
-        }
-        // Office wants the arguments last-first. The strings stay alive (and
-        // are freed) here, after the request.
-        let strings: Vec<Option<BSTR>> = args
-            .iter()
-            .map(|arg| {
-                if let Arg::Text(text) = arg {
-                    Some(BSTR::from(*text))
-                } else {
-                    None
-                }
-            })
-            .collect();
-        let mut arguments: Vec<Variant> = args
-            .iter()
-            .zip(&strings)
-            .rev()
-            .map(|(arg, string)| match arg {
-                Arg::Int(number) => Variant {
-                    kind: VT_I4,
-                    value: [*number as u32 as u64, 0],
-                    ..Default::default()
-                },
-                Arg::Text(_) => Variant {
-                    kind: VT_BSTR,
-                    value: [string.as_ref().unwrap().as_ptr() as u64, 0],
-                    ..Default::default()
-                },
-            })
-            .collect();
-        let params = DISPPARAMS {
-            rgvarg: if arguments.is_empty() {
-                std::ptr::null_mut()
-            } else {
-                arguments.as_mut_ptr() as *mut VARIANT
-            },
-            rgdispidNamedArgs: std::ptr::null_mut(),
-            cArgs: arguments.len() as u32,
-            cNamedArgs: 0,
-        };
-        let mut result = Variant::default();
-        let mut outcome = Ok(());
+        let code = |error: &windows::core::Error| error.code().0;
+        let number = self.number_of(name).map_err(|error| {
+            let code = code(&error);
+            OfficeError(format!("Office doesn't know '{name}' (error {code:#x})."))
+        })?;
+        let mut arguments = Arguments::new(args);
+        // Office says "busy" now and then: up to 5 seconds that is worth waiting for.
         for _ in 0..20 {
-            // Office says "busy" now and then
-            let mut error = EXCEPINFO::default();
-            outcome = unsafe {
-                self.0.Invoke(
-                    dispid,
-                    &GUID::zeroed(),
-                    0,
-                    flags,
-                    &params,
-                    Some(&mut result as *mut Variant as *mut VARIANT),
-                    Some(&mut error),
-                    None,
-                )
-            };
-            // (EXCEPINFO frees its own strings when dropped)
-            match &outcome {
-                Err(error) if error.code().0 == RPC_E_CALL_REJECTED => {
-                    sleep(Duration::from_millis(250))
+            match self.ask(number, flags, &mut arguments) {
+                Ok(result) => return Ok(unwrap(result)),
+                Err(error) if code(&error) == RPC_E_CALL_REJECTED => {
+                    sleep(Duration::from_millis(250));
                 }
-                _ => break,
+                Err(error) => {
+                    let code = code(&error);
+                    return Err(OfficeError(format!(
+                        "Office could not do '{name}' (error {code:#x})."
+                    )));
+                }
             }
         }
-        drop(strings);
-        match outcome {
-            Err(error) if error.code().0 == RPC_E_CALL_REJECTED => Err(OfficeError(
-                "Office is busy or showing a pop-up and refused the request. Ask the user to look at the app.".into(),
-            )),
-            Err(error) => Err(OfficeError(format!("Office could not do '{name}' (error {:#x}).", error.code().0 as u32))),
-            Ok(()) => Ok(unwrap(result)),
-        }
+        Err(OfficeError(
+            "Office is busy or showing a pop-up and refused the request. Ask the user to look at the app."
+                .into(),
+        ))
     }
 
     pub fn get(&self, name: &str) -> Result<Value, OfficeError> {

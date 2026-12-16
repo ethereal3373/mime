@@ -9,6 +9,7 @@
 use std::collections::VecDeque;
 use std::io::Read;
 use std::os::windows::io::AsRawHandle;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -115,7 +116,7 @@ impl Programs {
             state.desktop = Some(Arc::new(Desktop::create()?));
         }
         let desktop = state.desktop.as_ref().expect("made above");
-        let (mut reader, writer) = std::io::pipe().map_err(|error| error.to_string())?;
+        let (reader, writer) = std::io::pipe().map_err(|error| error.to_string())?;
         let nothing = std::fs::File::open("NUL").map_err(|error| error.to_string())?;
         let started = Arc::new(hidden::start(
             desktop,
@@ -133,45 +134,16 @@ impl Programs {
 
         state.last_id += 1;
         let id = state.last_id;
-        // Waits (0% CPU) until the program and all it started have ended.
-        let programs = Arc::clone(self);
-        let waiting = Arc::clone(&started);
-        let thread = std::thread::Builder::new()
-            .name("program end".into())
-            .stack_size(64 * 1024);
-        if let Err(error) = thread.spawn(move || {
-            waiting.job.wait_until_empty();
-            programs.ended(id, &waiting);
-        }) {
+        if let Err(error) = self.watch_for_end(id, Arc::clone(&started)) {
             started.job.end();
             return Err(error.to_string());
         }
-
-        // Keeps the last part of what it prints.
-        let output = Arc::new(Mutex::new(VecDeque::new()));
-        let kept = Arc::clone(&output);
-        let _ = std::thread::Builder::new()
-            .name("program output".into())
-            .stack_size(64 * 1024)
-            .spawn(move || {
-                let mut part = [0u8; 4096];
-                while let Ok(count @ 1..) = reader.read(&mut part) {
-                    let mut kept = kept.lock().unwrap_or_else(|p| p.into_inner());
-                    kept.extend(&part[..count]);
-                    let too_many = kept.len().saturating_sub(OUTPUT_KEPT);
-                    kept.drain(..too_many);
-                }
-            });
+        let output = keep_output(reader);
 
         // (Should it have ended already, `ended` waits for us to let go of the state.)
         state.programs.push(Program {
             id,
-            name: launch
-                .program
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned(),
+            name: name_of(&launch.program),
             folder: launch.folder.display().to_string(),
             chromium: launch.chromium,
             launch: launch.clone(),
@@ -183,6 +155,19 @@ impl Programs {
             output,
         });
         Ok(id)
+    }
+
+    /// A thread that waits (0% CPU) until the program and all it started have ended.
+    fn watch_for_end(self: &Arc<Self>, id: u64, started: Arc<Started>) -> std::io::Result<()> {
+        let programs = Arc::clone(self);
+        let thread = std::thread::Builder::new()
+            .name("program end".into())
+            .stack_size(64 * 1024);
+        thread.spawn(move || {
+            started.job.wait_until_empty();
+            programs.ended(id, &started);
+        })?;
+        Ok(())
     }
 
     /// Nothing of program `id` runs any more.
@@ -483,4 +468,29 @@ impl State {
             );
         }
     }
+}
+
+fn name_of(program: &Path) -> String {
+    let name = program.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
+}
+
+/// A thread that keeps the last part of what a program prints, until it ends.
+fn keep_output(mut reader: std::io::PipeReader) -> Arc<Mutex<VecDeque<u8>>> {
+    let output = Arc::new(Mutex::new(VecDeque::new()));
+    let kept = Arc::clone(&output);
+    let thread = std::thread::Builder::new()
+        .name("program output".into())
+        .stack_size(64 * 1024);
+    // (without the thread, the program runs all the same; its words are just lost)
+    let _ = thread.spawn(move || {
+        let mut part = [0u8; 4096];
+        while let Ok(count @ 1..) = reader.read(&mut part) {
+            let mut kept = kept.lock().unwrap_or_else(|p| p.into_inner());
+            kept.extend(&part[..count]);
+            let too_many = kept.len().saturating_sub(OUTPUT_KEPT);
+            kept.drain(..too_many);
+        }
+    });
+    output
 }

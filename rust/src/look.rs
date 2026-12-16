@@ -455,11 +455,15 @@ impl Canvas {
         }
     }
 
-    /// Put pixels (blue, green, red, unused; the top row first) into a place of their size.
+    /// Put pixels (blue, green, red, unused; the top row first) into a place, made to fit.
     pub fn picture(&mut self, place: RECT, pixels: &[u8], width: i32, height: i32) {
         assert!(pixels.len() >= width as usize * height as usize * 4);
         // SAFETY: `pixels` holds everything the header describes (checked above).
         unsafe {
+            if (width, height) != (place.right - place.left, place.bottom - place.top) {
+                SetStretchBltMode(self.dc, HALFTONE); // smooth when shrinking
+                let _ = SetBrushOrgEx(self.dc, 0, 0, None);
+            }
             StretchDIBits(
                 self.dc,
                 place.left,

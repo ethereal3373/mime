@@ -153,6 +153,10 @@ impl Output {
         let _ = out.flush();
     }
 
+    fn answer(&self, id: Value, result: Value) {
+        self.send(json!({"jsonrpc": "2.0", "id": id, "result": result}));
+    }
+
     fn error(&self, id: Value, code: i64, text: &str) {
         self.send(json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": text}}));
     }
@@ -222,150 +226,146 @@ impl Server {
     }
 
     fn handle(&self, message: Value, output: &Output, calls: &mpsc::Sender<(Value, Value)>) {
-        let Some(object) = message.as_object() else {
-            output.error(Value::Null, INVALID_REQUEST, "Invalid request");
+        let invalid = |id: Value| output.error(id, INVALID_REQUEST, "Invalid request");
+        let Some(message) = message.as_object() else {
+            return invalid(Value::Null);
+        };
+        let id = message.get("id").cloned();
+        let Some(method) = message.get("method").and_then(Value::as_str) else {
+            // (an answer to us needs none, though we never ask anything)
+            if !message.contains_key("result") && !message.contains_key("error") {
+                invalid(id.unwrap_or(Value::Null));
+            }
             return;
         };
-        let Some(method) = object.get("method").and_then(Value::as_str) else {
-            if !(object.contains_key("result") || object.contains_key("error")) {
-                output.error(
-                    object.get("id").cloned().unwrap_or(Value::Null),
-                    INVALID_REQUEST,
-                    "Invalid request",
-                );
-            } // else: an answer to us, but we never ask anything
-            return;
-        };
-        let Some(id) = object.get("id").cloned() else {
+        let params = message.get("params").filter(|params| params.is_object());
+        let params = params.cloned().unwrap_or(json!({}));
+        let Some(id) = id else {
             if method == "notifications/cancelled" {
-                let wanted = &object.get("params").unwrap_or(&Value::Null)["requestId"];
-                unfinished_calls()
-                    .iter_mut()
-                    .filter(|(id, _)| id == wanted)
-                    .for_each(|(_, cancelled)| *cancelled = true);
+                cancel(&params["requestId"]);
             }
             return; // a notification: nothing to answer
         };
-        let params = object
-            .get("params")
-            .filter(|params| params.is_object())
-            .cloned()
-            .unwrap_or(json!({}));
         match method {
-            "initialize" => {
-                let asked = params
-                    .get("protocolVersion")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                let version = if PROTOCOL_VERSIONS.contains(&asked) {
-                    asked
-                } else {
-                    PROTOCOL_VERSIONS[PROTOCOL_VERSIONS.len() - 1]
-                };
-                output.send(json!({"jsonrpc": "2.0", "id": id, "result": {
-                    "protocolVersion": version,
-                    "capabilities": {"tools": {"listChanged": false}},
-                    "serverInfo": {"name": self.name, "version": self.version},
-                    "instructions": self.instructions}}));
-            }
-            "ping" => output.send(json!({"jsonrpc": "2.0", "id": id, "result": {}})),
-            "tools/list" => {
-                output.send(json!({"jsonrpc": "2.0", "id": id, "result": {"tools": self.tools}}))
-            }
-            "tools/call" => {
-                let name = params
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                let quick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    (self.quick)(name, &params["arguments"])
-                }));
-                match quick.unwrap_or_else(|_| Some("{}".into())) {
-                    Some(text) => output.send(json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": text}]}})),
-                    None => {
-                        unfinished_calls().push((id.clone(), false));
-                        let _ = calls.send((id, params));
-                    }
+            "initialize" => output.answer(id, self.hello(&params)),
+            "ping" => output.answer(id, json!({})),
+            "tools/list" => output.answer(id, json!({"tools": self.tools})),
+            "tools/call" => match self.quick_answer(&params) {
+                Some(text) => {
+                    output.answer(id, json!({"content": [{"type": "text", "text": text}]}));
                 }
-            }
+                None => {
+                    unfinished_calls().push((id.clone(), false));
+                    let _ = calls.send((id, params));
+                }
+            },
             other => output.error(id, METHOD_NOT_FOUND, &format!("Method not found: {other}")),
         }
+    }
+
+    fn hello(&self, params: &Value) -> Value {
+        let asked = params["protocolVersion"].as_str().unwrap_or_default();
+        let newest = PROTOCOL_VERSIONS[PROTOCOL_VERSIONS.len() - 1];
+        let known = PROTOCOL_VERSIONS.contains(&asked);
+        json!({
+            "protocolVersion": if known { asked } else { newest },
+            "capabilities": {"tools": {"listChanged": false}},
+            "serverInfo": {"name": self.name, "version": self.version},
+            "instructions": self.instructions,
+        })
+    }
+
+    /// The answer, if this is a question of Claude Code's hook. (If that fails, the hook
+    /// must not stand in the way: "{}" means "go on".)
+    fn quick_answer(&self, params: &Value) -> Option<String> {
+        let name = params["name"].as_str().unwrap_or_default();
+        let ask = || (self.quick)(name, &params["arguments"]);
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(ask))
+            .unwrap_or_else(|_| Some("{}".into()))
+    }
+}
+
+/// The user pressed Esc: the call with this id shouldn't be done any more.
+fn cancel(id: &Value) {
+    for (call, cancelled) in unfinished_calls().iter_mut() {
+        *cancelled |= call == id;
     }
 }
 
 /// Run one tool call (on the worker thread) and turn its answer into MCP's form.
 fn call(tools: &[Value], handler: &Handler, params: &Value) -> Value {
-    let name = params
-        .get("name")
-        .and_then(Value::as_str)
-        .unwrap_or("None")
-        .to_string();
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-        || -> Result<Answer, ToolError> {
-            let tool = tools
-                .iter()
-                .find(|tool| tool["name"] == name.as_str())
-                .ok_or_else(|| ToolError(format!("Unknown tool: {name}")))?;
-            let empty = json!({});
-            let arguments = match params.get("arguments") {
-                None | Some(Value::Null) => &empty,
-                Some(value) => value,
-            };
-            let arguments = arguments
-                .as_object()
-                .ok_or_else(|| ToolError("The arguments must be an object.".into()))?;
-            let schema = &tool["inputSchema"];
-            let required: Vec<&str> = schema["required"]
-                .as_array()
-                .map(|list| list.iter().filter_map(Value::as_str).collect())
-                .unwrap_or_default();
-            let missing: Vec<&str> = required
-                .iter()
-                .copied()
-                .filter(|key| !arguments.contains_key(*key))
-                .collect();
-            if !missing.is_empty() {
-                return Err(ToolError(format!(
-                    "Missing argument(s) for {name}: {}",
-                    missing.join(", ")
-                )));
-            }
-            let mut values = Map::new();
-            if let Some(properties) = schema["properties"].as_object() {
-                for (key, property) in properties {
-                    if let Some(value) = arguments.get(key) {
-                        values.insert(key.clone(), convert(key, value, property)?);
-                    }
-                }
-            }
-            handler(&name, &values)
-        },
-    ));
-    match outcome {
-        Ok(Ok(Answer::Image(png))) => {
-            json!({"content": [{"type": "image", "data": base64(&png), "mimeType": "image/png"}]})
-        }
-        Ok(Ok(Answer::ImageWithNote(png, note))) => json!({"content": [
-            {"type": "image", "data": base64(&png), "mimeType": "image/png"}, {"type": "text", "text": note}]}),
-        Ok(Ok(Answer::Text(text))) => {
-            json!({"content": [{"type": "text", "text": text}], "structuredContent": {"result": text}})
-        }
-        Ok(Ok(Answer::Data(data))) => json!({
-            "content": [{"type": "text", "text": serde_json::to_string_pretty(&data).unwrap_or_default()}],
-            "structuredContent": data}),
-        Ok(Err(ToolError(text))) => {
-            json!({"content": [{"type": "text", "text": text}], "isError": true})
-        }
-        Err(panic) => {
+    let name = params["name"].as_str().unwrap_or("None");
+    let run = || {
+        let tool = tools.iter().find(|tool| tool["name"] == name);
+        let tool = tool.ok_or_else(|| ToolError(format!("Unknown tool: {name}")))?;
+        handler(
+            name,
+            &checked(name, &tool["inputSchema"], &params["arguments"])?,
+        )
+    };
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run));
+    outcome.map_or_else(
+        |panic| {
             // A bug: say so, keep serving.
             let reason = panic
                 .downcast_ref::<&str>()
-                .map(|s| s.to_string())
+                .map(|text| text.to_string())
                 .or_else(|| panic.downcast_ref::<String>().cloned())
                 .unwrap_or_else(|| "unexpected error".into());
             eprintln!("mime: {name} failed: {reason}");
-            json!({"content": [{"type": "text", "text": format!("Error executing tool {name}: {reason}")}], "isError": true})
+            in_mcps_form(Err(ToolError(format!(
+                "Error executing tool {name}: {reason}"
+            ))))
+        },
+        in_mcps_form,
+    )
+}
+
+/// The arguments the tool knows, each of the right kind.
+fn checked(name: &str, schema: &Value, arguments: &Value) -> Result<Map<String, Value>, ToolError> {
+    let nothing = Map::new();
+    let arguments = match arguments {
+        Value::Null => &nothing,
+        Value::Object(arguments) => arguments,
+        _ => return Err(ToolError("The arguments must be an object.".into())),
+    };
+    let required = schema["required"].as_array().map_or(&[][..], Vec::as_slice);
+    let missing: Vec<&str> = required
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|key| !arguments.contains_key(*key))
+        .collect();
+    if !missing.is_empty() {
+        let missing = missing.join(", ");
+        return Err(ToolError(format!(
+            "Missing argument(s) for {name}: {missing}"
+        )));
+    }
+    let known = schema["properties"].as_object().unwrap_or(&nothing);
+    let mut values = Map::new();
+    for (key, property) in known {
+        if let Some(value) = arguments.get(key) {
+            values.insert(key.clone(), convert(key, value, property)?);
         }
+    }
+    Ok(values)
+}
+
+fn in_mcps_form(answer: Result<Answer, ToolError>) -> Value {
+    let picture =
+        |png: &[u8]| json!({"type": "image", "data": base64(png), "mimeType": "image/png"});
+    let words = |text: &str| json!({"type": "text", "text": text});
+    match answer {
+        Ok(Answer::Image(png)) => json!({"content": [picture(&png)]}),
+        Ok(Answer::ImageWithNote(png, note)) => json!({"content": [picture(&png), words(&note)]}),
+        Ok(Answer::Text(text)) => {
+            json!({"content": [words(&text)], "structuredContent": {"result": text}})
+        }
+        Ok(Answer::Data(data)) => {
+            let text = serde_json::to_string_pretty(&data).unwrap_or_default();
+            json!({"content": [words(&text)], "structuredContent": data})
+        }
+        Err(ToolError(text)) => json!({"content": [words(&text)], "isError": true}),
     }
 }
 
