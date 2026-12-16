@@ -72,10 +72,10 @@ def main():
 
     before = user32.GetForegroundWindow()
     if len(sys.argv) > 1:
-        rust.SERVERS["frame"] = [str(Path(sys.argv[1]).resolve()), "serve"]
+        rust.PROGRAMS["frame"] = Path(sys.argv[1]).resolve()
     else:
         rust.build_for_tests()
-        rust.SERVERS["frame"] = [str(rust.TEST_EXE), "serve"]
+        rust.PROGRAMS["frame"] = rust.TEST_EXE
     os.environ["MIME_TEST_BUTTONS"] = str(rust.ROOT / "scratch" / "test-settings-buttons.json")
     rust.write_config({"preview": "hotkey_only", "allow": []})
     mime = rust.Running("frame")

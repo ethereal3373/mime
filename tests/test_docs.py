@@ -1,5 +1,6 @@
 """
-test_docs.py - the documents fit together, and fit the program.
+test_docs.py - the documents fit together, and fit the program. And the tests that need a
+real screen, which GitHub can't run, at least use only names that exist.
 
   - every link from one file of the project to another leads somewhere;
   - the version is the same everywhere;
@@ -8,10 +9,13 @@ test_docs.py - the documents fit together, and fit the program.
 Run:  .venv\\Scripts\\python.exe -m tests.test_docs
 """
 
+import ast
+import importlib
 import json
 import re
 import subprocess
 import sys
+import types
 
 from tests.support.checks import Checks
 from tests.support.server import ROOT
@@ -22,8 +26,33 @@ def anchor(heading):
     return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
 
 
+def missing_names():
+    """What the tests and tools ask of our own modules, but isn't there."""
+    missing = []
+    for file in [*(ROOT / "tests").glob("*.py"), *(ROOT / "tests/support").glob("*.py"), *(ROOT / "tools").glob("*.py")]:
+        tree, modules = ast.parse(file.read_text(encoding="utf-8")), {}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "tests":
+                home = importlib.import_module(node.module)
+                for name in node.names:
+                    try:
+                        found = getattr(home, name.name, None) or importlib.import_module(f"{node.module}.{name.name}")
+                    except ImportError:
+                        missing.append(f"{file.name}: {node.module}.{name.name}")
+                        continue
+                    if isinstance(found, types.ModuleType):
+                        modules[name.asname or name.name] = found
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in modules \
+                    and not hasattr(modules[node.value.id], node.attr):
+                missing.append(f"{file.name}:{node.lineno}: {node.value.id}.{node.attr}")
+    return missing
+
+
 def main():
     check = Checks()
+    missing = missing_names()
+    check("the tests and tools use only names that exist", not missing, missing)
     files = [ROOT / name for name in subprocess.run(["git", "ls-files", "*.md"], cwd=ROOT, capture_output=True, text=True).stdout.split("\n") if name]
     broken = []
     for file in files:
