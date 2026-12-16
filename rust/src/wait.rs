@@ -225,187 +225,260 @@ pub fn part_of(
     }
 }
 
+const FAILED: &str = "The picture failed (the window may just have closed).";
+
 pub fn wait(safety: &Safety, window: &Window, wish: &Wish) -> Result<Answer, String> {
     if !(wish.seconds > 0.0 && wish.seconds <= LONGEST) {
         return Err(format!(
             "seconds must be more than 0 and at most {LONGEST}."
         ));
     }
-    let (started, limit) = (Instant::now(), Duration::from_secs_f64(wish.seconds));
-    let after = || format!("after {:.1} seconds", started.elapsed().as_secs_f64());
+    let started = Instant::now();
     (window.check)()?;
-    const FAILED: &str = "The picture failed (the window may just have closed).";
-    let first = loop {
-        if let Some(first) = picture::steady(window.take) {
-            break first;
-        }
-        // A program that is loading often doesn't react at first: that is worth waiting for.
-        let why = picture::why_not(window.hwnd, FAILED);
-        if why == FAILED || safety.is_stopped() || mcp::call_is_over() || started.elapsed() >= limit
-        {
-            return Err(if safety.is_stopped() {
-                safety.stopped_refusal()
-            } else {
-                why
-            });
-        }
-        nap(safety, PAUSE.0);
-    };
-    let wanted_part = part_of(&wish.part, &first)?;
-    let seen = last_seen(window.hwnd);
-    let known = seen.is_some();
-    let (last_picture, title, family) = seen.unwrap_or_else(|| {
-        (
-            first.clone(),
-            win32::window_text(window.hwnd),
-            (window.family)().into_iter().map(win32::id_of).collect(),
-        )
-    });
-    // what the next look is compared with, and since when it has looked like that
-    let (mut reference, mut since) = (
-        if wish.until_still {
-            first
-        } else {
-            last_picture
-        },
-        Instant::now(),
-    );
-    let dpi = look::dpi_of(window.hwnd);
-    let answer_with = |pixels: &Pixels, mut note: String| {
-        let png = picture::encode_png(&pixels.0, pixels.1, pixels.2);
-        remember(window.hwnd, &png, &(window.family)());
-        if window.hidden && play::one_colour(&pixels.0, pixels.1, pixels.2) {
-            note = format!("{note} {}", play::blank_note(window.hwnd));
-        }
-        Ok(Answer::ImageWithNote(png, note))
-    };
-    let mut looks = 0;
+    let first = first_picture(safety, window, started, wish)?;
+    let mut waiting = Waiting::new(safety, window, wish, started, first)?;
     loop {
+        if let Some(answer) = waiting.window_news()? {
+            return Ok(answer);
+        }
+        let look_started = Instant::now();
+        let found = match (window.take)() {
+            Some(now) if wish.until_still => waiting.is_still(now),
+            Some(now) => waiting.has_changed(now),
+            None => waiting.no_picture(),
+        };
+        let cost = look_started.elapsed();
+        if let Some(answer) = found.or_else(|| waiting.time_is_up()) {
+            return Ok(answer);
+        }
+        waiting.looks += 1;
+        let pause = (cost * 20).clamp(PAUSE.0, PAUSE.1);
+        nap(safety, pause.min(waiting.time_left()));
+    }
+}
+
+/// A program that is loading often doesn't react at first: that is worth waiting for.
+fn first_picture(
+    safety: &Safety,
+    window: &Window,
+    started: Instant,
+    wish: &Wish,
+) -> Result<Pixels, String> {
+    loop {
+        if let Some(first) = picture::steady(window.take) {
+            return Ok(first);
+        }
         if safety.is_stopped() {
             return Err(safety.stopped_refusal());
+        }
+        let why = picture::why_not(window.hwnd, FAILED);
+        if why == FAILED || mcp::call_is_over() || started.elapsed().as_secs_f64() >= wish.seconds {
+            return Err(why);
+        }
+        nap(safety, PAUSE.0);
+    }
+}
+
+/// A wait under way.
+struct Waiting<'a> {
+    safety: &'a Safety,
+    window: &'a Window<'a>,
+    wish: &'a Wish,
+    started: Instant,
+    /// Only this part counts.
+    part: Option<Area>,
+    dpi: i32,
+    /// Claude had a picture of this window before.
+    known: bool,
+    /// The title and the program's windows (their numbers) Claude knows.
+    title: String,
+    family: Vec<i64>,
+    /// What the next look is compared with, and since when it has looked like that.
+    reference: Pixels,
+    since: Instant,
+    /// How often Mime has looked, without the look that is going on.
+    looks: u32,
+}
+
+impl<'a> Waiting<'a> {
+    fn new(
+        safety: &'a Safety,
+        window: &'a Window,
+        wish: &'a Wish,
+        started: Instant,
+        first: Pixels,
+    ) -> Result<Waiting<'a>, String> {
+        let part = part_of(&wish.part, &first)?;
+        let seen = last_seen(window.hwnd);
+        let known = seen.is_some();
+        let (last_picture, title, family) = seen.unwrap_or_else(|| {
+            let family = (window.family)().into_iter().map(win32::id_of).collect();
+            (first.clone(), win32::window_text(window.hwnd), family)
+        });
+        Ok(Waiting {
+            safety,
+            window,
+            wish,
+            started,
+            part,
+            dpi: look::dpi_of(window.hwnd),
+            known,
+            title,
+            family,
+            reference: if wish.until_still {
+                first
+            } else {
+                last_picture
+            },
+            since: Instant::now(),
+            looks: 0,
+        })
+    }
+
+    fn after(&self) -> String {
+        format!("after {:.1} seconds", self.started.elapsed().as_secs_f64())
+    }
+
+    fn time_left(&self) -> Duration {
+        Duration::from_secs_f64(self.wish.seconds).saturating_sub(self.started.elapsed())
+    }
+
+    /// The picture and a sentence about it. Claude has seen it then.
+    fn answer(&self, pixels: &Pixels, note: String) -> Answer {
+        let png = picture::encode_png(&pixels.0, pixels.1, pixels.2);
+        let note = match self.is_blank(pixels) {
+            true => format!("{note} {}", play::blank_note(self.window.hwnd)),
+            false => note,
+        };
+        let answer = Answer::ImageWithNote(png, note);
+        self.window.remember(&answer);
+        answer
+    }
+
+    fn is_blank(&self, pixels: &Pixels) -> bool {
+        self.window.hidden && play::one_colour(&pixels.0, pixels.1, pixels.2)
+    }
+
+    /// What ends every wait: the window closed, or its program opened another one. An
+    /// error if the user stopped Mime, cancelled, or no longer allows the window.
+    fn window_news(&self) -> Result<Option<Answer>, String> {
+        let window = self.window;
+        if self.safety.is_stopped() {
+            return Err(self.safety.stopped_refusal());
         }
         if mcp::call_is_over() {
             return Err("Cancelled.".into());
         }
         if !win32::is_window(window.hwnd) {
-            let why = if window.hidden {
-                " list_programs shows whether the program ended, and what it printed."
-            } else {
-                ""
+            let more = match window.hidden {
+                true => " list_programs shows whether the program ended, and what it printed.",
+                false => "",
             };
-            return Ok(Answer::Text(format!("The window closed {}.{why}", after())));
+            let text = format!("The window closed {}.{more}", self.after());
+            return Ok(Some(Answer::Text(text)));
         }
         (window.check)()?;
         let is_new = |&hwnd: &HWND| {
             hwnd != window.hwnd
-                && !family.contains(&win32::id_of(hwnd))
+                && !self.family.contains(&win32::id_of(hwnd))
                 && !win32::window_text(hwnd).is_empty()
         };
-        if let Some(new) = (window.family)().into_iter().find(is_new) {
-            remember_family(window);
-            return Ok(Answer::Text(format!(
-                "The program opened another window {}: window_id {}, title {:?}. Look at it with screenshot_window.",
-                after(),
-                win32::id_of(new),
-                win32::window_text(new)
-            )));
+        let Some(new) = (window.family)().into_iter().find(is_new) else {
+            return Ok(None);
+        };
+        remember_family(window);
+        Ok(Some(Answer::Text(format!(
+            "The program opened another window {}: window_id {}, title {:?}. Look at it with screenshot_window.",
+            self.after(),
+            win32::id_of(new),
+            win32::window_text(new)
+        ))))
+    }
+
+    fn difference_to(&self, now: &Pixels) -> Option<Change> {
+        let part = self.part.or_else(|| inner_area(self.window.hwnd));
+        difference(&self.reference, now, part, self.dpi)
+    }
+
+    /// until="still": has it looked the same long enough?
+    fn is_still(&mut self, now: Pixels) -> Option<Answer> {
+        if self.difference_to(&now).is_some() {
+            (self.reference, self.since) = (now, Instant::now());
+            return None;
         }
-        let look_started = Instant::now();
-        let now = (window.take)();
-        let cost = look_started.elapsed();
-        looks += 1;
-        if let Some(now) = now {
-            let part = wanted_part.or_else(|| inner_area(window.hwnd));
-            let new_title = || {
-                (!wish.until_still && wanted_part.is_none())
-                    .then(|| win32::window_text(window.hwnd))
-                    .filter(|now| *now != title)
-            };
-            let change = difference(&reference, &now, part, dpi);
-            if wish.until_still {
-                if change.is_some() {
-                    (reference, since) = (now, Instant::now());
-                } else if since.elapsed() >= STILL {
-                    return answer_with(
-                        &now,
-                        format!("It has looked the same for a second now ({}).", after()),
-                    );
-                }
-            } else if change.is_some() || new_title().is_some() {
-                // Perhaps half drawn, or just closing: only what is still there a moment later counts.
-                let when = if looks == 1 {
-                    "before this wait began (compared with your last picture)".into()
-                } else {
-                    after()
-                };
-                nap(safety, SECOND_LOOK);
-                let steady = picture::steady(window.take);
-                if let Some(steady) = steady.filter(|_| {
-                    win32::is_window(window.hwnd) && !safety.is_stopped() && !mcp::call_is_over()
-                }) {
-                    let what = match (new_title(), difference(&reference, &steady, part, dpi)) {
-                        (Some(title), _) => {
-                            Some(format!("The window's title changed to {title:?}"))
-                        }
-                        (None, Some(Change::Size)) => Some("The window's size changed".to_string()),
-                        (
-                            None,
-                            Some(Change::Inside(Area {
-                                x,
-                                y,
-                                width,
-                                height,
-                            })),
-                        ) => Some(format!(
-                            "It changed, within x {x} to {}, y {y} to {}",
-                            x + width,
-                            y + height
-                        )),
-                        (None, None) => None,
-                    };
-                    if let Some(what) = what {
-                        return answer_with(&steady, format!("{what}, {when}."));
-                    }
-                }
-            }
-        } else {
-            since = Instant::now(); // (no picture: that isn't "looks the same")
-            if started.elapsed() >= limit && picture::why_not(window.hwnd, FAILED) != FAILED {
-                return answer_with(
-                    &reference,
-                    format!("{} This is how it looked before.", picture::NO_REACTION),
-                );
+        (self.since.elapsed() >= STILL).then(|| {
+            let note = format!(
+                "It has looked the same for a second now ({}).",
+                self.after()
+            );
+            self.answer(&now, note)
+        })
+    }
+
+    /// until="change": does it look different from Claude's last picture?
+    fn has_changed(&mut self, now: Pixels) -> Option<Answer> {
+        self.what_changed(&now)?;
+        // Perhaps it is in the middle of something, or just closing: only what is still
+        // there a moment later counts.
+        let when = match self.looks {
+            0 => "before this wait began (compared with your last picture)".into(),
+            _ => self.after(),
+        };
+        nap(self.safety, SECOND_LOOK);
+        let steady = picture::steady(self.window.take)?;
+        let gone = !win32::is_window(self.window.hwnd);
+        if gone || self.safety.is_stopped() || mcp::call_is_over() {
+            return None; // (window_news says so)
+        }
+        let what = self.what_changed(&steady)?;
+        Some(self.answer(&steady, format!("{what}, {when}.")))
+    }
+
+    fn what_changed(&self, now: &Pixels) -> Option<String> {
+        if self.part.is_none() {
+            let title = win32::window_text(self.window.hwnd);
+            if title != self.title {
+                return Some(format!("The window's title changed to {title:?}"));
             }
         }
-        if started.elapsed() >= limit {
-            let seconds = wish.seconds;
-            return if wish.until_still {
-                answer_with(
-                    &reference,
-                    format!(
-                        "It was still changing after {seconds} seconds; this is how it looked last. If something in it always moves, watch only the part you need."
-                    ),
-                )
-            } else {
-                let note = format!(
-                    "Nothing changed in {seconds} seconds. Wait again, or look for what it needs."
-                );
-                // Claude has this picture already; but say it if it is blank
-                let blank =
-                    window.hidden && play::one_colour(&reference.0, reference.1, reference.2);
-                if known && !blank {
-                    Ok(Answer::Text(note))
-                } else {
-                    answer_with(&reference, note)
-                }
-            };
+        Some(match self.difference_to(now)? {
+            Change::Size => "The window's size changed".into(),
+            Change::Inside(area) => {
+                let (right, bottom) = (area.x + area.width, area.y + area.height);
+                let (left, top) = (area.x, area.y);
+                format!("It changed, within x {left} to {right}, y {top} to {bottom}")
+            }
+        })
+    }
+
+    /// No picture: the program is busy, or the window is just closing.
+    fn no_picture(&mut self) -> Option<Answer> {
+        self.since = Instant::now(); // (that isn't "looks the same")
+        let is_busy = || picture::why_not(self.window.hwnd, FAILED) != FAILED;
+        (self.time_left().is_zero() && is_busy()).then(|| {
+            let note = format!("{} This is how it looked before.", picture::NO_REACTION);
+            self.answer(&self.reference, note)
+        })
+    }
+
+    fn time_is_up(&self) -> Option<Answer> {
+        if !self.time_left().is_zero() {
+            return None;
         }
-        nap(
-            safety,
-            (cost * 20)
-                .clamp(PAUSE.0, PAUSE.1)
-                .min(limit.saturating_sub(started.elapsed())),
-        );
+        let seconds = self.wish.seconds;
+        if self.wish.until_still {
+            let note = format!(
+                "It was still changing after {seconds} seconds; this is how it looked last. If something in it always moves, watch only the part you need."
+            );
+            return Some(self.answer(&self.reference, note));
+        }
+        let note =
+            format!("Nothing changed in {seconds} seconds. Wait again, or look for what it needs.");
+        // Claude has this picture already; but it should hear it if it is blank.
+        if self.known && !self.is_blank(&self.reference) {
+            return Some(Answer::Text(note));
+        }
+        Some(self.answer(&self.reference, note))
     }
 }
 
