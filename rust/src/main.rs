@@ -36,7 +36,7 @@
 //! | preview            | the window to watch Claude, with the STOP button       |
 //! | settings_window, pick | the settings, and what can be chosen there          |
 //! | history, updates   | what Claude did; is there a newer Mime?                |
-//! | look               | how these windows look                                 |
+//! | look, window       | how these windows look; what they have in common       |
 //! | check              | the setup check                                        |
 //!
 //! | Windows            |                                                        |
@@ -74,6 +74,7 @@ mod shortcuts;
 mod updates;
 mod wait;
 mod win32;
+mod window;
 
 /// The version written in Cargo.toml, copied in when the program is built.
 const VERSION: &str = env!("CARGO_PKG_VERSION");

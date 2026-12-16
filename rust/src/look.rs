@@ -8,7 +8,7 @@
 
 use std::time::Instant;
 
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
     DwmSetWindowAttribute,
@@ -17,20 +17,18 @@ use windows::Win32::Graphics::Gdi::{
     BitBlt, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateCompatibleDC, CreateDIBSection,
     CreateFontW, DEFAULT_CHARSET, DIB_RGB_COLORS, DRAW_TEXT_FORMAT, DT_CALCRECT, DT_CENTER,
     DT_EDITCONTROL, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK,
-    DeleteDC, DeleteObject, DrawTextW, GdiFlush, HBITMAP, HDC, HFONT, HGDIOBJ, OUT_DEFAULT_PRECIS,
-    SRCCOPY, SelectObject, SetBkMode, SetTextColor, SetViewportOrgEx, TRANSPARENT,
+    DeleteDC, DeleteObject, DrawTextW, GdiFlush, GetDC, HALFTONE, HBITMAP, HDC, HFONT, HGDIOBJ,
+    OUT_DEFAULT_PRECIS, ReleaseDC, SRCCOPY, SelectObject, SetBkMode, SetBrushOrgEx,
+    SetStretchBltMode, SetTextColor, SetViewportOrgEx, StretchBlt, StretchDIBits, TRANSPARENT,
 };
-use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Controls::{
     SetWindowThemeAttribute, WTA_NONCLIENT, WTA_OPTIONS, WTNCA_NODRAWCAPTION, WTNCA_NODRAWICON,
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DefWindowProcW, HCBT_ACTIVATE, HWND_TOP, KillTimer, MINMAXINFO, PostMessageW,
-    SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer, SetWindowPos, SetWindowsHookExW,
-    SystemParametersInfoW, UnhookWindowsHookEx, WH_CBT, WM_NCLBUTTONDOWN, WM_TIMER,
+    KillTimer, PostMessageW, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SetTimer, SystemParametersInfoW, WM_TIMER,
 };
 use windows::core::{BOOL, w};
 
@@ -118,50 +116,6 @@ pub fn dpi_of(hwnd: HWND) -> i32 {
         return dpi; // the tests look at the windows as on a scaled screen
     }
     unsafe { GetDpiForWindow(hwnd) }.max(96) as i32
-}
-
-/// WM_GETMINMAXINFO: the user can't make the window smaller than this.
-///
-/// # Safety
-/// `lparam` must come from that message.
-pub unsafe fn smallest(lparam: LPARAM, width: i32, height: i32) {
-    let info = unsafe { &mut *(lparam.0 as *mut MINMAXINFO) };
-    info.ptMinTrackSize = POINT {
-        x: width,
-        y: height,
-    };
-}
-
-/// WM_NCLBUTTONDOWN: the user takes the title bar or an edge with the mouse.
-/// Windows moves and sizes the window as always, but it would also make it the
-/// active one, and the keyboard must stay with the program the user works in.
-/// So Windows asks first (a "hook", only for this thread and only until the
-/// mouse button is up), and the answer is no. The taskbar and Alt+Tab still work.
-pub fn frame_pressed(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    unsafe {
-        let _ = SetWindowPos(
-            hwnd,
-            Some(HWND_TOP),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
-        ); // above the others
-        let hook = SetWindowsHookExW(WH_CBT, Some(dont_activate), None, GetCurrentThreadId());
-        let answer = DefWindowProcW(hwnd, WM_NCLBUTTONDOWN, wparam, lparam); // until the button is up
-        if let Ok(hook) = hook {
-            let _ = UnhookWindowsHookEx(hook);
-        }
-        answer
-    }
-}
-
-unsafe extern "system" fn dont_activate(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code == HCBT_ACTIVATE as i32 {
-        return LRESULT(1); // no
-    }
-    unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
 // --- fonts -------------------------------------------------------------------------------
@@ -498,6 +452,53 @@ impl Canvas {
                 };
                 *pixel = mix(*pixel, color, covered * part);
             }
+        }
+    }
+
+    /// Put pixels (blue, green, red, unused; the top row first) into a place of their size.
+    pub fn picture(&mut self, place: RECT, pixels: &[u8], width: i32, height: i32) {
+        assert!(pixels.len() >= width as usize * height as usize * 4);
+        // SAFETY: `pixels` holds everything the header describes (checked above).
+        unsafe {
+            StretchDIBits(
+                self.dc,
+                place.left,
+                place.top,
+                place.right - place.left,
+                place.bottom - place.top,
+                0,
+                0,
+                width,
+                height,
+                Some(pixels.as_ptr().cast()),
+                &picture::header_of(width, height),
+                DIB_RGB_COLORS,
+                SRCCOPY,
+            );
+        }
+    }
+
+    /// Copy what is on the screens now (`source`: in screen pixels) into a place.
+    pub fn copy_of_screen(&mut self, place: RECT, source: RECT) {
+        // SAFETY: the screen's DC is given back right after the copy.
+        unsafe {
+            let screen = GetDC(None); // the whole desktop, all monitors
+            SetStretchBltMode(self.dc, HALFTONE); // smooth when shrinking
+            let _ = SetBrushOrgEx(self.dc, 0, 0, None);
+            let _ = StretchBlt(
+                self.dc,
+                place.left,
+                place.top,
+                place.right - place.left,
+                place.bottom - place.top,
+                Some(screen),
+                source.left,
+                source.top,
+                source.right - source.left,
+                source.bottom - source.top,
+                SRCCOPY,
+            );
+            ReleaseDC(None, screen);
         }
     }
 

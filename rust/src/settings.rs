@@ -16,7 +16,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::config::{self, Settings};
+use crate::config::{self, Preview, Settings};
 use crate::monitors;
 use crate::paths;
 use crate::programs::Programs;
@@ -46,8 +46,7 @@ impl List {
 pub enum Change {
     Add(List, Value),
     Remove(List, Value),
-    /// "when_used", "at_start" or "hotkey_only"
-    Preview(&'static str),
+    Preview(Preview),
     /// Another shortcut key. (hotkeys.rs has already taken it from Windows.)
     Shortcut(For, Shortcut),
     /// Ask once a day whether there is a newer Mime?
@@ -119,10 +118,10 @@ fn changed(text: &str, change: &Change) -> Result<Option<String>, String> {
             }
         }
         Change::Preview(mode) => {
-            if data.get("preview").and_then(Value::as_str) == Some(mode) {
+            if data.get("preview").and_then(Value::as_str) == Some(mode.in_file()) {
                 return Ok(None);
             }
-            data.insert("preview".into(), Value::from(*mode));
+            data.insert("preview".into(), Value::from(mode.in_file()));
         }
         Change::Shortcut(what, shortcut) => {
             let all = Shortcuts::from_config(&data, &mut Vec::new()).with(*what, *shortcut);
@@ -210,7 +209,7 @@ mod tests {
         make(&Change::Add(List::Apps, notes.clone())).unwrap();
         make(&Change::Add(List::Apps, notes.clone())).unwrap(); // twice: still one
         make(&Change::Add(List::Folders, place.game())).unwrap();
-        make(&Change::Preview("at_start")).unwrap();
+        make(&Change::Preview(Preview::AtStart)).unwrap();
         assert_eq!(safety.settings().rules.len(), 1);
         assert!(
             safety
@@ -336,7 +335,7 @@ mod tests {
         std::fs::write(place.file(), "{ half").unwrap();
         safety.reload();
         assert!(safety.settings().rules.is_empty() && safety.settings().unreadable.is_some());
-        assert!(change(&safety, &programs, &Change::Preview("at_start")).is_err());
+        assert!(change(&safety, &programs, &Change::Preview(Preview::AtStart)).is_err());
     }
 
     #[test]
