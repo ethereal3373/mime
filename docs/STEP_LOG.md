@@ -3549,9 +3549,9 @@ to split again exactly as they were meant.
 
 ### What is left
 
-1. **`test_frame_focus` on the real screen,** about 20 seconds, hands off. The other real-screen tests ran on 2026-12-16 with the user's OK
-   ([report](test-results/2026-12-16_2330.md)): 97 checks, all passed, among them `test_notepad` and `test_office` for the first time. This one didn't start, because it
-   still used a name from before the clean-up. It is corrected, and a new check finds such names on GitHub.
+1. ~~The real screen, hands off.~~ **Done on 2026-12-16,** with the user's OK ([report](test-results/2026-12-16_2330.md)): 97 checks, all passed, among them
+   `test_notepad` and `test_office` for the first time. `test_frame_focus` didn't start, because it still used a name from before the clean-up; corrected and run by
+   itself afterwards, its 9 checks passed too. A new check finds such names on GitHub.
 2. **A look at Mime's windows by the user:** their code was split up. The pictures look the same, and all their tests pass.
 3. **Outside eyes:** someone experienced in Rust and Windows reads the code; a few people use Mime on other PCs.
 4. **The user learns the code,** starting with [ARCHITECTURE.md](ARCHITECTURE.md).
