@@ -1,119 +1,117 @@
 """
-test_check.py - Stage 5, step 3: the setup check (`mime check`).
+test_check.py - the setup check (`mime check`): each problem is made on purpose,
+and must be reported with what to do about it.
 
-Makes each problem happen on purpose and checks that it is reported:
-  - a good setup -> all 6 checks, "ready"
-  - no windows allowed yet -> a NOTE with what to do (still ready)
-  - a broken config.json -> FAIL, not ready, exit code 1
-  - no virtual monitor -> FAIL
-  - the stop key taken by another program -> FAIL
-  - a Mime server already running -> hotkeys OK, and no second
-    server is started (it would put back the first one's windows)
+The reports are written down in tests/expected/setup-check.json, without what
+differs from PC to PC (Windows' version, screens, the name of the user's folder).
 
-Uses temporary configs in scratch/ (MIME_CONFIG), never yours.
-Run:  .venv\\Scripts\\python.exe -m tests.test_check
+Run:  .venv\\Scripts\\python.exe tools\\hidden_test.py test_check
 """
 
 import json
-import os
-import subprocess
-import sys
-import time
-from pathlib import Path
+import shutil
 
-from mime import check
-from mime.safety import MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VK_F12, Safety
-from mime.win32 import kernel32, user32
+from tests.support import checks, expected, server, win32
 
-ROOT = Path(__file__).resolve().parent.parent
-CONFIG = ROOT / "scratch" / "test-check-config.json"
-COMMAND = [sys.executable, "-m", "mime.cli", "check"]
-
-
-def use_config(text):
-    CONFIG.parent.mkdir(exist_ok=True)
-    CONFIG.write_text(text, encoding="utf-8")
-    os.environ["MIME_CONFIG"] = str(CONFIG)
+RULE = {"program": "notepad.exe", "title_contains": "test.txt"}
+SITUATIONS = {
+    "one rule": {"allow": [RULE]},
+    "no rules": {"allow": []},
+    "a blocked program": {"allow": [{"program": "cmd.exe"}, RULE]},
+    "a wrong preview option": {"allow": [RULE], "preview": "always"},
+    "the preview at the start": {"allow": [RULE], "preview": "at_start"},
+    "a screen that isn't there": {"allow": [RULE], "agent_monitor": "\\\\.\\DISPLAY99"},
+    "accents in a rule": {"allow": [{"program": "notepad.exe", "title_contains": "città"}]},
+    "a broken file": "{not json",
+}
 
 
-def by_name(results):
-    return {r["check"]: r for r in results}
+def same_everywhere(report):
+    """The report without what only this PC can know."""
+    kept = [entry for entry in report["checks"] if entry["check"] not in ("Windows", "Program")]
+    for entry in kept:
+        if entry["check"] == "Agent screen" and "DISPLAY99" not in entry["found"]:
+            entry.update(found="(this PC's screens)", status="", todo="")
+        for key in ("found", "todo"):
+            entry[key] = entry[key].replace(str(server.ROOT), "<project>")
+    return {"ready": report["ready"], "checks": kept}
 
 
-def cli(arguments=()):
-    run = subprocess.run(COMMAND + list(arguments), cwd=ROOT, capture_output=True, text=True,
-                         encoding="utf-8", env=os.environ.copy())
-    return run.returncode, run.stdout
+def one(report, name):
+    return next(entry for entry in report["checks"] if entry["check"] == name)
 
 
-def main():
-    results = []
+def situations(check):
+    reports = {}
+    for name, config in SITUATIONS.items():
+        server.write_config(config)
+        server.forget_seen_rules()                   # (every rule counts as new)
+        code, report = server.setup_check()
+        reports[name] = {"exit code": code, **same_everywhere(report)}
+    expected.same(check, f"{len(reports)} situations: the reports written down", "setup-check", reports)
+    check("ready, unless something really prevents it", [name for name, report in reports.items() if not report["ready"]] == ["a wrong preview option", "a broken file"], reports)
+    server.write_config(SITUATIONS["one rule"])
+    code, text = server.setup_check(text=True)
+    check("as text: one line for each of the 6 checks, and the result", code == 0 and text.rstrip().endswith("RESULT: ready")
+          and sum(line.startswith(("OK ", "NOTE ", "FAIL ")) for line in text.splitlines()) == 6, text)
 
-    use_config(json.dumps({"allow": [{"program": "notepad.exe"}], "preview": "when_used"}))
-    Safety(CONFIG).new_rules_since_last_start()     # as if Mime had started with it before
-    report = by_name(check.run_checks())
-    # (the virtual screen is optional: a NOTE on a PC without it)
-    wanted = {"Agent screen": "OK" if check.agent_monitor(CONFIG) else "NOTE"}
-    results.append(("good setup: all 6 checks, all OK",
-                    list(report) == ["Windows", "Python", "Config", "Agent screen", "Hotkeys", "Server"]
-                    and all(r["status"] == wanted.get(name, "OK") for name, r in report.items()),
-                    ", ".join(f"{n} {r['status']}" for n, r in report.items())))
-    code, out = cli()
-    results.append(("command says ready, exit code 0", code == 0 and "RESULT: ready" in out, f"exit {code}"))
-    code, out = cli(["--json"])
-    results.append(("--json gives a readable answer", code == 0 and json.loads(out)["ready"] is True, ""))
 
-    use_config(json.dumps({"allow": []}))
-    config = check.check_config()
-    results.append(("no windows allowed: NOTE with what to do",
-                    config[0] == "NOTE" and "Ctrl+Alt+F11" in config[2], config[0]))
+def while_mime_runs(check):
+    server.write_config({"allow": [RULE], "preview": "hotkey_only"})
+    mime = server.Running()
+    mime.call("list_windows")
+    try:
+        _, report = server.setup_check()
+    finally:
+        mime.end()
+    check("the rules were seen: no word about new ones", "new since" not in json.dumps(report), report)
+    check("a running Mime has the keys itself: fine", one(report, "Hotkeys")["status"] == "OK", one(report, "Hotkeys"))
+    check("  ...and no second one is started", one(report, "Server")["found"].startswith("Already running"), one(report, "Server"))
 
-    use_config("{ this is not json")
-    started = time.monotonic()
-    code, out = cli()
-    seconds = time.monotonic() - started
-    results.append(("broken config: FAIL, not ready, exit code 1",
-                    code == 1 and "FAIL Config" in out and "not ready" in out, f"exit {code}"))
-    results.append(("broken config: the server problem is found at once",
-                    "stopped right after starting" in out and seconds < 10, f"{seconds:.1f} s"))
 
-    use_config(json.dumps({"allow": [], "agent_monitor": "\\\\.\\DISPLAY99"}))
-    screen = check.check_agent_screen()
-    results.append(("a screen named in the settings that isn't there: NOTE, and which one",
-                    screen[0] == "NOTE" and "DISPLAY99" in screen[1], screen[0]))
-    use_config(json.dumps({"allow": []}))
-    real, check.agent_monitor = check.agent_monitor, lambda path: None       # a PC without the virtual screen
-    screen = check.check_agent_screen()
-    report = by_name(check.run_checks())
-    check.agent_monitor = real
-    results.append(("no virtual screen: only a NOTE, Mime is ready",
-                    screen[0] == "NOTE" and "INSTALL.md" in screen[2] and all(r["status"] != "FAIL" for r in report.values()),
-                    screen[0]))
+def taken_stop_key(check):
+    taken = win32.user32.RegisterHotKey(None, 0xA123, 0x0001 | 0x0002 | 0x4000, 0x7B)      # Ctrl+Alt+F12
+    try:
+        code, report = server.setup_check()
+    finally:
+        if taken:
+            win32.user32.UnregisterHotKey(None, 0xA123)
+    keys = one(report, "Hotkeys")
+    check("another program has the stop key: FAIL, and both ways out", taken and code == 1 and not report["ready"] and keys["status"] == "FAIL"
+          and "Ctrl+Alt+F12" in keys["found"] and "Close the program" in keys["todo"] and "choose other keys" in keys["todo"], keys)
 
-    taken = user32.RegisterHotKey(None, 0xBEEF, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F12)
-    hotkeys = check.check_hotkeys()
-    user32.UnregisterHotKey(None, 0xBEEF)
-    results.append(("stop key used by another program: FAIL",
-                    taken and hotkeys[0] == "FAIL" and "F12" in hotkeys[1], hotkeys[0]))
 
-    marker = check.mark_server_running()
-    running = check.server_running()
-    taken = user32.RegisterHotKey(None, 0xBEEF, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F12)
-    hotkeys = check.check_hotkeys()
-    user32.UnregisterHotKey(None, 0xBEEF)
-    server = check.check_server()
-    kernel32.CloseHandle(marker)
-    results.append(("server running: its hotkeys are fine", running and taken and hotkeys[0] == "OK", hotkeys[0]))
-    results.append(("server running: no second server started",
-                    server[0] == "OK" and "not started" in server[1], ""))
-    results.append(("marker gone when the server ends", not check.server_running(), ""))
+def old_folder(check):
+    """Until 0.8 Mime was called "second-screen": its settings move along."""
+    for case in ("only the old folder", "a file in it is open", "both folders"):
+        base = server.SCRATCH / "old folder test"
+        shutil.rmtree(base, ignore_errors=True)
+        old, new = base / "second-screen", base / "mime"
+        old.mkdir(parents=True)
+        (old / "config.json").write_text(json.dumps({"allow": [RULE]}), encoding="utf-8")
+        (old / "moved-windows.json").write_text(json.dumps({"owner_pid": 0, "windows": []}), encoding="utf-8")
+        if case == "both folders":
+            new.mkdir()
+            (new / "config.json").write_text(json.dumps({"allow": []}), encoding="utf-8")
+        held = open(old / "moved-windows.json", "rb") if case == "a file in it is open" else None
+        try:
+            server.setup_check(config=None, env={"LOCALAPPDATA": str(base)})
+        finally:
+            if held:
+                held.close()
+        allow = json.loads((new / "config.json").read_text(encoding="utf-8"))["allow"]
+        wanted = {"only the old folder": ([RULE], False), "a file in it is open": ([RULE], True), "both folders": ([], True)}[case]
+        check(f"the old settings folder, {case}: {'moved' if not wanted[1] else 'copied' if wanted[0] else 'the new one stays as it is'}",
+              (allow, old.exists()) == wanted, (allow, old.exists()))
+        shutil.rmtree(base, ignore_errors=True)
 
-    CONFIG.unlink(missing_ok=True)
-    Safety(CONFIG).seen_rules_path().unlink(missing_ok=True)
-    for name, ok, detail in results:
-        print(f"{'OK  ' if ok else 'FAIL'} {name}" + (f"  - {detail}" if detail else ""))
-    return 0 if results and all(ok for _, ok, _ in results) else 1
+
+def test(check):
+    situations(check)
+    while_mime_runs(check)
+    taken_stop_key(check)
+    old_folder(check)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    checks.run(test)

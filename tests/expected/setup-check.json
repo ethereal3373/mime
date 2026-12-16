@@ -1,0 +1,242 @@
+{
+ "a blocked program": {
+  "checks": [
+   {
+    "check": "Config",
+    "found": "<project>\\scratch\\test-rust-config.json: the rule(s) for cmd.exe are ignored",
+    "status": "NOTE",
+    "todo": "These programs can never be allowed: they could start other programs (terminals, File Explorer, Claude Code itself...). Remove those rules."
+   },
+   {
+    "check": "Agent screen",
+    "found": "(this PC's screens)",
+    "status": "",
+    "todo": ""
+   },
+   {
+    "check": "Hotkeys",
+    "found": "Ctrl+Alt+F12, F11 and F10 are free.",
+    "status": "OK",
+    "todo": ""
+   },
+   {
+    "check": "Server",
+    "found": "Starts and offers its 16 tools.",
+    "status": "OK",
+    "todo": ""
+   }
+  ],
+  "exit code": 0,
+  "ready": true
+ },
+ "a broken file": {
+  "checks": [
+   {
+    "check": "Config",
+    "found": "config.json can't be read: key must be a string at line 1 column 2",
+    "status": "FAIL",
+    "todo": "Fix the file, or delete it to get a new empty one."
+   },
+   {
+    "check": "Agent screen",
+    "found": "(this PC's screens)",
+    "status": "",
+    "todo": ""
+   },
+   {
+    "check": "Hotkeys",
+    "found": "Ctrl+Alt+F12, F11 and F10 are free.",
+    "status": "OK",
+    "todo": ""
+   },
+   {
+    "check": "Server",
+    "found": "The server stopped right after starting.",
+    "status": "FAIL",
+    "todo": "Fix the problems above first (often config.json); if it persists, report it on GitHub."
+   }
+  ],
+  "exit code": 1,
+  "ready": false
+ },
+ "a screen that isn't there": {
+  "checks": [
+   {
+    "check": "Config",
+    "found": "<project>\\scratch\\test-rust-config.json: 1 rule(s), preview when_used; new since Mime last started: notepad.exe (title contains \"test.txt\")",
+    "status": "NOTE",
+    "todo": "If you didn't add these rules yourself, remove them. (Right after installing, this lists the apps you named.)"
+   },
+   {
+    "check": "Agent screen",
+    "found": "The screen named in config.json (agent_monitor) is not there: \\\\.\\DISPLAY99",
+    "status": "NOTE",
+    "todo": "Correct or remove that line. Until then Claude works in your apps' windows where they are."
+   },
+   {
+    "check": "Hotkeys",
+    "found": "Ctrl+Alt+F12, F11 and F10 are free.",
+    "status": "OK",
+    "todo": ""
+   },
+   {
+    "check": "Server",
+    "found": "Starts and offers its 16 tools.",
+    "status": "OK",
+    "todo": ""
+   }
+  ],
+  "exit code": 0,
+  "ready": true
+ },
+ "a wrong preview option": {
+  "checks": [
+   {
+    "check": "Config",
+    "found": "<project>\\scratch\\test-rust-config.json: preview is 'always'",
+    "status": "FAIL",
+    "todo": "Use when_used, at_start or hotkey_only."
+   },
+   {
+    "check": "Agent screen",
+    "found": "(this PC's screens)",
+    "status": "",
+    "todo": ""
+   },
+   {
+    "check": "Hotkeys",
+    "found": "Ctrl+Alt+F12, F11 and F10 are free.",
+    "status": "OK",
+    "todo": ""
+   },
+   {
+    "check": "Server",
+    "found": "Starts and offers its 16 tools.",
+    "status": "OK",
+    "todo": ""
+   }
+  ],
+  "exit code": 1,
+  "ready": false
+ },
+ "accents in a rule": {
+  "checks": [
+   {
+    "check": "Config",
+    "found": "<project>\\scratch\\test-rust-config.json: 1 rule(s), preview when_used; new since Mime last started: notepad.exe (title contains \"città\")",
+    "status": "NOTE",
+    "todo": "If you didn't add these rules yourself, remove them. (Right after installing, this lists the apps you named.)"
+   },
+   {
+    "check": "Agent screen",
+    "found": "(this PC's screens)",
+    "status": "",
+    "todo": ""
+   },
+   {
+    "check": "Hotkeys",
+    "found": "Ctrl+Alt+F12, F11 and F10 are free.",
+    "status": "OK",
+    "todo": ""
+   },
+   {
+    "check": "Server",
+    "found": "Starts and offers its 16 tools.",
+    "status": "OK",
+    "todo": ""
+   }
+  ],
+  "exit code": 0,
+  "ready": true
+ },
+ "no rules": {
+  "checks": [
+   {
+    "check": "Config",
+    "found": "<project>\\scratch\\test-rust-config.json: no windows allowed yet",
+    "status": "NOTE",
+    "todo": "Allow a window with Ctrl+Alt+F11 while it is in front, or add a rule to this file."
+   },
+   {
+    "check": "Agent screen",
+    "found": "(this PC's screens)",
+    "status": "",
+    "todo": ""
+   },
+   {
+    "check": "Hotkeys",
+    "found": "Ctrl+Alt+F12, F11 and F10 are free.",
+    "status": "OK",
+    "todo": ""
+   },
+   {
+    "check": "Server",
+    "found": "Starts and offers its 16 tools.",
+    "status": "OK",
+    "todo": ""
+   }
+  ],
+  "exit code": 0,
+  "ready": true
+ },
+ "one rule": {
+  "checks": [
+   {
+    "check": "Config",
+    "found": "<project>\\scratch\\test-rust-config.json: 1 rule(s), preview when_used; new since Mime last started: notepad.exe (title contains \"test.txt\")",
+    "status": "NOTE",
+    "todo": "If you didn't add these rules yourself, remove them. (Right after installing, this lists the apps you named.)"
+   },
+   {
+    "check": "Agent screen",
+    "found": "(this PC's screens)",
+    "status": "",
+    "todo": ""
+   },
+   {
+    "check": "Hotkeys",
+    "found": "Ctrl+Alt+F12, F11 and F10 are free.",
+    "status": "OK",
+    "todo": ""
+   },
+   {
+    "check": "Server",
+    "found": "Starts and offers its 16 tools.",
+    "status": "OK",
+    "todo": ""
+   }
+  ],
+  "exit code": 0,
+  "ready": true
+ },
+ "the preview at the start": {
+  "checks": [
+   {
+    "check": "Config",
+    "found": "<project>\\scratch\\test-rust-config.json: 1 rule(s), preview at_start; new since Mime last started: notepad.exe (title contains \"test.txt\")",
+    "status": "NOTE",
+    "todo": "If you didn't add these rules yourself, remove them. (Right after installing, this lists the apps you named.)"
+   },
+   {
+    "check": "Agent screen",
+    "found": "(this PC's screens)",
+    "status": "",
+    "todo": ""
+   },
+   {
+    "check": "Hotkeys",
+    "found": "Ctrl+Alt+F12, F11 and F10 are free.",
+    "status": "OK",
+    "todo": ""
+   },
+   {
+    "check": "Server",
+    "found": "Starts and offers its 16 tools.",
+    "status": "OK",
+    "todo": ""
+   }
+  ],
+  "exit code": 0,
+  "ready": true
+ }
+}

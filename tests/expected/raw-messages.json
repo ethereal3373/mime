@@ -1,0 +1,204 @@
+{
+ "[{\"jsonrpc\":\"2.0\",\"id\":\"a\",\"method\":\"ping\"},{\"jsonrpc\":\"2.0\",\"id\":\"b\",\"method\":\"ping\"}]": [
+  {
+   "id": "a",
+   "jsonrpc": "2.0",
+   "result": {}
+  },
+  {
+   "id": "b",
+   "jsonrpc": "2.0",
+   "result": {}
+  }
+ ],
+ "this is not JSON": [
+  {
+   "error": {
+    "code": -32700,
+    "message": "Parse error"
+   },
+   "id": null,
+   "jsonrpc": "2.0"
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}": [
+  {
+   "id": 1,
+   "jsonrpc": "2.0",
+   "result": {}
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/call\",\"params\":{\"name\":\"scroll\",\"arguments\":{\"window_id\":1,\"x\":1,\"y\":2,\"direction\":\"sideways\"}}}": [
+  {
+   "id": 10,
+   "jsonrpc": "2.0",
+   "result": {
+    "content": [
+     {
+      "text": "'direction' must be one of up, down",
+      "type": "text"
+     }
+    ],
+    "isError": true
+   }
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"type_text\",\"arguments\":{\"window_id\":1,\"text\":5}}}": [
+  {
+   "id": 11,
+   "jsonrpc": "2.0",
+   "result": {
+    "content": [
+     {
+      "text": "'text' must be string, not int",
+      "type": "text"
+     }
+    ],
+    "isError": true
+   }
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"tools/call\",\"params\":{\"name\":\"click\",\"arguments\":[1,2]}}": [
+  {
+   "id": 12,
+   "jsonrpc": "2.0",
+   "result": {
+    "content": [
+     {
+      "text": "The arguments must be an object.",
+      "type": "text"
+     }
+    ],
+    "isError": true
+   }
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\",\"params\":{\"name\":\"press_keys\",\"arguments\":{\"window_id\":1,\"keys\":\"enter\",\"x\":null,\"y\":true}}}": [
+  {
+   "id": 13,
+   "jsonrpc": "2.0",
+   "result": {
+    "content": [
+     {
+      "text": "'y' must be integer or null, not bool",
+      "type": "text"
+     }
+    ],
+    "isError": true
+   }
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"id\":2}": [
+  {
+   "error": {
+    "code": -32600,
+    "message": "Invalid request"
+   },
+   "id": 2,
+   "jsonrpc": "2.0"
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"resources/list\"}": [
+  {
+   "error": {
+    "code": -32601,
+    "message": "Method not found: resources/list"
+   },
+   "id": 3,
+   "jsonrpc": "2.0"
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"1999-01-01\"}}": [
+  {
+   "id": 4,
+   "jsonrpc": "2.0",
+   "result": {
+    "capabilities": {
+     "tools": {
+      "listChanged": false
+     }
+    },
+    "protocolVersion": "2025-11-25",
+    "serverInfo": {
+     "name": "mime"
+    }
+   }
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"fly\"}}": [
+  {
+   "id": 5,
+   "jsonrpc": "2.0",
+   "result": {
+    "content": [
+     {
+      "text": "Unknown tool: fly",
+      "type": "text"
+     }
+    ],
+    "isError": true
+   }
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\"}": [
+  {
+   "id": 6,
+   "jsonrpc": "2.0",
+   "result": {
+    "content": [
+     {
+      "text": "Unknown tool: None",
+      "type": "text"
+     }
+    ],
+    "isError": true
+   }
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"click\",\"arguments\":{\"window_id\":1}}}": [
+  {
+   "id": 7,
+   "jsonrpc": "2.0",
+   "result": {
+    "content": [
+     {
+      "text": "Missing argument(s) for click: x, y",
+      "type": "text"
+     }
+    ],
+    "isError": true
+   }
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"tools/call\",\"params\":{\"name\":\"click\",\"arguments\":{\"window_id\":\"x\",\"x\":1,\"y\":2}}}": [
+  {
+   "id": 8,
+   "jsonrpc": "2.0",
+   "result": {
+    "content": [
+     {
+      "text": "'window_id' must be integer, not str",
+      "type": "text"
+     }
+    ],
+    "isError": true
+   }
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"click\",\"arguments\":{\"window_id\":1,\"x\":1.5,\"y\":2}}}": [
+  {
+   "id": 9,
+   "jsonrpc": "2.0",
+   "result": {
+    "content": [
+     {
+      "text": "'x' must be integer, not float",
+      "type": "text"
+     }
+    ],
+    "isError": true
+   }
+  }
+ ],
+ "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}": []
+}

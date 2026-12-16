@@ -9,6 +9,7 @@ import ctypes.wintypes
 import json
 import os
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -272,3 +273,19 @@ def desktop_name():
 
 def on_invisible_desktop():
     return desktop_name() != "Default"
+
+
+class FrontWatch(threading.Thread):
+    """Looks every 2 ms which window is in front. (Not Windows' announcements: while Mime
+    quietly prepares a window, Windows announces "came to the front" although it didn't.
+    See make_active_quietly in rust/src/actions.rs.)"""
+
+    def __init__(self, window):
+        super().__init__(daemon=True)
+        self.window, self.looks, self.seen, self.going = int(window), 0, 0, True
+
+    def run(self):
+        while self.going:
+            self.looks += 1
+            self.seen += win32.user32.GetForegroundWindow() == self.window
+            time.sleep(0.002)

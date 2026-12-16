@@ -1,0 +1,235 @@
+[
+ {
+  "answer": "left click sent to a 'Edit' control at (320, 240). guard: PASS (no fake input, target did not come to the front)",
+  "call": [
+   "click",
+   {
+    "x": 320,
+    "y": 240
+   }
+  ],
+  "error": false
+ },
+ {
+  "answer": "double-click sent to a 'Edit' control at (320, 240). guard: PASS (no fake input, target did not come to the front)",
+  "call": [
+   "click",
+   {
+    "double": true,
+    "x": 320,
+    "y": 240
+   }
+  ],
+  "error": false
+ },
+ {
+  "answer": "right click sent to a 'Edit' control at (320, 240). guard: PASS (no fake input, target did not come to the front)",
+  "call": [
+   "click",
+   {
+    "button": "right",
+    "x": 320,
+    "y": 240
+   }
+  ],
+  "error": false
+ },
+ {
+  "answer": "Scrolled down by 2 in a 'Edit' control. guard: PASS (no fake input, target did not come to the front)",
+  "call": [
+   "scroll",
+   {
+    "amount": 2,
+    "direction": "down",
+    "x": 320,
+    "y": 240
+   }
+  ],
+  "error": false
+ },
+ {
+  "answer": "Scrolled up by 2 in a 'Edit' control. guard: PASS (no fake input, target did not come to the front)",
+  "call": [
+   "scroll",
+   {
+    "amount": 2,
+    "direction": "up",
+    "x": 320,
+    "y": 240
+   }
+  ],
+  "error": false
+ },
+ {
+  "answer": "Scrolled down by 1 in a 'Edit' control. guard: PASS (no fake input, target did not come to the front)",
+  "call": [
+   "scroll",
+   {
+    "amount": 0,
+    "x": 320,
+    "y": 240
+   }
+  ],
+  "error": false
+ },
+ {
+  "answer": "(645, 5) is outside the window (640 x 480).",
+  "call": [
+   "click",
+   {
+    "x": 645,
+    "y": 5
+   }
+  ],
+  "error": true
+ },
+ {
+  "answer": "(-1, 5) is outside the window (640 x 480).",
+  "call": [
+   "click",
+   {
+    "x": -1,
+    "y": 5
+   }
+  ],
+  "error": true
+ },
+ {
+  "answer": "Pressed ctrl+end in a 'Edit' control. guard: PASS (no fake input, target did not come to the front)",
+  "call": [
+   "press_keys",
+   {
+    "keys": "ctrl+end"
+   }
+  ],
+  "error": false
+ },
+ {
+  "answer": "Typed 24 characters into a 'Edit' field (field now holds 6907 characters). guard: PASS (no fake input, target did not come to the front)",
+  "call": [
+   "type_text",
+   {
+    "text": "\nTyped by Mime: héllo ✓"
+   }
+  ],
+  "error": false
+ },
+ {
+  "answer": "Typed 6 characters into a 'Edit' field (field now holds 6913 characters). guard: PASS (no fake input, target did not come to the front)",
+  "call": [
+   "type_text",
+   {
+    "text": "[here]",
+    "x": 100,
+    "y": 60
+   }
+  ],
+  "error": false
+ },
+ {
+  "answer": "Pressed home in a 'Edit' control. guard: PASS (no fake input, target did not come to the front)",
+  "call": [
+   "press_keys",
+   {
+    "keys": "home"
+   }
+  ],
+  "error": false
+ },
+ {
+  "answer": "Pressed shift+end in a 'Edit' control. guard: PASS (no fake input, target did not come to the front)",
+  "call": [
+   "press_keys",
+   {
+    "keys": "shift+end"
+   }
+  ],
+  "error": false
+ },
+ {
+  "answer": "Typed 13 characters into a 'Edit' field (field now holds 6889 characters). guard: PASS (no fake input, target did not come to the front)",
+  "call": [
+   "type_text",
+   {
+    "text": "Line replaced"
+   }
+  ],
+  "error": false
+ },
+ {
+  "answer": "Pressed enter in a 'Edit' control. guard: PASS (no fake input, target did not come to the front)",
+  "call": [
+   "press_keys",
+   {
+    "keys": "enter",
+    "x": 320,
+    "y": 240
+   }
+  ],
+  "error": false
+ },
+ {
+  "answer": "Not possible in the background: The control at (320, 10) is a 'MimeTestWindow', not a text field. Typing into it is not possible in the background.",
+  "call": [
+   "type_text",
+   {
+    "text": "x",
+    "x": 320,
+    "y": 10
+   }
+  ],
+  "error": true
+ },
+ {
+  "answer": "Not possible in the background: 'alt' shortcuts are not possible in the background (Alt opens menus and can bring the app to the front).",
+  "call": [
+   "press_keys",
+   {
+    "keys": "alt+f4"
+   }
+  ],
+  "error": true
+ },
+ {
+  "answer": "unknown modifier 'q'",
+  "call": [
+   "press_keys",
+   {
+    "keys": "ctrl+q+s"
+   }
+  ],
+  "error": true
+ },
+ {
+  "answer": "unknown key 'f13'",
+  "call": [
+   "press_keys",
+   {
+    "keys": "f13"
+   }
+  ],
+  "error": true
+ },
+ {
+  "answer": "no keys given",
+  "call": [
+   "press_keys",
+   {
+    "keys": " + "
+   }
+  ],
+  "error": true
+ },
+ {
+  "answer": "(645, 5) is outside the window (640 x 480).",
+  "call": [
+   "type_text",
+   {
+    "text": "!",
+    "x": 645,
+    "y": 5
+   }
+  ],
+  "error": true
+ }
+]
