@@ -806,4 +806,31 @@ mod tests {
         assert_eq!(station_permissions().unwrap(), before, "exactly as before");
         assert!(!remove_bare_account().unwrap());
     }
+
+    /// Windows itself must split our command lines into exactly the arguments we meant.
+    #[test]
+    fn windows_reads_back_every_command_line() {
+        use windows::Win32::UI::Shell::CommandLineToArgvW;
+        const PIECES: &[&str] = &[
+            "a", " ", "\t", "\"", "\\", "\\\\", "\n", "é", "😀", "--x=", "%PATH%", "&", "^", "'",
+        ];
+        let mut random = crate::nonsense::Random::new(15);
+        for _ in 0..20_000 {
+            let arguments: Vec<String> = (0..random.below(4))
+                .map(|_| random.text(PIECES, 7))
+                .collect();
+            let line = command_line(Path::new(r"C:\my games\a.exe"), &arguments);
+            let mut count = 0;
+            // SAFETY: the line has a 0 at its end; what comes back is freed below, once.
+            let found: Vec<String> = unsafe {
+                let list = CommandLineToArgvW(PCWSTR(line.as_ptr()), &mut count);
+                let texts = std::slice::from_raw_parts(list, count as usize);
+                let found = texts.iter().map(|text| text.to_string().unwrap()).collect();
+                LocalFree(Some(HLOCAL(list.cast())));
+                found
+            };
+            assert_eq!(found[0], r"C:\my games\a.exe");
+            assert_eq!(found[1..], arguments);
+        }
+    }
 }

@@ -309,4 +309,34 @@ mod tests {
         assert_eq!(command.as_deref(), Some("start a.exe"));
         assert_eq!(after(&list("/d a.exe"), &["/c"]), None);
     }
+
+    #[test]
+    fn nonsense() {
+        const PIECES: &[&str] = &[
+            "a", "C:\\x", "\"", "'", "\\", "`", "<<", "<<<", "<<'E'", "E", "\nE\n", "@'", "'@",
+            "@\"", "\n", " ", "&", "&&", "|", ";", ">", "2>&1", "&>", "#", "(", ")", "$", "é",
+            "😀", "\0", "-", "_",
+        ];
+        let mut random = crate::nonsense::Random::new(10);
+        for _ in 0..100_000 {
+            let text = random.text(PIECES, 14);
+            for bash in [true, false] {
+                let found = commands(&text, bash);
+                assert!(found.iter().all(|words| !words.is_empty()), "{text:?}");
+                let letters: usize = found
+                    .iter()
+                    .flatten()
+                    .map(|word| word.chars().count())
+                    .sum();
+                assert!(
+                    letters <= text.chars().count(),
+                    "nothing is made up: {text:?}"
+                );
+                for words in &found {
+                    after(words, &["-", "a"]);
+                    opened(words);
+                }
+            }
+        }
+    }
 }

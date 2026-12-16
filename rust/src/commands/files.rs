@@ -304,4 +304,19 @@ mod tests {
         lying[0x3C..0x40].copy_from_slice(&u32::MAX.to_le_bytes());
         assert_eq!(subsystem(&lying), None);
     }
+
+    #[test]
+    fn nonsense() {
+        let mut random = crate::nonsense::Random::new(12);
+        const PIECES: &[&str] = &[
+            "import ", "from ", ".", "..", ",", "(", ")", " as ", "pygame", "é", ";", " ", "*",
+        ];
+        for _ in 0..50_000 {
+            subsystem(&random.bytes(200));
+            let line = random.text(PIECES, 8);
+            for import in imports(&line) {
+                import.opens_windows();
+            }
+        }
+    }
 }

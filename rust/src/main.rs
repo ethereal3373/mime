@@ -58,6 +58,8 @@ mod keys;
 mod look;
 mod mcp;
 mod monitors;
+#[cfg(test)]
+mod nonsense;
 mod office;
 mod paths;
 mod pick;

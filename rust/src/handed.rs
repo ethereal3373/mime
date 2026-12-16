@@ -17,7 +17,8 @@
 //! Mime asks only when the window's own picture is blank. It deletes a picture as
 //! soon as it has read it, and the folder after the last program has ended.
 
-use std::path::PathBuf;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -105,15 +106,20 @@ pub fn ask(pid: u32) -> Option<Picture> {
     let mut data = None;
     while data.is_none() && Instant::now() < until {
         std::thread::sleep(Duration::from_millis(4));
-        let size = std::fs::metadata(&file).map_or(0, |about| about.len());
-        if size > (MOST_PIXELS * MOST_PIXELS * 4) as u64 {
-            break; // (a faulty program must not fill the memory)
-        }
-        data = (size > 0).then(|| std::fs::read(&file).ok()).flatten();
+        data = read_file(&file).filter(|data| !data.is_empty());
     }
     let _ = std::fs::remove_file(&want);
     let _ = std::fs::remove_file(&file);
     read(&data?)
+}
+
+/// Never more than the biggest picture: a faulty program must not fill the memory.
+fn read_file(file: &Path) -> Option<Vec<u8>> {
+    const MOST: u64 = (MOST_PIXELS * MOST_PIXELS * 4) as u64 + 100; // (and its first line)
+    let mut data = Vec::new();
+    let file = std::fs::File::open(file).ok()?;
+    file.take(MOST).read_to_end(&mut data).ok()?;
+    Some(data)
 }
 
 fn read(data: &[u8]) -> Option<Picture> {
@@ -183,5 +189,35 @@ mod tests {
             assert_eq!(picture(head, &two_rows), None, "{head:?}");
         }
         assert_eq!(read(&[]), None);
+    }
+
+    #[test]
+    fn nonsense() {
+        let mut random = crate::nonsense::Random::new(13);
+        const PIECES: &[&str] = &[
+            "MIME ",
+            "1 ",
+            "2 ",
+            "0 ",
+            "8192 ",
+            "9999999999999999999999 ",
+            "-1 ",
+            "RGBA ",
+            "up",
+            "down",
+            "\n",
+            "\0",
+            "é",
+        ];
+        for _ in 0..50_000 {
+            let head = random.text(PIECES, 7);
+            let data = [head.as_bytes(), &random.bytes(40)].concat();
+            if let Some(picture) = read(&data) {
+                assert_eq!(
+                    picture.pixels.len(),
+                    (picture.width * picture.height * 4) as usize
+                );
+            }
+        }
     }
 }

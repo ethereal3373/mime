@@ -129,10 +129,14 @@ pub fn difference(old: &Pixels, new: &Pixels, part: Option<Area>, dpi: i32) -> O
         height: old.2 as usize,
     };
     let part = part.unwrap_or(all);
+    // (The window may have become smaller since the part was measured.)
+    let part_right = (part.x + part.width).min(all.width);
+    if part.x >= part_right {
+        return None;
+    }
     let (mut left, mut right, mut top, mut bottom) = (usize::MAX, 0, usize::MAX, 0);
     for y in part.y..(part.y + part.height).min(all.height) {
-        let row = (y * all.width + part.x) * 4
-            ..(y * all.width + (part.x + part.width).min(all.width)) * 4;
+        let row = (y * all.width + part.x) * 4..(y * all.width + part_right) * 4;
         let (old, new) = (&old.0[row.clone()], &new.0[row]);
         if old == new {
             continue; // (the usual case, and fast)

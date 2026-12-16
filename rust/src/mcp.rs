@@ -322,7 +322,11 @@ fn call(tools: &[Value], handler: &Handler, params: &Value) -> Value {
 }
 
 /// The arguments the tool knows, each of the right kind.
-fn checked(name: &str, schema: &Value, arguments: &Value) -> Result<Map<String, Value>, ToolError> {
+pub fn checked(
+    name: &str,
+    schema: &Value,
+    arguments: &Value,
+) -> Result<Map<String, Value>, ToolError> {
     let nothing = Map::new();
     let arguments = match arguments {
         Value::Null => &nothing,

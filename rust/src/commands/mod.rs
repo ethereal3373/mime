@@ -526,4 +526,62 @@ mod tests {
             assert_eq!(look.place(word), PathBuf::from(wanted), "{word}");
         }
     }
+
+    #[test]
+    fn nonsense() {
+        const PIECES: &[&str] = &[
+            "cd ",
+            "cmd /c ",
+            "bash -c ",
+            "powershell -c ",
+            "start ",
+            "timeout 5 ",
+            "npx ",
+            "uv run ",
+            "python ",
+            "-m ",
+            "godot ",
+            "cargo run ",
+            "dotnet run ",
+            "npm start ",
+            "electron ",
+            "$x = ",
+            "$x",
+            "${x",
+            "%x%",
+            "%",
+            "$",
+            "NAME=1 ",
+            "=",
+            "\"",
+            "'",
+            "/c/",
+            "~/",
+            "..",
+            "\\",
+            "a.py ",
+            "a.exe ",
+            "http://x ",
+            "&& ",
+            "\n",
+            "é",
+            " ",
+        ];
+        let home = std::env::temp_dir().display().to_string();
+        let data = json!({"project_folders": [home]});
+        let settings = crate::config::Settings::from_text(&data.to_string()).unwrap();
+        assert!(!settings.projects.is_empty(), "{:?}", settings.problems);
+        let mut random = crate::nonsense::Random::new(11);
+        for _ in 0..3_000 {
+            let command = random.text(PIECES, 10);
+            let tool = *random.one(&["Bash", "PowerShell"]);
+            let answer = hook_answer(&settings.projects, &command, &home, tool);
+            assert!(answer.is_object(), "{command:?}");
+            let fine = format!("{command} # {FINE}");
+            assert_eq!(
+                hook_answer(&settings.projects, &fine, &home, tool),
+                json!({})
+            );
+        }
+    }
 }

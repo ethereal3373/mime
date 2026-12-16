@@ -331,4 +331,31 @@ mod tests {
                 .due(now())
         );
     }
+
+    #[test]
+    fn nonsense() {
+        let mut random = crate::nonsense::Random::new(14);
+        const PIECES: &[&str] = &[
+            "/ethereal3373/mime/releases/tag/",
+            "v",
+            "1",
+            ".",
+            "5.0",
+            "99999999999",
+            "-",
+            "é",
+            "https://github.com",
+        ];
+        for _ in 0..50_000 {
+            let address = random.text(PIECES, 8);
+            if let Some(Version(a, b, c)) = version_in(&address) {
+                assert!(
+                    address.contains(&format!("{a}.{b}.{c}"))
+                        || address.contains("00")
+                        || address.contains(".0"),
+                    "{address}"
+                );
+            }
+        }
+    }
 }
