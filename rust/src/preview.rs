@@ -27,6 +27,7 @@
 //!   - a yellow ring where the agent last acted (click, typing, scroll, keys),
 //!     with what it did, for a few seconds;
 //!   - a strip with Running/Stopped and a Stop button (same as Ctrl+Alt+F12).
+//!
 //! look.rs says how all of it looks.
 
 use std::cell::RefCell;
@@ -648,10 +649,11 @@ unsafe extern "system" fn window_procedure(
                 let other = before.as_ref().map(|view| view.program)
                     != state.hidden.as_ref().map(|view| view.program);
                 // a program that is busy or stuck: its last picture stays
-                if let (Some(now), Some(before), false) = (&mut state.hidden, before, other) {
-                    if now.stuck && now.frame.is_none() {
-                        now.frame = before.frame;
-                    }
+                if let (Some(now), Some(before), false) = (&mut state.hidden, before, other)
+                    && now.stuck
+                    && now.frame.is_none()
+                {
+                    now.frame = before.frame;
                 }
                 other
             });
@@ -897,22 +899,21 @@ fn draw_picture(state: &State, canvas: &mut Canvas, room: RECT) {
                 ReleaseDC(None, screen);
             }
             canvas.frame(place, radius, PAGE, LINE, thick);
-            if let Some(point @ Point { hidden: false, .. }) = agent_point() {
-                if m.x <= point.x
-                    && point.x < m.x + m.width
-                    && m.y <= point.y
-                    && point.y < m.y + m.height
-                {
-                    let at = |length: i32| (length as f64 * fit) as i32;
-                    draw_ring(
-                        state,
-                        canvas,
-                        &point,
-                        place.left + at(point.x - m.x),
-                        place.top + at(point.y - m.y),
-                        room,
-                    );
-                }
+            if let Some(point @ Point { hidden: false, .. }) = agent_point()
+                && m.x <= point.x
+                && point.x < m.x + m.width
+                && m.y <= point.y
+                && point.y < m.y + m.height
+            {
+                let at = |length: i32| (length as f64 * fit) as i32;
+                draw_ring(
+                    state,
+                    canvas,
+                    &point,
+                    place.left + at(point.x - m.x),
+                    place.top + at(point.y - m.y),
+                    room,
+                );
             }
         }
         (None, None) => {

@@ -477,12 +477,10 @@ impl State {
             self.desktop = None;
             handed::tidy_up();
         }
-        if !any_without_badge {
-            if let Err(error) = hidden::remove_bare_account() {
-                eprintln!(
-                    "mime: can't remove the temporary permission: {error} (signing out removes it)"
-                );
-            }
+        if !any_without_badge && let Err(error) = hidden::remove_bare_account() {
+            eprintln!(
+                "mime: can't remove the temporary permission: {error} (signing out removes it)"
+            );
         }
     }
 }

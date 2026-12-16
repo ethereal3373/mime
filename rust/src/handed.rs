@@ -142,7 +142,7 @@ fn read(data: &[u8]) -> Option<Picture> {
         rows.collect()
     };
     let mut result = Vec::with_capacity(pixels.len());
-    for pixel in rows.into_iter().flat_map(|row| row.chunks_exact(4)) {
+    for pixel in rows.into_iter().flat_map(|row| row.as_chunks::<4>().0) {
         result.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 0]);
     }
     Some(Picture {

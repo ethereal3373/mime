@@ -273,7 +273,11 @@ pub fn steady<T: PartialEq>(take: &dyn Fn() -> Option<T>) -> Option<T> {
 /// simply be compared.
 pub fn comparable_pixels(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
     let (mut pixels, width, height) = capture_pixels(hwnd)?;
-    pixels.chunks_exact_mut(4).for_each(|pixel| pixel[3] = 0);
+    pixels
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .for_each(|pixel| pixel[3] = 0);
     Some((pixels, width, height))
 }
 
@@ -329,7 +333,7 @@ pub fn encode_png(bgra: &[u8], width: u32, height: u32) -> Vec<u8> {
     let mut rows = Vec::with_capacity((stride + 1) * height as usize);
     for row in bgra.chunks_exact(width as usize * 4) {
         rows.push(0); // "filter type 0": the row as it is
-        for pixel in row.chunks_exact(4) {
+        for pixel in row.as_chunks::<4>().0 {
             rows.extend_from_slice(&[pixel[2], pixel[1], pixel[0]]);
         }
     }
@@ -356,7 +360,7 @@ pub fn decode_png(png: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     let rows = miniz_oxide::inflate::decompress_to_vec_zlib(png.get(41..41 + length)?).ok()?;
     let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
     for row in rows.chunks_exact(width as usize * 3 + 1) {
-        for pixel in row[1..].chunks_exact(3) {
+        for pixel in row[1..].as_chunks::<3>().0 {
             pixels.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 0]);
         }
     }

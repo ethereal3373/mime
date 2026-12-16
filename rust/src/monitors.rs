@@ -15,6 +15,7 @@
 //!   - a watchdog (`mime.exe watchdog`, started with the first move) waits
 //!     for the server to end, for any reason, and then calls restore_all;
 //!   - and the next server start restores anything still listed.
+//!
 //! The file holds only window numbers, process ids and positions: no titles.
 //!
 //! SetWindowPos with "no activate, no Z-order change" moves a window without
@@ -349,11 +350,12 @@ impl Mover {
         }
         let (left, top, right, bottom) = monitor.work;
         let (x, y, width, height);
-        if unsafe { IsZoomed(hwnd) }.as_bool() && current.is_some() {
+        let zoomed = unsafe { IsZoomed(hwnd) }.as_bool();
+        if let Some(current) = current.as_ref().filter(|_| zoomed) {
             // A maximized window is moved WITHOUT un-maximizing it (that would
             // bring it to the front): the same place over the edges of the new
             // screen's work area, and that area's size.
-            let work = current.as_ref().unwrap().work;
+            let work = current.work;
             x = left + rect.0 - work.0;
             y = top + rect.1 - work.1;
             width = (right - left) + (rect.2 - rect.0) - (work.2 - work.0);

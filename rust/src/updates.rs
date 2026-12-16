@@ -192,13 +192,12 @@ pub fn forget(safety: &Safety) {
 
 /// (computer, port, encrypted). The tests' own build can ask the tests instead.
 fn whom() -> (String, u16, bool) {
-    if cfg!(feature = "fake-clicks-for-tests") {
-        if let Some(port) = std::env::var("MIME_TEST_UPDATES_PORT")
+    if cfg!(feature = "fake-clicks-for-tests")
+        && let Some(port) = std::env::var("MIME_TEST_UPDATES_PORT")
             .ok()
             .and_then(|port| port.parse().ok())
-        {
-            return ("127.0.0.1".into(), port, false);
-        }
+    {
+        return ("127.0.0.1".into(), port, false);
     }
     ("github.com".into(), 443, true)
 }

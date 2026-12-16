@@ -112,15 +112,14 @@ fn convert(name: &str, value: &Value, schema: &Value) -> Result<Value, ToolError
             Some("boolean") if value.is_boolean() => return Ok(value.clone()),
             Some("string") => {
                 if let Value::String(text) = value {
-                    if let Some(allowed) = option.get("enum").and_then(Value::as_array) {
-                        if !allowed.iter().any(|choice| choice.as_str() == Some(text)) {
-                            let names: Vec<&str> =
-                                allowed.iter().filter_map(Value::as_str).collect();
-                            return Err(ToolError(format!(
-                                "'{name}' must be one of {}",
-                                names.join(", ")
-                            )));
-                        }
+                    if let Some(allowed) = option.get("enum").and_then(Value::as_array)
+                        && !allowed.iter().any(|choice| choice.as_str() == Some(text))
+                    {
+                        let names: Vec<&str> = allowed.iter().filter_map(Value::as_str).collect();
+                        return Err(ToolError(format!(
+                            "'{name}' must be one of {}",
+                            names.join(", ")
+                        )));
                     }
                     return Ok(value.clone());
                 }

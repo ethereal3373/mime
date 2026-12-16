@@ -10,6 +10,7 @@
 //!     (win32::real_click): click messages from other programs are ignored;
 //!   - the agent can't use Mime's own windows (safety.rs), and there is no tool
 //!     that opens this window or changes a setting.
+//!
 //! Like the preview, it opens without the keyboard focus and never takes it.
 //! While it is closed, the window and its thread are gone completely.
 

@@ -132,14 +132,14 @@ pub enum Kind {
 /// Mime has the keyboard: the user just asked for it. Afterwards the program
 /// that was in front is in front again.
 pub fn ask(owner: HWND, kind: Kind) -> Result<Option<String>, String> {
-    if cfg!(feature = "fake-clicks-for-tests") {
-        if let Ok(answer) = std::env::var(if kind == Kind::Folder {
+    if cfg!(feature = "fake-clicks-for-tests")
+        && let Ok(answer) = std::env::var(if kind == Kind::Folder {
             "MIME_TEST_FOLDER"
         } else {
             "MIME_TEST_PROGRAM"
-        }) {
-            return Ok((!answer.is_empty()).then_some(answer));
-        }
+        })
+    {
+        return Ok((!answer.is_empty()).then_some(answer));
     }
     let before = unsafe { GetForegroundWindow() };
     let started = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();

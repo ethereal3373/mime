@@ -110,13 +110,12 @@ pub fn thin(dpi: i32) -> i32 {
 
 /// The scaling of the screen a window is on: 96 = 100 %.
 pub fn dpi_of(hwnd: HWND) -> i32 {
-    if cfg!(feature = "fake-clicks-for-tests") {
-        if let Some(dpi) = std::env::var("MIME_TEST_DPI")
+    if cfg!(feature = "fake-clicks-for-tests")
+        && let Some(dpi) = std::env::var("MIME_TEST_DPI")
             .ok()
             .and_then(|text| text.parse().ok())
-        {
-            return dpi; // the tests look at the windows as on a scaled screen
-        }
+    {
+        return dpi; // the tests look at the windows as on a scaled screen
     }
     unsafe { GetDpiForWindow(hwnd) }.max(96) as i32
 }
@@ -705,10 +704,10 @@ impl<K: Clone + PartialEq> Pointer<K> {
         if key == self.over {
             return false;
         }
-        if let Some(key) = &key {
-            if !self.levels.iter().any(|(k, _)| k == key) {
-                self.levels.push((key.clone(), Glide::at(0.0)));
-            }
+        if let Some(key) = &key
+            && !self.levels.iter().any(|(k, _)| k == key)
+        {
+            self.levels.push((key.clone(), Glide::at(0.0)));
         }
         for (k, glide) in &mut self.levels {
             glide.to(if key.as_ref() == Some(k) { 1.0 } else { 0.0 });

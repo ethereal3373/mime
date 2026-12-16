@@ -11,6 +11,7 @@
 //!     until they press Resume in Mime's settings window or restart Claude Code.
 //!     Until then it stays stopped, also if Mime itself is ended and started
 //!     again. A stop by Mime's own guard can't be resumed.
+//!
 //! The agent can NOT change any of this: there is no tool for it.
 
 use std::collections::{HashMap, HashSet};
@@ -933,10 +934,8 @@ impl Safety {
         let remembered = serde_json::to_string_pretty(&serde_json::json!({"rules": now}))
             .unwrap_or_default()
             + "\n";
-        if remember {
-            if let Err(error) = std::fs::write(&path, remembered) {
-                eprintln!("mime: can't remember the rules: {error}");
-            }
+        if remember && let Err(error) = std::fs::write(&path, remembered) {
+            eprintln!("mime: can't remember the rules: {error}");
         }
         now.into_iter()
             .filter(|rule| !seen.contains(rule))

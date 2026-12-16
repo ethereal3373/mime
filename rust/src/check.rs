@@ -5,6 +5,7 @@
 //!     mime check --json     the same, for programs (e.g. the install guide)
 //!
 //! It looks at, in this order:
+//! ```text
 //!   1. Windows       Windows 10 or 11, 64-bit, not as administrator
 //!   2. Program       this mime.exe (the Python version checks Python here;
 //!                    the Rust version needs no Python)
@@ -14,6 +15,7 @@
 //!   5. Hotkeys       Ctrl+Alt+F12 / F11 / F10 are free (or held by a running
 //!                    Mime, which is fine)
 //!   6. Server        the MCP server starts and offers its 16 tools
+//! ```
 //!
 //! It only reads and asks; it changes nothing (apart from creating an empty
 //! config.json the very first time, like the server does).
@@ -516,7 +518,8 @@ fn ascii_json(value: &Value) -> String {
 
 /// `mime check [--json]`. Exit code 0 = ready, 1 = something to fix first.
 pub fn main(arguments: &[String]) -> i32 {
-    let checks: [(&str, fn() -> Outcome); 6] = [
+    type Check = fn() -> Outcome;
+    let checks: [(&str, Check); 6] = [
         ("Windows", check_windows),
         ("Program", check_program),
         ("Config", check_config),

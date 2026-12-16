@@ -145,12 +145,12 @@ impl Look<'_> {
     /// One simple command, e.g. `cd game` or `"C:\Godot.exe" --path .`.
     fn part(&mut self, words: Vec<String>) -> Option<Found> {
         // PowerShell: $name = "value"
-        if let [name, equals, value, ..] = &words[..] {
-            if let (Some(name), "=") = (name.strip_prefix('$'), equals.as_str()) {
-                let value = self.filled_in(value);
-                self.remember(name, value);
-                return None;
-            }
+        if let [name, equals, value, ..] = &words[..]
+            && let (Some(name), "=") = (name.strip_prefix('$'), equals.as_str())
+        {
+            let value = self.filled_in(value);
+            self.remember(name, value);
+            return None;
         }
         // ...or $name="value", without spaces
         if let Some((name, value)) = words[0]
@@ -412,14 +412,14 @@ impl Look<'_> {
             ("electron", _) => return Some(self.electron()),
             _ => {}
         }
-        if let Some((path, chromium)) = &listed {
-            if *chromium {
-                let quiet = arguments
-                    .iter()
-                    .any(|word| word.starts_with("--headless") || word == "--version");
-                return (!quiet)
-                    .then(|| self.start_it(&file_name(path), Some(path), arguments, &[], ""));
-            }
+        if let Some((path, chromium)) = &listed
+            && *chromium
+        {
+            let quiet = arguments
+                .iter()
+                .any(|word| word.starts_with("--headless") || word == "--version");
+            return (!quiet)
+                .then(|| self.start_it(&file_name(path), Some(path), arguments, &[], ""));
         }
         // A program by its path, e.g. ./build/game.exe (asked for its version, it only prints)
         if arguments.len() == 1 && has(&["--version", "--help", "-h", "/?"]) {

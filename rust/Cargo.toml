@@ -11,6 +11,10 @@ license = "MIT"
 repository = "https://github.com/ethereal3373/mime"
 publish = false                # never uploaded to Rust's public library site
 
+# What the checkers (clippy, rustfmt) must not find: see .github/workflows/checks.yml.
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
 [dependencies]
 # Every library is named and explained in docs/STEP_LOG.md. Keep this list short.
 

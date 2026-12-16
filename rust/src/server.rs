@@ -361,14 +361,14 @@ fn unreadable(error: &str) -> String {
 /// If the user wants to know about newer versions: Claude tells them, once. The
 /// answer gets one more field for it.
 fn with_update_news(mut answer: Value, lead: &mut Lead, safety: &Safety) -> Answer {
-    if !lead.told_update {
-        if let Some(newest) = updates::newer(safety) {
-            answer["newer_mime"] = json!(format!(
-                "Mime {newest} is out (this is {}). Tell the user this once. Update only if they ask you to (the skill mime says how).",
-                updates::Version::this_one()
-            ));
-            lead.told_update = true;
-        }
+    if !lead.told_update
+        && let Some(newest) = updates::newer(safety)
+    {
+        answer["newer_mime"] = json!(format!(
+            "Mime {newest} is out (this is {}). Tell the user this once. Update only if they ask you to (the skill mime says how).",
+            updates::Version::this_one()
+        ));
+        lead.told_update = true;
     }
     Answer::Data(answer)
 }
