@@ -86,7 +86,10 @@ fn convert(name: &str, value: &Value, schema: &Value) -> Result<Value, ToolError
                     if let Some(whole) = number.as_i64() {
                         return Ok(json!(whole));
                     }
-                    if let Some(real) = number.as_f64().filter(|real| real.fract() == 0.0 && real.abs() < 9.0e15) {
+                    if let Some(real) = number
+                        .as_f64()
+                        .filter(|real| real.fract() == 0.0 && real.abs() < 9.0e15)
+                    {
                         return Ok(json!(real as i64));
                     }
                 }
@@ -99,14 +102,24 @@ fn convert(name: &str, value: &Value, schema: &Value) -> Result<Value, ToolError
             },
             Some("number") if value.is_number() => return Ok(value.clone()),
             // a list of texts (start_program's arguments)
-            Some("array") if value.as_array().is_some_and(|items| items.iter().all(Value::is_string)) => return Ok(value.clone()),
+            Some("array")
+                if value
+                    .as_array()
+                    .is_some_and(|items| items.iter().all(Value::is_string)) =>
+            {
+                return Ok(value.clone());
+            }
             Some("boolean") if value.is_boolean() => return Ok(value.clone()),
             Some("string") => {
                 if let Value::String(text) = value {
                     if let Some(allowed) = option.get("enum").and_then(Value::as_array) {
                         if !allowed.iter().any(|choice| choice.as_str() == Some(text)) {
-                            let names: Vec<&str> = allowed.iter().filter_map(Value::as_str).collect();
-                            return Err(ToolError(format!("'{name}' must be one of {}", names.join(", "))));
+                            let names: Vec<&str> =
+                                allowed.iter().filter_map(Value::as_str).collect();
+                            return Err(ToolError(format!(
+                                "'{name}' must be one of {}",
+                                names.join(", ")
+                            )));
                         }
                     }
                     return Ok(value.clone());
@@ -115,8 +128,15 @@ fn convert(name: &str, value: &Value, schema: &Value) -> Result<Value, ToolError
             _ => {}
         }
     }
-    let wanted: Vec<&str> = options.iter().map(|option| option.get("type").and_then(Value::as_str).unwrap_or("?")).collect();
-    Err(ToolError(format!("'{name}' must be {}, not {}", wanted.join(" or "), python_type(value))))
+    let wanted: Vec<&str> = options
+        .iter()
+        .map(|option| option.get("type").and_then(Value::as_str).unwrap_or("?"))
+        .collect();
+    Err(ToolError(format!(
+        "'{name}' must be {}, not {}",
+        wanted.join(" or "),
+        python_type(value)
+    )))
 }
 
 /// Writes one message per line to stdout. Shared by both threads, so a lock
@@ -128,7 +148,10 @@ impl Output {
     fn send(&self, message: Value) {
         let mut line = serde_json::to_vec(&message).unwrap_or_default();
         line.push(b'\n');
-        let mut out = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut out = self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let _ = out.write_all(&line);
         let _ = out.flush();
     }
@@ -154,7 +177,9 @@ pub fn call_is_over() -> bool {
 }
 
 fn first_is_cancelled() -> bool {
-    unfinished_calls().first().is_some_and(|(_, cancelled)| *cancelled)
+    unfinished_calls()
+        .first()
+        .is_some_and(|(_, cancelled)| *cancelled)
 }
 
 impl Server {
@@ -188,7 +213,9 @@ impl Server {
             }
             match serde_json::from_slice::<Value>(&line) {
                 Err(_) => output.error(Value::Null, PARSE_ERROR, "Parse error"),
-                Ok(Value::Array(batch)) => batch.into_iter().for_each(|item| self.handle(item, &output, &calls)),
+                Ok(Value::Array(batch)) => batch
+                    .into_iter()
+                    .for_each(|item| self.handle(item, &output, &calls)),
                 Ok(item) => self.handle(item, &output, &calls),
             }
         }
@@ -204,22 +231,40 @@ impl Server {
         };
         let Some(method) = object.get("method").and_then(Value::as_str) else {
             if !(object.contains_key("result") || object.contains_key("error")) {
-                output.error(object.get("id").cloned().unwrap_or(Value::Null), INVALID_REQUEST, "Invalid request");
+                output.error(
+                    object.get("id").cloned().unwrap_or(Value::Null),
+                    INVALID_REQUEST,
+                    "Invalid request",
+                );
             } // else: an answer to us, but we never ask anything
             return;
         };
         let Some(id) = object.get("id").cloned() else {
             if method == "notifications/cancelled" {
                 let wanted = &object.get("params").unwrap_or(&Value::Null)["requestId"];
-                unfinished_calls().iter_mut().filter(|(id, _)| id == wanted).for_each(|(_, cancelled)| *cancelled = true);
+                unfinished_calls()
+                    .iter_mut()
+                    .filter(|(id, _)| id == wanted)
+                    .for_each(|(_, cancelled)| *cancelled = true);
             }
             return; // a notification: nothing to answer
         };
-        let params = object.get("params").filter(|params| params.is_object()).cloned().unwrap_or(json!({}));
+        let params = object
+            .get("params")
+            .filter(|params| params.is_object())
+            .cloned()
+            .unwrap_or(json!({}));
         match method {
             "initialize" => {
-                let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or("");
-                let version = if PROTOCOL_VERSIONS.contains(&asked) { asked } else { PROTOCOL_VERSIONS[PROTOCOL_VERSIONS.len() - 1] };
+                let asked = params
+                    .get("protocolVersion")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let version = if PROTOCOL_VERSIONS.contains(&asked) {
+                    asked
+                } else {
+                    PROTOCOL_VERSIONS[PROTOCOL_VERSIONS.len() - 1]
+                };
                 output.send(json!({"jsonrpc": "2.0", "id": id, "result": {
                     "protocolVersion": version,
                     "capabilities": {"tools": {"listChanged": false}},
@@ -227,10 +272,17 @@ impl Server {
                     "instructions": self.instructions}}));
             }
             "ping" => output.send(json!({"jsonrpc": "2.0", "id": id, "result": {}})),
-            "tools/list" => output.send(json!({"jsonrpc": "2.0", "id": id, "result": {"tools": self.tools}})),
+            "tools/list" => {
+                output.send(json!({"jsonrpc": "2.0", "id": id, "result": {"tools": self.tools}}))
+            }
             "tools/call" => {
-                let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
-                let quick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (self.quick)(name, &params["arguments"])));
+                let name = params
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let quick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    (self.quick)(name, &params["arguments"])
+                }));
                 match quick.unwrap_or_else(|_| Some("{}".into())) {
                     Some(text) => output.send(json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": text}]}})),
                     None => {
@@ -246,46 +298,72 @@ impl Server {
 
 /// Run one tool call (on the worker thread) and turn its answer into MCP's form.
 fn call(tools: &[Value], handler: &Handler, params: &Value) -> Value {
-    let name = params.get("name").and_then(Value::as_str).unwrap_or("None").to_string();
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Answer, ToolError> {
-        let tool = tools
-            .iter()
-            .find(|tool| tool["name"] == name.as_str())
-            .ok_or_else(|| ToolError(format!("Unknown tool: {name}")))?;
-        let empty = json!({});
-        let arguments = match params.get("arguments") {
-            None | Some(Value::Null) => &empty,
-            Some(value) => value,
-        };
-        let arguments = arguments.as_object().ok_or_else(|| ToolError("The arguments must be an object.".into()))?;
-        let schema = &tool["inputSchema"];
-        let required: Vec<&str> = schema["required"].as_array().map(|list| list.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-        let missing: Vec<&str> = required.iter().copied().filter(|key| !arguments.contains_key(*key)).collect();
-        if !missing.is_empty() {
-            return Err(ToolError(format!("Missing argument(s) for {name}: {}", missing.join(", "))));
-        }
-        let mut values = Map::new();
-        if let Some(properties) = schema["properties"].as_object() {
-            for (key, property) in properties {
-                if let Some(value) = arguments.get(key) {
-                    values.insert(key.clone(), convert(key, value, property)?);
+    let name = params
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("None")
+        .to_string();
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+        || -> Result<Answer, ToolError> {
+            let tool = tools
+                .iter()
+                .find(|tool| tool["name"] == name.as_str())
+                .ok_or_else(|| ToolError(format!("Unknown tool: {name}")))?;
+            let empty = json!({});
+            let arguments = match params.get("arguments") {
+                None | Some(Value::Null) => &empty,
+                Some(value) => value,
+            };
+            let arguments = arguments
+                .as_object()
+                .ok_or_else(|| ToolError("The arguments must be an object.".into()))?;
+            let schema = &tool["inputSchema"];
+            let required: Vec<&str> = schema["required"]
+                .as_array()
+                .map(|list| list.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            let missing: Vec<&str> = required
+                .iter()
+                .copied()
+                .filter(|key| !arguments.contains_key(*key))
+                .collect();
+            if !missing.is_empty() {
+                return Err(ToolError(format!(
+                    "Missing argument(s) for {name}: {}",
+                    missing.join(", ")
+                )));
+            }
+            let mut values = Map::new();
+            if let Some(properties) = schema["properties"].as_object() {
+                for (key, property) in properties {
+                    if let Some(value) = arguments.get(key) {
+                        values.insert(key.clone(), convert(key, value, property)?);
+                    }
                 }
             }
-        }
-        handler(&name, &values)
-    }));
+            handler(&name, &values)
+        },
+    ));
     match outcome {
-        Ok(Ok(Answer::Image(png))) => json!({"content": [{"type": "image", "data": base64(&png), "mimeType": "image/png"}]}),
+        Ok(Ok(Answer::Image(png))) => {
+            json!({"content": [{"type": "image", "data": base64(&png), "mimeType": "image/png"}]})
+        }
         Ok(Ok(Answer::ImageWithNote(png, note))) => json!({"content": [
             {"type": "image", "data": base64(&png), "mimeType": "image/png"}, {"type": "text", "text": note}]}),
-        Ok(Ok(Answer::Text(text))) => json!({"content": [{"type": "text", "text": text}], "structuredContent": {"result": text}}),
+        Ok(Ok(Answer::Text(text))) => {
+            json!({"content": [{"type": "text", "text": text}], "structuredContent": {"result": text}})
+        }
         Ok(Ok(Answer::Data(data))) => json!({
             "content": [{"type": "text", "text": serde_json::to_string_pretty(&data).unwrap_or_default()}],
             "structuredContent": data}),
-        Ok(Err(ToolError(text))) => json!({"content": [{"type": "text", "text": text}], "isError": true}),
+        Ok(Err(ToolError(text))) => {
+            json!({"content": [{"type": "text", "text": text}], "isError": true})
+        }
         Err(panic) => {
             // A bug: say so, keep serving.
-            let reason = panic.downcast_ref::<&str>().map(|s| s.to_string())
+            let reason = panic
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
                 .or_else(|| panic.downcast_ref::<String>().cloned())
                 .unwrap_or_else(|| "unexpected error".into());
             eprintln!("mime: {name} failed: {reason}");
@@ -300,9 +378,15 @@ fn base64(bytes: &[u8]) -> String {
     const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for group in bytes.chunks(3) {
-        let n = (group[0] as u32) << 16 | (*group.get(1).unwrap_or(&0) as u32) << 8 | *group.get(2).unwrap_or(&0) as u32;
+        let n = (group[0] as u32) << 16
+            | (*group.get(1).unwrap_or(&0) as u32) << 8
+            | *group.get(2).unwrap_or(&0) as u32;
         for i in 0..4 {
-            text.push(if i <= group.len() { LETTERS[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+            text.push(if i <= group.len() {
+                LETTERS[(n >> (18 - 6 * i) & 63) as usize] as char
+            } else {
+                '='
+            });
         }
     }
     text

@@ -65,10 +65,23 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
 }
 
 unsafe extern "system" fn on_foreground(
-    _hook: HWINEVENTHOOK, _event: u32, hwnd: HWND, _object: i32, _child: i32, _thread: u32, _time: u32,
+    _hook: HWINEVENTHOOK,
+    _event: u32,
+    hwnd: HWND,
+    _object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
 ) {
-    let pid = if hwnd.0.is_null() { 0 } else { win32::process_id(hwnd) };
-    FOREGROUND_CHANGES.lock().unwrap_or_else(|p| p.into_inner()).push((hwnd.0 as isize, pid));
+    let pid = if hwnd.0.is_null() {
+        0
+    } else {
+        win32::process_id(hwnd)
+    };
+    FOREGROUND_CHANGES
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .push((hwnd.0 as isize, pid));
 }
 
 /// The helper thread: install the watchers, run a message loop (Windows
@@ -78,10 +91,21 @@ fn run_watchers(ready: mpsc::Sender<Result<u32, String>>) {
         let module = GetModuleHandleW(None).ok().map(|m| m.into());
         let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(on_mouse), module, 0);
         let keys = SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), module, 0);
-        let front = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None,
-                                    Some(on_foreground), 0, 0, WINEVENT_OUTOFCONTEXT);
+        let front = SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_FOREGROUND,
+            None,
+            Some(on_foreground),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        );
         let ok = mouse.is_ok() && keys.is_ok() && !front.is_invalid();
-        let _ = ready.send(if ok { Ok(GetCurrentThreadId()) } else { Err("could not install the guard's watchers".into()) });
+        let _ = ready.send(if ok {
+            Ok(GetCurrentThreadId())
+        } else {
+            Err("could not install the guard's watchers".into())
+        });
         if ok {
             let mut message = MSG::default();
             while GetMessageW(&mut message, None, 0, 0).0 > 0 {
@@ -131,10 +155,14 @@ impl Report {
 
     /// Fake input events seen, e.g. "2 fake mouse event(s)".
     fn fake_input(&self) -> Vec<String> {
-        [(self.injected_mouse, "mouse"), (self.injected_keys, "keyboard")].into_iter()
-            .filter(|(count, _)| *count > 0)
-            .map(|(count, kind)| format!("{count} fake {kind} event(s)"))
-            .collect()
+        [
+            (self.injected_mouse, "mouse"),
+            (self.injected_keys, "keyboard"),
+        ]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, kind)| format!("{count} fake {kind} event(s)"))
+        .collect()
     }
 
     /// Programs that only existed once the action ran (start_program).
@@ -144,10 +172,20 @@ impl Report {
 
     /// Rule breaks the tool certainly caused.
     pub fn tool_violations(&self) -> Vec<String> {
-        let mut found = if self.hidden { Vec::new() } else { self.fake_input() };
-        let own = self.foreground_changes.iter().filter(|(_, pid)| self.targets.contains(pid)).count();
+        let mut found = if self.hidden {
+            Vec::new()
+        } else {
+            self.fake_input()
+        };
+        let own = self
+            .foreground_changes
+            .iter()
+            .filter(|(_, pid)| self.targets.contains(pid))
+            .count();
         if own > 0 {
-            found.push(format!("the target's program came to the front {own} time(s)"));
+            found.push(format!(
+                "the target's program came to the front {own} time(s)"
+            ));
         }
         found
     }
@@ -166,14 +204,21 @@ impl Report {
             .collect();
         if !others.is_empty() {
             others.sort();
-            found.push(format!("another program came to the front ({})", others.join(", ")));
+            found.push(format!(
+                "another program came to the front ({})",
+                others.join(", ")
+            ));
         }
         if self.hidden && !self.fake_input().is_empty() {
             found.push(format!("{} came from another program on the user's PC, e.g. mouse software: a hidden program can't make them",
                                self.fake_input().join(" and ")));
         }
         if self.cursor_moved {
-            let who = if self.injected_mouse == 0 { "no fake mouse events, so it was the user" } else { "by the user or that program" };
+            let who = if self.injected_mouse == 0 {
+                "no fake mouse events, so it was the user"
+            } else {
+                "by the user or that program"
+            };
             found.push(format!("the cursor moved ({who})"));
         }
         found
@@ -203,14 +248,19 @@ pub fn watch<T>(target_pid: u32, action: impl FnOnce() -> T) -> Result<(T, Repor
     let _only_this_guard = ONE_AT_A_TIME.lock().unwrap_or_else(|p| p.into_inner());
     INJECTED_MOUSE.store(0, Ordering::SeqCst);
     INJECTED_KEYS.store(0, Ordering::SeqCst);
-    FOREGROUND_CHANGES.lock().unwrap_or_else(|p| p.into_inner()).clear();
+    FOREGROUND_CHANGES
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clear();
 
     let (ready, started) = mpsc::channel();
     let helper = std::thread::Builder::new()
         .name("guard".into())
         .spawn(move || run_watchers(ready))
         .map_err(|error| error.to_string())?;
-    let thread_id = started.recv_timeout(Duration::from_secs(2)).map_err(|_| "the guard did not start".to_string())??;
+    let thread_id = started
+        .recv_timeout(Duration::from_secs(2))
+        .map_err(|_| "the guard did not start".to_string())??;
 
     let before = cursor();
     let result = action();
@@ -223,7 +273,9 @@ pub fn watch<T>(target_pid: u32, action: impl FnOnce() -> T) -> Result<(T, Repor
         targets: vec![target_pid],
         injected_mouse: INJECTED_MOUSE.load(Ordering::SeqCst),
         injected_keys: INJECTED_KEYS.load(Ordering::SeqCst),
-        foreground_changes: std::mem::take(&mut *FOREGROUND_CHANGES.lock().unwrap_or_else(|p| p.into_inner())),
+        foreground_changes: std::mem::take(
+            &mut *FOREGROUND_CHANGES.lock().unwrap_or_else(|p| p.into_inner()),
+        ),
         cursor_moved: before != after,
         hidden: false,
     };
@@ -244,7 +296,15 @@ pub(crate) mod tests {
     pub(crate) fn send_harmless_f24_release() {
         let fake = INPUT {
             r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_F24, wScan: 0, dwFlags: KEYEVENTF_KEYUP, time: 0, dwExtraInfo: 0 } },
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VK_F24,
+                    wScan: 0,
+                    dwFlags: KEYEVENTF_KEYUP,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
         };
         let sent = unsafe { SendInput(&[fake], std::mem::size_of::<INPUT>() as i32) };
         assert_eq!(sent, 1, "SendInput failed");
@@ -252,34 +312,82 @@ pub(crate) mod tests {
 
     #[test]
     fn quiet_passes_and_fake_input_fails() {
-        let (_, quiet) = watch(0, || std::thread::sleep(Duration::from_millis(500))).expect("guard starts");
-        assert!(quiet.tool_violations().is_empty(), "nothing happened, but: {}", quiet.summary());
-        assert!(quiet.summary().starts_with("guard: PASS (no fake input, target did not come to the front)"));
+        let (_, quiet) =
+            watch(0, || std::thread::sleep(Duration::from_millis(500))).expect("guard starts");
+        assert!(
+            quiet.tool_violations().is_empty(),
+            "nothing happened, but: {}",
+            quiet.summary()
+        );
+        assert!(
+            quiet
+                .summary()
+                .starts_with("guard: PASS (no fake input, target did not come to the front)")
+        );
 
         let (_, alarm) = watch(0, send_harmless_f24_release).expect("guard starts");
-        assert_eq!(alarm.tool_violations(), vec!["1 fake keyboard event(s)".to_string()]);
+        assert_eq!(
+            alarm.tool_violations(),
+            vec!["1 fake keyboard event(s)".to_string()]
+        );
         assert_eq!(alarm.summary(), "guard: FAIL - 1 fake keyboard event(s)");
     }
 
     #[test]
     fn the_targets_program_in_front_is_a_violation() {
-        let report = Report { targets: vec![42], injected_mouse: 0, injected_keys: 0,
-                              foreground_changes: vec![(1, 42), (2, 42)], cursor_moved: false, hidden: false };
-        assert_eq!(report.summary(), "guard: FAIL - the target's program came to the front 2 time(s)");
-        let user = Report { targets: vec![42], injected_mouse: 0, injected_keys: 0,
-                            foreground_changes: vec![], cursor_moved: true, hidden: false };
-        assert_eq!(user.summary(), "guard: PASS (no fake input, target did not come to the front) - note: the cursor moved (no fake mouse events, so it was the user)");
+        let report = Report {
+            targets: vec![42],
+            injected_mouse: 0,
+            injected_keys: 0,
+            foreground_changes: vec![(1, 42), (2, 42)],
+            cursor_moved: false,
+            hidden: false,
+        };
+        assert_eq!(
+            report.summary(),
+            "guard: FAIL - the target's program came to the front 2 time(s)"
+        );
+        let user = Report {
+            targets: vec![42],
+            injected_mouse: 0,
+            injected_keys: 0,
+            foreground_changes: vec![],
+            cursor_moved: true,
+            hidden: false,
+        };
+        assert_eq!(
+            user.summary(),
+            "guard: PASS (no fake input, target did not come to the front) - note: the cursor moved (no fake mouse events, so it was the user)"
+        );
     }
 
     #[test]
     fn hidden_programs_are_not_blamed_for_fake_input() {
-        let seen = |front: Vec<(isize, u32)>| Report { targets: vec![42], injected_mouse: 2, injected_keys: 0,
-                                                       foreground_changes: front, cursor_moved: true, hidden: false };
-        assert_eq!(seen(vec![]).tool_violations(), ["2 fake mouse event(s)"], "the user's own apps: as strict as before");
+        let seen = |front: Vec<(isize, u32)>| Report {
+            targets: vec![42],
+            injected_mouse: 2,
+            injected_keys: 0,
+            foreground_changes: front,
+            cursor_moved: true,
+            hidden: false,
+        };
+        assert_eq!(
+            seen(vec![]).tool_violations(),
+            ["2 fake mouse event(s)"],
+            "the user's own apps: as strict as before"
+        );
         let hidden = seen(vec![]).of_hidden_program();
         assert!(hidden.tool_violations().is_empty());
-        assert!(hidden.summary().starts_with("guard: PASS (target did not") && hidden.summary().contains("2 fake mouse event(s) came from another"));
+        assert!(
+            hidden.summary().starts_with("guard: PASS (target did not")
+                && hidden
+                    .summary()
+                    .contains("2 fake mouse event(s) came from another")
+        );
         assert!(!hidden.summary().contains("no fake"));
-        assert_eq!(seen(vec![(1, 42)]).of_hidden_program().summary(), "guard: FAIL - the target's program came to the front 1 time(s)");
+        assert_eq!(
+            seen(vec![(1, 42)]).of_hidden_program().summary(),
+            "guard: FAIL - the target's program came to the front 1 time(s)"
+        );
     }
 }

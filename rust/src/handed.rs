@@ -57,11 +57,22 @@ pub fn tidy_up() {
 
 /// At the start: folders that a crash left behind.
 pub fn remove_leftovers() {
-    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let Some(pid) = name.to_str().and_then(|name| name.strip_prefix(NAME)).and_then(|pid| pid.parse().ok()) else { continue };
-        if !crate::win32::process_name(pid).to_lowercase().starts_with("mime") {
+        let Some(pid) = name
+            .to_str()
+            .and_then(|name| name.strip_prefix(NAME))
+            .and_then(|pid| pid.parse().ok())
+        else {
+            continue;
+        };
+        if !crate::win32::process_name(pid)
+            .to_lowercase()
+            .starts_with("mime")
+        {
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
@@ -84,7 +95,10 @@ pub struct Picture {
 pub fn ask(pid: u32) -> Option<Picture> {
     let _one = ASKING.lock().unwrap_or_else(|p| p.into_inner());
     let folder = folder()?;
-    let (want, file) = (folder.join(format!("{pid}.want")), folder.join(format!("{pid}.picture")));
+    let (want, file) = (
+        folder.join(format!("{pid}.want")),
+        folder.join(format!("{pid}.picture")),
+    );
     let _ = std::fs::remove_file(&file); // (one that came too late for the last question)
     std::fs::write(&want, "").ok()?;
     let until = Instant::now() + PATIENCE;
@@ -104,20 +118,38 @@ pub fn ask(pid: u32) -> Option<Picture> {
 
 fn read(data: &[u8]) -> Option<Picture> {
     let end = data.iter().take(100).position(|&byte| byte == b'\n')?;
-    let words: Vec<&str> = std::str::from_utf8(&data[..end]).ok()?.split_whitespace().collect();
-    let ["MIME", width, height, "RGBA", order @ ("up" | "down")] = words[..] else { return None };
+    let words: Vec<&str> = std::str::from_utf8(&data[..end])
+        .ok()?
+        .split_whitespace()
+        .collect();
+    let ["MIME", width, height, "RGBA", order @ ("up" | "down")] = words[..] else {
+        return None;
+    };
     let (width, height): (usize, usize) = (width.parse().ok()?, height.parse().ok()?);
     let pixels = &data[end + 1..];
-    if width == 0 || height == 0 || width > MOST_PIXELS || height > MOST_PIXELS || pixels.len() != width * height * 4 {
+    if width == 0
+        || height == 0
+        || width > MOST_PIXELS
+        || height > MOST_PIXELS
+        || pixels.len() != width * height * 4
+    {
         return None;
     }
     let rows = pixels.chunks_exact(width * 4);
-    let rows: Vec<&[u8]> = if order == "up" { rows.rev().collect() } else { rows.collect() };
+    let rows: Vec<&[u8]> = if order == "up" {
+        rows.rev().collect()
+    } else {
+        rows.collect()
+    };
     let mut result = Vec::with_capacity(pixels.len());
     for pixel in rows.into_iter().flat_map(|row| row.chunks_exact(4)) {
         result.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 0]);
     }
-    Some(Picture { pixels: result, width: width as i32, height: height as i32 })
+    Some(Picture {
+        pixels: result,
+        width: width as i32,
+        height: height as i32,
+    })
 }
 
 #[cfg(test)]
@@ -129,10 +161,25 @@ mod tests {
         let two_rows = [&[1u8, 2, 3, 255][..], &[4, 5, 6, 255]].concat();
         let picture = |head: &str, pixels: &[u8]| read(&[head.as_bytes(), pixels].concat());
         let (first, second) = ([3u8, 2, 1, 0], [6u8, 5, 4, 0]);
-        assert_eq!(picture("MIME 1 2 RGBA down\n", &two_rows).unwrap().pixels, [first, second].concat());
-        assert_eq!(picture("MIME 1 2 RGBA up\n", &two_rows).unwrap().pixels, [second, first].concat());
-        for head in ["", "MIME 1 2 RGBA down", "MIME 1 3 RGBA down\n", "MIME 2 2 RGBA down\n", "MIME 0 0 RGBA down\n", "MIME -1 2 RGBA down\n",
-                     "MIME 1 2 RGB down\n", "PNG 1 2 RGBA down\n", "MIME 99999999999 99999999999 RGBA up\n"] {
+        assert_eq!(
+            picture("MIME 1 2 RGBA down\n", &two_rows).unwrap().pixels,
+            [first, second].concat()
+        );
+        assert_eq!(
+            picture("MIME 1 2 RGBA up\n", &two_rows).unwrap().pixels,
+            [second, first].concat()
+        );
+        for head in [
+            "",
+            "MIME 1 2 RGBA down",
+            "MIME 1 3 RGBA down\n",
+            "MIME 2 2 RGBA down\n",
+            "MIME 0 0 RGBA down\n",
+            "MIME -1 2 RGBA down\n",
+            "MIME 1 2 RGB down\n",
+            "PNG 1 2 RGBA down\n",
+            "MIME 99999999999 99999999999 RGBA up\n",
+        ] {
             assert_eq!(picture(head, &two_rows), None, "{head:?}");
         }
         assert_eq!(read(&[]), None);

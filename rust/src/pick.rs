@@ -10,13 +10,17 @@ use std::path::Path;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+    CoTaskMemFree, CoUninitialize,
 };
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
-    FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH,
+    FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog,
+    SIGDN_FILESYSPATH,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetForegroundWindow, GetWindowLongW, SetForegroundWindow, WS_EX_TOOLWINDOW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GWL_EXSTYLE, GetForegroundWindow, GetWindowLongW, SetForegroundWindow, WS_EX_TOOLWINDOW,
+};
 use windows::core::w;
 
 use crate::actions::CHROMIUM_CLASSES;
@@ -37,7 +41,11 @@ pub struct OpenWindow {
 
 /// The user's open windows that could be allowed and aren't yet, front to back.
 pub fn open_windows(safety: &Safety) -> Vec<OpenWindow> {
-    win32::top_level_windows().into_iter().filter(|&hwnd| !safety.knows(hwnd)).filter_map(offer).collect()
+    win32::top_level_windows()
+        .into_iter()
+        .filter(|&hwnd| !safety.knows(hwnd))
+        .filter_map(offer)
+        .collect()
 }
 
 fn offer(hwnd: HWND) -> Option<OpenWindow> {
@@ -45,20 +53,35 @@ fn offer(hwnd: HWND) -> Option<OpenWindow> {
     let path = win32::process_path(win32::process_id(hwnd));
     let name = path.rsplit('\\').next().unwrap_or_default().to_lowercase();
     let tool = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_TOOLWINDOW.0 != 0;
-    let never = safety::is_blocked_program(&name) || name == STORE_FRAME || safety::is_mimes_own(hwnd)
-        || safety::is_office_risky(hwnd) || safety::has_file_browser(hwnd) || safety::blocked_inner_program(hwnd).is_some();
+    let never = safety::is_blocked_program(&name)
+        || name == STORE_FRAME
+        || safety::is_mimes_own(hwnd)
+        || safety::is_office_risky(hwnd)
+        || safety::has_file_browser(hwnd)
+        || safety::blocked_inner_program(hwnd).is_some();
     if title.trim().is_empty() || tool || never || is_cloaked(hwnd) || !only_for_this_test(&title) {
         return None;
     }
     let look_only = CHROMIUM_CLASSES.contains(&win32::class_name(hwnd).as_str());
-    Some(OpenWindow { title, program: program_for_rule(&path), look_only })
+    Some(OpenWindow {
+        title,
+        program: program_for_rule(&path),
+        look_only,
+    })
 }
 
 /// Windows keeps some windows invisible although they count as open (apps that
 /// sleep, other virtual desktops): the user wouldn't know what they are.
 fn is_cloaked(hwnd: HWND) -> bool {
     let mut cloaked = 0u32;
-    let asked = unsafe { DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, (&mut cloaked as *mut u32).cast(), size_of::<u32>() as u32) };
+    let asked = unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED,
+            (&mut cloaked as *mut u32).cast(),
+            size_of::<u32>() as u32,
+        )
+    };
     asked.is_ok() && cloaked != 0
 }
 
@@ -69,20 +92,34 @@ fn program_for_rule(path: &str) -> String {
     let (folders, name) = path.rsplit_once('\\').unwrap_or(("", path));
     let has_version = |folder: &str| {
         let text = folder.as_bytes();
-        text.windows(3).any(|three| three[0].is_ascii_digit() && three[1] == b'.' && three[2].is_ascii_digit())
+        text.windows(3)
+            .any(|three| three[0].is_ascii_digit() && three[1] == b'.' && three[2].is_ascii_digit())
     };
-    if folders.split('\\').any(has_version) { name.to_string() } else { path.to_string() }
+    if folders.split('\\').any(has_version) {
+        name.to_string()
+    } else {
+        path.to_string()
+    }
 }
 
 /// Is this program built on Chrome (Electron too)? They ship Chrome's start-up
 /// file, next to the program or one folder further in. It then needs the
 /// "chromium" mark to run on the invisible desktop (hidden.rs).
 pub fn is_built_on_chrome(program: &Path) -> bool {
-    let has = |folder: &Path| ["v8_context_snapshot.bin", "snapshot_blob.bin"].iter().any(|file| folder.join(file).is_file());
-    let Some(folder) = program.parent() else { return false };
-    has(folder) || std::fs::read_dir(folder).is_ok_and(|inside| {
-        inside.flatten().take(500).any(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()) && has(&entry.path()))
-    })
+    let has = |folder: &Path| {
+        ["v8_context_snapshot.bin", "snapshot_blob.bin"]
+            .iter()
+            .any(|file| folder.join(file).is_file())
+    };
+    let Some(folder) = program.parent() else {
+        return false;
+    };
+    has(folder)
+        || std::fs::read_dir(folder).is_ok_and(|inside| {
+            inside.flatten().take(500).any(|entry| {
+                entry.file_type().is_ok_and(|kind| kind.is_dir()) && has(&entry.path())
+            })
+        })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -96,7 +133,11 @@ pub enum Kind {
 /// that was in front is in front again.
 pub fn ask(owner: HWND, kind: Kind) -> Result<Option<String>, String> {
     if cfg!(feature = "fake-clicks-for-tests") {
-        if let Ok(answer) = std::env::var(if kind == Kind::Folder { "MIME_TEST_FOLDER" } else { "MIME_TEST_PROGRAM" }) {
+        if let Ok(answer) = std::env::var(if kind == Kind::Folder {
+            "MIME_TEST_FOLDER"
+        } else {
+            "MIME_TEST_PROGRAM"
+        }) {
             return Ok((!answer.is_empty()).then_some(answer));
         }
     }
@@ -121,7 +162,8 @@ pub fn ask(owner: HWND, kind: Kind) -> Result<Option<String>, String> {
 
 fn show_dialog(owner: HWND, kind: Kind) -> windows::core::Result<String> {
     unsafe {
-        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
         let options = dialog.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST;
         match kind {
             Kind::Folder => {
@@ -131,7 +173,10 @@ fn show_dialog(owner: HWND, kind: Kind) -> windows::core::Result<String> {
             Kind::Program => {
                 dialog.SetOptions(options)?;
                 dialog.SetTitle(w!("Mime: choose a program"))?;
-                dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Programs"), pszSpec: w!("*.exe") }])?;
+                dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+                    pszName: w!("Programs"),
+                    pszSpec: w!("*.exe"),
+                }])?;
             }
         }
         dialog.Show(Some(owner))?;
@@ -145,7 +190,8 @@ fn show_dialog(owner: HWND, kind: Kind) -> windows::core::Result<String> {
 /// In the tests' own build: only windows with this text in their title are
 /// offered, so a test never gets to see the user's windows.
 fn only_for_this_test(title: &str) -> bool {
-    !cfg!(feature = "fake-clicks-for-tests") || std::env::var("MIME_TEST_TITLES").is_ok_and(|text| title.contains(&text))
+    !cfg!(feature = "fake-clicks-for-tests")
+        || std::env::var("MIME_TEST_TITLES").is_ok_and(|text| title.contains(&text))
 }
 
 #[cfg(test)]
@@ -155,11 +201,26 @@ mod tests {
     #[test]
     fn a_rule_survives_updates() {
         for (path, rule) in [
-            (r"C:\Windows\System32\mspaint.exe", r"C:\Windows\System32\mspaint.exe"),
-            (r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE", r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE"),
-            (r"C:\Program Files\WindowsApps\Microsoft.WindowsNotepad_11.2510.14.0_x64__8wekyb3d8bbwe\Notepad\Notepad.exe", "Notepad.exe"),
-            (r"C:\Users\me\AppData\Local\App\app-1.2.3\App.exe", "App.exe"),
-            (r"C:\Godot\Godot_v4.7.2-stable_win64.exe", r"C:\Godot\Godot_v4.7.2-stable_win64.exe"),
+            (
+                r"C:\Windows\System32\mspaint.exe",
+                r"C:\Windows\System32\mspaint.exe",
+            ),
+            (
+                r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE",
+                r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE",
+            ),
+            (
+                r"C:\Program Files\WindowsApps\Microsoft.WindowsNotepad_11.2510.14.0_x64__8wekyb3d8bbwe\Notepad\Notepad.exe",
+                "Notepad.exe",
+            ),
+            (
+                r"C:\Users\me\AppData\Local\App\app-1.2.3\App.exe",
+                "App.exe",
+            ),
+            (
+                r"C:\Godot\Godot_v4.7.2-stable_win64.exe",
+                r"C:\Godot\Godot_v4.7.2-stable_win64.exe",
+            ),
         ] {
             assert_eq!(program_for_rule(path), rule);
         }
@@ -171,9 +232,20 @@ mod tests {
         let app = base.join("App").join("app.exe");
         std::fs::create_dir_all(base.join("App").join("1.2.3")).unwrap();
         assert!(!is_built_on_chrome(&app));
-        std::fs::write(base.join("App").join("1.2.3").join("v8_context_snapshot.bin"), "").unwrap();
-        assert!(is_built_on_chrome(&app), "one folder further in, like Chrome itself");
-        assert!(!is_built_on_chrome(Path::new(r"C:\Windows\System32\mspaint.exe")));
+        std::fs::write(
+            base.join("App")
+                .join("1.2.3")
+                .join("v8_context_snapshot.bin"),
+            "",
+        )
+        .unwrap();
+        assert!(
+            is_built_on_chrome(&app),
+            "one folder further in, like Chrome itself"
+        );
+        assert!(!is_built_on_chrome(Path::new(
+            r"C:\Windows\System32\mspaint.exe"
+        )));
         std::fs::remove_dir_all(&base).unwrap();
     }
 }

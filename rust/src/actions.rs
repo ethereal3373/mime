@@ -40,7 +40,11 @@ use crate::preview;
 use crate::safety::{Refusal, Safety};
 use crate::win32;
 
-pub const CHROMIUM_CLASSES: &[&str] = &["Chrome_WidgetWin_0", "Chrome_WidgetWin_1", "Chrome_RenderWidgetHostHWND"];
+pub const CHROMIUM_CLASSES: &[&str] = &[
+    "Chrome_WidgetWin_0",
+    "Chrome_WidgetWin_1",
+    "Chrome_RenderWidgetHostHWND",
+];
 
 /// Why an action didn't happen. `text()` gives the words Claude gets, the
 /// same as the Python version's.
@@ -112,7 +116,9 @@ pub fn to_screen(hwnd: HWND, x: i64, y: i64) -> Result<(i32, i32), ActionError> 
     let (left, top, right, bottom) = win32::window_rect(hwnd);
     let (width, height) = ((right - left) as i64, (bottom - top) as i64);
     if !(0 <= x && x < width && 0 <= y && y < height) {
-        return Err(ActionError::Other(format!("({x}, {y}) is outside the window ({width} x {height}).")));
+        return Err(ActionError::Other(format!(
+            "({x}, {y}) is outside the window ({width} x {height})."
+        )));
     }
     Ok((left + x as i32, top + y as i32))
 }
@@ -121,7 +127,9 @@ pub fn to_screen(hwnd: HWND, x: i64, y: i64) -> Result<(i32, i32), ActionError> 
 fn control_at(hwnd: HWND, sx: i32, sy: i32) -> Result<(HWND, i32, i32), ActionError> {
     let found = win32::deepest_child_at(hwnd, sx, sy);
     if is_chromium(found.0) {
-        return Err(not_possible("That point is a Chromium/Electron area; not possible in the background."));
+        return Err(not_possible(
+            "That point is a Chromium/Electron area; not possible in the background.",
+        ));
     }
     Ok(found)
 }
@@ -193,17 +201,28 @@ fn make_active_quietly(safety: &Safety, hwnd: HWND) -> Result<(), ActionError> {
 
 /// For actions that send input (click, scroll, typing, keys): first make the
 /// window active inside its own program, quietly, then run inside the guard.
-pub fn guarded_input<T>(safety: &Safety, hwnd: HWND, action: impl FnOnce() -> T) -> Result<(T, String), ActionError> {
+pub fn guarded_input<T>(
+    safety: &Safety,
+    hwnd: HWND,
+    action: impl FnOnce() -> T,
+) -> Result<(T, String), ActionError> {
     make_active_quietly(safety, hwnd)?;
     guarded(safety, hwnd, action)
 }
 
 /// Run `action` on `hwnd` inside the guard. Returns its result and the
 /// guard's summary line, which ends the answer Claude gets.
-pub fn guarded<T>(safety: &Safety, hwnd: HWND, action: impl FnOnce() -> T) -> Result<(T, String), ActionError> {
+pub fn guarded<T>(
+    safety: &Safety,
+    hwnd: HWND,
+    action: impl FnOnce() -> T,
+) -> Result<(T, String), ActionError> {
     let target_pid = win32::process_id(hwnd);
-    let (result, report) = guard::watch(target_pid, action)
-        .map_err(|error| ActionError::Other(format!("The guard could not start ({error}), so this action was not checked.")))?;
+    let (result, report) = guard::watch(target_pid, action).map_err(|error| {
+        ActionError::Other(format!(
+            "The guard could not start ({error}), so this action was not checked."
+        ))
+    })?;
     let violations = report.tool_violations();
     if !violations.is_empty() {
         safety.stop_by_guard();
@@ -218,20 +237,43 @@ pub fn guarded<T>(safety: &Safety, hwnd: HWND, action: impl FnOnce() -> T) -> Re
 /// A picture of the window as PNG bytes, even if other windows cover it.
 pub fn screenshot(safety: &Safety, hwnd: HWND) -> Result<Vec<u8>, ActionError> {
     prepare(safety, hwnd, false)?;
-    let (pixels, width, height) = picture::steady_pixels(hwnd)
-        .ok_or_else(|| not_possible(&picture::why_not(hwnd, "PrintWindow failed for this window.")))?;
+    let (pixels, width, height) = picture::steady_pixels(hwnd).ok_or_else(|| {
+        not_possible(&picture::why_not(
+            hwnd,
+            "PrintWindow failed for this window.",
+        ))
+    })?;
     Ok(picture::encode_png(&pixels, width, height))
 }
 
-pub fn click(safety: &Safety, hwnd: HWND, x: i64, y: i64, button: &str, double: bool) -> Result<String, ActionError> {
+pub fn click(
+    safety: &Safety,
+    hwnd: HWND,
+    x: i64,
+    y: i64,
+    button: &str,
+    double: bool,
+) -> Result<String, ActionError> {
     prepare(safety, hwnd, true)?;
     let (sx, sy) = to_screen(hwnd, x, y)?;
     let (control, cx, cy) = control_at(hwnd, sx, sy)?;
     refuse_office_link(hwnd, control, sx, sy)?;
     let (down, up, flag) = match button {
-        "left" => (win32::WM_LBUTTONDOWN, win32::WM_LBUTTONUP, win32::MK_LBUTTON),
-        "right" => (win32::WM_RBUTTONDOWN, win32::WM_RBUTTONUP, win32::MK_RBUTTON),
-        _ => return Err(ActionError::Other("button must be 'left' or 'right'".into())),
+        "left" => (
+            win32::WM_LBUTTONDOWN,
+            win32::WM_LBUTTONUP,
+            win32::MK_LBUTTON,
+        ),
+        "right" => (
+            win32::WM_RBUTTONDOWN,
+            win32::WM_RBUTTONUP,
+            win32::MK_RBUTTON,
+        ),
+        _ => {
+            return Err(ActionError::Other(
+                "button must be 'left' or 'right'".into(),
+            ));
+        }
     };
     let point = win32::make_lparam(cx, cy);
     let (sent, guard) = guarded_input(safety, hwnd, || -> Result<(), String> {
@@ -245,16 +287,32 @@ pub fn click(safety: &Safety, hwnd: HWND, x: i64, y: i64, button: &str, double: 
         Ok(())
     })?;
     sent.map_err(ActionError::Other)?;
-    let what = if double { "double-click".to_string() } else { format!("{button} click") };
+    let what = if double {
+        "double-click".to_string()
+    } else {
+        format!("{button} click")
+    };
     preview::record(&what, sx, sy);
-    Ok(format!("{what} sent to a '{}' control at ({x}, {y}). {guard}", win32::class_name(control)))
+    Ok(format!(
+        "{what} sent to a '{}' control at ({x}, {y}). {guard}",
+        win32::class_name(control)
+    ))
 }
 
 /// amount = number of wheel notches (1-50).
-pub fn scroll(safety: &Safety, hwnd: HWND, x: i64, y: i64, direction: &str, amount: i64) -> Result<String, ActionError> {
+pub fn scroll(
+    safety: &Safety,
+    hwnd: HWND,
+    x: i64,
+    y: i64,
+    direction: &str,
+    amount: i64,
+) -> Result<String, ActionError> {
     prepare(safety, hwnd, true)?;
     if direction != "up" && direction != "down" {
-        return Err(ActionError::Other("direction must be 'up' or 'down'".into()));
+        return Err(ActionError::Other(
+            "direction must be 'up' or 'down'".into(),
+        ));
     }
     let amount = amount.clamp(1, 50);
     let (sx, sy) = to_screen(hwnd, x, y)?;
@@ -263,15 +321,28 @@ pub fn scroll(safety: &Safety, hwnd: HWND, x: i64, y: i64, direction: &str, amou
     let (sent, guard) = guarded_input(safety, hwnd, || -> Result<(), String> {
         if is_text_field(control) {
             // text fields: scroll-bar messages (tested in Notepad)
-            let code = if down { win32::SB_LINEDOWN } else { win32::SB_LINEUP };
+            let code = if down {
+                win32::SB_LINEDOWN
+            } else {
+                win32::SB_LINEUP
+            };
             for _ in 0..amount * 3 {
                 win32::post_message(control, win32::WM_VSCROLL, code, 0)?;
             }
         } else {
             // lists etc.: mouse wheel (tested in Explorer)
-            let delta = if down { -win32::WHEEL_DELTA } else { win32::WHEEL_DELTA };
+            let delta = if down {
+                -win32::WHEEL_DELTA
+            } else {
+                win32::WHEEL_DELTA
+            };
             for _ in 0..amount {
-                win32::post_message(control, win32::WM_MOUSEWHEEL, ((delta & 0xFFFF) as usize) << 16, win32::make_lparam(sx, sy))?;
+                win32::post_message(
+                    control,
+                    win32::WM_MOUSEWHEEL,
+                    ((delta & 0xFFFF) as usize) << 16,
+                    win32::make_lparam(sx, sy),
+                )?;
                 sleep(Duration::from_millis(30));
             }
         }
@@ -280,7 +351,10 @@ pub fn scroll(safety: &Safety, hwnd: HWND, x: i64, y: i64, direction: &str, amou
     })?;
     sent.map_err(ActionError::Other)?;
     preview::record(&format!("scroll {direction}"), sx, sy);
-    Ok(format!("Scrolled {direction} by {amount} in a '{}' control. {guard}", win32::class_name(control)))
+    Ok(format!(
+        "Scrolled {direction} by {amount} in a '{}' control. {guard}",
+        win32::class_name(control)
+    ))
 }
 
 // --- typing and keys (Rust step 6) -------------------------------------------------
@@ -307,14 +381,22 @@ fn refuse_office_link(hwnd: HWND, control: HWND, sx: i32, sy: i32) -> Result<(),
 
 /// Word: Word types the text itself. Excel: characters into the selected
 /// cell, Enter/Tab to its cell editor (see office.rs).
-fn type_in_office(safety: &Safety, hwnd: HWND, kind: Kind, text: &str, point: Option<(i64, i64)>, replace_all: bool)
-                  -> Result<String, ActionError> {
+fn type_in_office(
+    safety: &Safety,
+    hwnd: HWND,
+    kind: Kind,
+    text: &str,
+    point: Option<(i64, i64)>,
+    replace_all: bool,
+) -> Result<String, ActionError> {
     let (wanted, place) = match kind {
         Kind::Word => (office::WORD_PAGE, "Word's page"),
         Kind::Excel => (office::EXCEL_GRID, "Excel's grid of cells"),
     };
     if kind == Kind::Word && replace_all {
-        return Err(not_possible("replace_all is not available in Word. Click where the text should go and type there."));
+        return Err(not_possible(
+            "replace_all is not available in Word. Click where the text should go and type there.",
+        ));
     }
     let mut caret = None;
     let target = match point {
@@ -331,7 +413,8 @@ fn type_in_office(safety: &Safety, hwnd: HWND, kind: Kind, text: &str, point: Op
             caret = Some((win32::make_lparam(cx, cy), (sx, sy)));
             target
         }
-        None => office::visible_child(hwnd, wanted).ok_or_else(|| not_possible(&format!("Can't find {place} in this window.")))?,
+        None => office::visible_child(hwnd, wanted)
+            .ok_or_else(|| not_possible(&format!("Can't find {place} in this window.")))?,
     };
     let (typed, guard) = guarded_input(safety, hwnd, || -> Result<i32, OfficeError> {
         if let Some((point, _)) = caret {
@@ -368,8 +451,13 @@ fn focused_control(hwnd: HWND) -> Option<HWND> {
 /// Type `text` into a text field: the one at x, y if given, else the focused
 /// one, else the only one. EM_REPLACESEL: Windows copies the text into the
 /// field at the caret, as if pasted, without the clipboard and without keys.
-pub fn type_text(safety: &Safety, hwnd: HWND, text: &str, point: Option<(i64, i64)>, replace_all: bool)
-                 -> Result<String, ActionError> {
+pub fn type_text(
+    safety: &Safety,
+    hwnd: HWND,
+    text: &str,
+    point: Option<(i64, i64)>,
+    replace_all: bool,
+) -> Result<String, ActionError> {
     prepare(safety, hwnd, true)?;
     if let Some(kind) = office::kind_of(hwnd) {
         return type_in_office(safety, hwnd, kind, text, point, replace_all);
@@ -391,8 +479,10 @@ pub fn type_text(safety: &Safety, hwnd: HWND, text: &str, point: Option<(i64, i6
         None => match focused_control(hwnd).filter(|&focus| is_text_field(focus)) {
             Some(focus) => focus,
             None => {
-                let fields: Vec<HWND> = win32::child_windows(hwnd).into_iter()
-                    .filter(|&child| is_text_field(child) && win32::is_visible(child)).collect();
+                let fields: Vec<HWND> = win32::child_windows(hwnd)
+                    .into_iter()
+                    .filter(|&child| is_text_field(child) && win32::is_visible(child))
+                    .collect();
                 if fields.len() != 1 {
                     return Err(not_possible(&format!(
                         "Can't tell which text field to type into ({} found). Give x and y of the field.",
@@ -408,8 +498,10 @@ pub fn type_text(safety: &Safety, hwnd: HWND, text: &str, point: Option<(i64, i6
     let (length, guard) = guarded_input(safety, hwnd, || -> Result<usize, ActionError> {
         if let Some((point, _)) = caret {
             // put the caret where the agent pointed
-            win32::post_message(field, win32::WM_LBUTTONDOWN, win32::MK_LBUTTON, point).map_err(ActionError::Other)?;
-            win32::post_message(field, win32::WM_LBUTTONUP, 0, point).map_err(ActionError::Other)?;
+            win32::post_message(field, win32::WM_LBUTTONDOWN, win32::MK_LBUTTON, point)
+                .map_err(ActionError::Other)?;
+            win32::post_message(field, win32::WM_LBUTTONUP, 0, point)
+                .map_err(ActionError::Other)?;
             sleep(Duration::from_millis(200));
         }
         if replace_all {
@@ -439,9 +531,21 @@ pub const EXTENDED_KEYS: &[u32] = &[0x2D, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x
 /// The keys press_keys understands, name -> virtual-key code (as in Python).
 pub fn key_code(name: &str) -> Option<u32> {
     let named = match name {
-        "enter" | "return" => 0x0D, "tab" => 0x09, "escape" | "esc" => 0x1B, "backspace" => 0x08,
-        "delete" | "del" => 0x2E, "insert" => 0x2D, "space" => 0x20, "home" => 0x24, "end" => 0x23,
-        "pageup" => 0x21, "pagedown" => 0x22, "left" => 0x25, "up" => 0x26, "right" => 0x27, "down" => 0x28,
+        "enter" | "return" => 0x0D,
+        "tab" => 0x09,
+        "escape" | "esc" => 0x1B,
+        "backspace" => 0x08,
+        "delete" | "del" => 0x2E,
+        "insert" => 0x2D,
+        "space" => 0x20,
+        "home" => 0x24,
+        "end" => 0x23,
+        "pageup" => 0x21,
+        "pagedown" => 0x22,
+        "left" => 0x25,
+        "up" => 0x26,
+        "right" => 0x27,
+        "down" => 0x28,
         _ => 0,
     };
     if named != 0 {
@@ -460,9 +564,18 @@ pub fn key_code(name: &str) -> Option<u32> {
 /// keys like "enter", "f2", "ctrl+s", "ctrl+shift+z". No Alt, no Windows key.
 /// Posted key messages; with Ctrl/Shift, the target's thread briefly
 /// *believes* they are held down (a shared key-state table), nothing more.
-pub fn press_keys(safety: &Safety, hwnd: HWND, keys: &str, point: Option<(i64, i64)>) -> Result<String, ActionError> {
+pub fn press_keys(
+    safety: &Safety,
+    hwnd: HWND,
+    keys: &str,
+    point: Option<(i64, i64)>,
+) -> Result<String, ActionError> {
     prepare(safety, hwnd, true)?;
-    let parts: Vec<String> = keys.split('+').map(|part| part.trim().to_lowercase()).filter(|part| !part.is_empty()).collect();
+    let parts: Vec<String> = keys
+        .split('+')
+        .map(|part| part.trim().to_lowercase())
+        .filter(|part| !part.is_empty())
+        .collect();
     let Some((key, modifiers)) = parts.split_last() else {
         return Err(ActionError::Other("no keys given".into()));
     };
@@ -477,7 +590,10 @@ pub fn press_keys(safety: &Safety, hwnd: HWND, keys: &str, point: Option<(i64, i
         }
     }
     let vk = key_code(key).ok_or_else(|| ActionError::Other(format!("unknown key '{key}'")))?;
-    let held: Vec<u8> = modifiers.iter().map(|m| if m == "shift" { VK_SHIFT } else { VK_CONTROL }).collect();
+    let held: Vec<u8> = modifiers
+        .iter()
+        .map(|m| if m == "shift" { VK_SHIFT } else { VK_CONTROL })
+        .collect();
     match office::kind_of(hwnd) {
         Some(Kind::Word) => {
             return Err(not_possible(
@@ -493,11 +609,14 @@ pub fn press_keys(safety: &Safety, hwnd: HWND, keys: &str, point: Option<(i64, i
         }
         Some(Kind::Excel) if vk == office::VK_RETURN || vk == office::VK_TAB => {
             if let Some(grid) = office::visible_child(hwnd, office::EXCEL_GRID) {
-                let (done, guard) = guarded_input(safety, hwnd, || office::excel_enter(hwnd, grid, vk))?;
+                let (done, guard) =
+                    guarded_input(safety, hwnd, || office::excel_enter(hwnd, grid, vk))?;
                 done?;
                 let (x, y) = preview::center_of(grid);
                 preview::record(keys, x, y);
-                return Ok(format!("Pressed {keys} in Excel (it finishes a cell edit, if one is open). {guard}"));
+                return Ok(format!(
+                    "Pressed {keys} in Excel (it finishes a cell edit, if one is open). {guard}"
+                ));
             }
         }
         _ => {}
@@ -511,16 +630,33 @@ pub fn press_keys(safety: &Safety, hwnd: HWND, keys: &str, point: Option<(i64, i
         None => focused_control(hwnd).unwrap_or(hwnd),
     };
     if is_chromium(target) {
-        return Err(not_possible("That is a Chromium/Electron area; not possible in the background."));
+        return Err(not_possible(
+            "That is a Chromium/Electron area; not possible in the background.",
+        ));
     }
     let scan = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) };
-    let extended = if EXTENDED_KEYS.contains(&vk) { 1 << 24 } else { 0 };
+    let extended = if EXTENDED_KEYS.contains(&vk) {
+        1 << 24
+    } else {
+        0
+    };
     let down = (1 | (scan << 16) | extended) as isize;
     let up = down | (1 << 30) | (1u32 << 31) as isize;
 
     let (sent, guard) = guarded_input(safety, hwnd, || -> Result<(), ActionError> {
-        let post = |message| win32::post_message(target, message, vk as usize, if message == win32::WM_KEYDOWN { down } else { up })
-            .map_err(ActionError::Other);
+        let post = |message| {
+            win32::post_message(
+                target,
+                message,
+                vk as usize,
+                if message == win32::WM_KEYDOWN {
+                    down
+                } else {
+                    up
+                },
+            )
+            .map_err(ActionError::Other)
+        };
         if held.is_empty() {
             post(win32::WM_KEYDOWN)?;
             post(win32::WM_KEYUP)?;
@@ -536,7 +672,8 @@ pub fn press_keys(safety: &Safety, hwnd: HWND, keys: &str, point: Option<(i64, i
         }
         let result = (|| {
             let mut saved = [0u8; 256];
-            unsafe { GetKeyboardState(&mut saved) }.map_err(|e| ActionError::Other(e.to_string()))?;
+            unsafe { GetKeyboardState(&mut saved) }
+                .map_err(|e| ActionError::Other(e.to_string()))?;
             let mut changed = saved;
             for &code in &held {
                 changed[code as usize] = 0x80;
@@ -553,7 +690,10 @@ pub fn press_keys(safety: &Safety, hwnd: HWND, keys: &str, point: Option<(i64, i
     sent?;
     let (x, y) = preview::center_of(target);
     preview::record(keys, x, y);
-    Ok(format!("Pressed {keys} in a '{}' control. {guard}", win32::class_name(target)))
+    Ok(format!(
+        "Pressed {keys} in a '{}' control. {guard}",
+        win32::class_name(target)
+    ))
 }
 
 // --- the agent's screen (Rust step 7) ------------------------------------------------------
@@ -564,7 +704,11 @@ pub const NOT_MOVED: &str = "Not moved: there is no agent screen here (the virtu
 
 /// Move the window to the agent's screen without activating it (SetWindowPos).
 /// The window isn't made active first: moving needs no keyboard focus.
-pub fn move_to_agent_screen(safety: &Safety, mover: &Mover, hwnd: HWND) -> Result<String, ActionError> {
+pub fn move_to_agent_screen(
+    safety: &Safety,
+    mover: &Mover,
+    hwnd: HWND,
+) -> Result<String, ActionError> {
     safety.check(hwnd)?;
     let Some(monitor) = monitors::agent_monitor(&safety.config_path) else {
         return Ok(NOT_MOVED.into()); // not an error: Claude would stop there
@@ -599,7 +743,11 @@ mod tests {
         assert!(matches!(&fine, Ok((7, summary)) if summary.starts_with("guard: PASS")));
         assert!(!safety.is_stopped());
 
-        let broken = guarded(&safety, desktop, crate::guard::tests::send_harmless_f24_release);
+        let broken = guarded(
+            &safety,
+            desktop,
+            crate::guard::tests::send_harmless_f24_release,
+        );
         match broken {
             Err(error) => assert_eq!(
                 error.text(),
@@ -627,9 +775,15 @@ mod tests {
     fn windows_not_allowed_are_refused_before_anything_happens() {
         let safety = Safety::load(Path::new("no-such-config.json")).expect("no file = no rules");
         let desktop = unsafe { windows::Win32::UI::WindowsAndMessaging::GetDesktopWindow() };
-        for result in [click(&safety, desktop, 1, 1, "left", false), scroll(&safety, desktop, 1, 1, "down", 3)] {
+        for result in [
+            click(&safety, desktop, 1, 1, "left", false),
+            scroll(&safety, desktop, 1, 1, "down", 3),
+        ] {
             assert!(matches!(result, Err(ActionError::NotAllowed(_))));
         }
-        assert!(matches!(screenshot(&safety, desktop), Err(ActionError::NotAllowed(_))));
+        assert!(matches!(
+            screenshot(&safety, desktop),
+            Err(ActionError::NotAllowed(_))
+        ));
     }
 }

@@ -19,7 +19,9 @@ use std::sync::{Arc, Mutex, mpsc};
 use windows::Win32::Foundation::{HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId, WaitForSingleObject};
 use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey};
-use windows::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, WM_HOTKEY, WM_QUIT};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, WM_HOTKEY, WM_QUIT,
+};
 use windows::core::w;
 
 use crate::safety::Safety;
@@ -63,13 +65,26 @@ impl Hotkeys {
     /// keys are registered, so the log line after it is right.
     pub fn start(safety: Arc<Safety>) -> Hotkeys {
         let (ready, registered) = mpsc::channel();
-        let _ = std::thread::Builder::new().name("hotkeys".into()).spawn(move || listen(safety, ready));
-        Hotkeys { thread_id: registered.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or(0) }
+        let _ = std::thread::Builder::new()
+            .name("hotkeys".into())
+            .spawn(move || listen(safety, ready));
+        Hotkeys {
+            thread_id: registered
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap_or(0),
+        }
     }
 
     pub fn stop_listening(&self) {
         if self.thread_id != 0 {
-            let _ = unsafe { PostThreadMessageW(self.thread_id, WM_QUIT, Default::default(), Default::default()) };
+            let _ = unsafe {
+                PostThreadMessageW(
+                    self.thread_id,
+                    WM_QUIT,
+                    Default::default(),
+                    Default::default(),
+                )
+            };
         }
     }
 }
@@ -89,7 +104,11 @@ struct Shared {
     wish: Option<Wish>,
 }
 
-static SHARED: Mutex<Shared> = Mutex::new(Shared { thread_id: 0, works: [false; 3], wish: None });
+static SHARED: Mutex<Shared> = Mutex::new(Shared {
+    thread_id: 0,
+    works: [false; 3],
+    wish: None,
+});
 
 fn shared() -> std::sync::MutexGuard<'static, Shared> {
     SHARED.lock().unwrap_or_else(|p| p.into_inner())
@@ -107,12 +126,17 @@ pub fn switch(what: For, shortcut: Shortcut) -> Result<(), String> {
     let (answer, done) = mpsc::channel();
     let thread_id = {
         let mut shared = shared();
-        shared.wish = Some(Wish { what, shortcut, answer });
+        shared.wish = Some(Wish {
+            what,
+            shortcut,
+            answer,
+        });
         shared.thread_id
     };
     unsafe { PostThreadMessageW(thread_id, SWITCH, Default::default(), Default::default()) }
         .map_err(|_| "Mime isn't listening to shortcuts now.".to_string())?;
-    done.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_else(|_| Err("Windows didn't answer. Try again.".into()))
+    done.recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap_or_else(|_| Err("Windows didn't answer. Try again.".into()))
 }
 
 /// Could Mime have this one? (Tried out and given back at once.)
@@ -136,11 +160,31 @@ fn listen(safety: Arc<Safety>, ready: mpsc::Sender<u32>) {
     // new shortcut can be taken before the old one is given back).
     let mut numbers = For::ALL.map(|what| what as i32);
     let works = For::ALL.map(|what| register(what as i32, shortcuts.of(what)));
-    let problems: Vec<String> = For::ALL.iter().zip(["stop", "allow window", "preview"]).filter(|(what, _)| !works[**what as usize - 1])
-        .map(|(what, name)| format!("{} ({name}) is already used by another program", shortcuts.of(*what))).collect();
-    let all = format!("{} = stop, {} = allow/remove front window, {} = show/hide preview", shortcuts.of(For::Stop),
-                      shortcuts.of(For::Allow), shortcuts.of(For::Preview));
-    *safety.hotkey_status.lock().unwrap_or_else(|p| p.into_inner()) = if problems.is_empty() { all } else { problems.join("; ") };
+    let problems: Vec<String> = For::ALL
+        .iter()
+        .zip(["stop", "allow window", "preview"])
+        .filter(|(what, _)| !works[**what as usize - 1])
+        .map(|(what, name)| {
+            format!(
+                "{} ({name}) is already used by another program",
+                shortcuts.of(*what)
+            )
+        })
+        .collect();
+    let all = format!(
+        "{} = stop, {} = allow/remove front window, {} = show/hide preview",
+        shortcuts.of(For::Stop),
+        shortcuts.of(For::Allow),
+        shortcuts.of(For::Preview)
+    );
+    *safety
+        .hotkey_status
+        .lock()
+        .unwrap_or_else(|p| p.into_inner()) = if problems.is_empty() {
+        all
+    } else {
+        problems.join("; ")
+    };
     if !works[For::Stop as usize - 1] {
         // Without a working stop key the tool must not act at all.
         safety.refuse_everything();
@@ -150,22 +194,39 @@ fn listen(safety: Arc<Safety>, ready: mpsc::Sender<u32>) {
     // (this makes the thread's message queue, so nothing posted from now on is lost)
     let _ = unsafe { PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE) };
     let thread_id = unsafe { GetCurrentThreadId() };
-    *shared() = Shared { thread_id, works, wish: None };
+    *shared() = Shared {
+        thread_id,
+        works,
+        wish: None,
+    };
     let _ = ready.send(thread_id);
 
     while unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
         match (message.message, message.wParam.0 as i32 % 10) {
             (SWITCH, _) => {
-                let Some(Wish { what, shortcut, answer }) = shared().wish.take() else { continue };
+                let Some(Wish {
+                    what,
+                    shortcut,
+                    answer,
+                }) = shared().wish.take()
+                else {
+                    continue;
+                };
                 let number = &mut numbers[what as usize - 1];
-                let other = if *number < 10 { *number + 10 } else { *number - 10 };
+                let other = if *number < 10 {
+                    *number + 10
+                } else {
+                    *number - 10
+                };
                 let result = if register(other, shortcut) {
                     let _ = unsafe { UnregisterHotKey(None, *number) };
                     *number = other;
                     shared().works[what as usize - 1] = true;
                     Ok(())
                 } else {
-                    Err(format!("Another program uses {shortcut}. Nothing was changed."))
+                    Err(format!(
+                        "Another program uses {shortcut}. Nothing was changed."
+                    ))
                 };
                 let _ = answer.send(result);
             }

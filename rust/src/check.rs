@@ -41,9 +41,22 @@ use crate::safety::{self, Safety};
 use crate::shortcuts::{For, Shortcuts};
 
 const TOOLS: [&str; 16] = [
-    "list_windows", "screenshot_window", "click", "type_text", "scroll", "press_keys", "move_to_agent_screen",
-    "move_back", "start_program", "list_programs", "stop_program",
-    "hold_keys", "move_mouse", "drag", "wait_for_change", "record_window",
+    "list_windows",
+    "screenshot_window",
+    "click",
+    "type_text",
+    "scroll",
+    "press_keys",
+    "move_to_agent_screen",
+    "move_back",
+    "start_program",
+    "list_programs",
+    "stop_program",
+    "hold_keys",
+    "move_mouse",
+    "drag",
+    "wait_for_change",
+    "record_window",
 ];
 
 /// (status, what was found, what to do). status: OK, NOTE, FAIL.
@@ -65,10 +78,17 @@ pub fn server_running() -> bool {
 }
 
 fn check_windows() -> Outcome {
-    let mut info = OSVERSIONINFOW { dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32, ..Default::default() };
+    let mut info = OSVERSIONINFOW {
+        dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32,
+        ..Default::default()
+    };
     let _ = unsafe { RtlGetVersion(&mut info) }; // the real version (not the one Windows pretends)
     let build = info.dwBuildNumber;
-    let name = if build >= 22000 { "Windows 11" } else { "Windows 10" };
+    let name = if build >= 22000 {
+        "Windows 11"
+    } else {
+        "Windows 10"
+    };
     // like Python's platform.machine()
     let bits = std::env::var("PROCESSOR_ARCHITEW6432")
         .ok()
@@ -76,7 +96,11 @@ fn check_windows() -> Outcome {
         .or_else(|| std::env::var("PROCESSOR_ARCHITECTURE").ok())
         .unwrap_or_default();
     if !["AMD64", "ARM64"].contains(&bits.to_uppercase().as_str()) {
-        return ("FAIL", format!("{name} (build {build}), {bits}"), "A 64-bit Windows is needed.".into());
+        return (
+            "FAIL",
+            format!("{name} (build {build}), {bits}"),
+            "A 64-bit Windows is needed.".into(),
+        );
     }
     if safety::running_as_admin() {
         return (
@@ -87,13 +111,20 @@ fn check_windows() -> Outcome {
         );
     }
     if build < 19041 {
-        return ("NOTE", format!("{name} (build {build}), {bits}"), "Older than Windows 10 2004: not tested.".into());
+        return (
+            "NOTE",
+            format!("{name} (build {build}), {bits}"),
+            "Older than Windows 10 2004: not tested.".into(),
+        );
     }
     ok(format!("{name} (build {build}), {bits}"))
 }
 
 fn check_program() -> Outcome {
-    ok(format!("mime.exe {} (Rust version, needs no Python)", env!("CARGO_PKG_VERSION")))
+    ok(format!(
+        "mime.exe {} (Rust version, needs no Python)",
+        env!("CARGO_PKG_VERSION")
+    ))
 }
 
 /// Python's str() of a JSON value (how the Python version shows odd values).
@@ -110,8 +141,16 @@ fn python_str(value: &Value) -> String {
 fn check_config() -> Outcome {
     let read = paths::config_path()
         .map_err(|error| error.to_string())
-        .and_then(|path| std::fs::read_to_string(&path).map(|text| (path, text)).map_err(|error| error.to_string()))
-        .and_then(|(path, text)| serde_json::from_str::<Value>(&text).map(|data| (path, data)).map_err(|e| e.to_string()));
+        .and_then(|path| {
+            std::fs::read_to_string(&path)
+                .map(|text| (path, text))
+                .map_err(|error| error.to_string())
+        })
+        .and_then(|(path, text)| {
+            serde_json::from_str::<Value>(&text)
+                .map(|data| (path, data))
+                .map_err(|e| e.to_string())
+        });
     let (path, data) = match read {
         Ok(found) => found,
         Err(error) => {
@@ -124,28 +163,53 @@ fn check_config() -> Outcome {
     };
     let shown = paths::real_place(&path);
     let (Some(config), empty) = (data.as_object(), Vec::new()) else {
-        return ("FAIL", format!("{shown}: this is not a settings file (it must be {{...}})"),
-                "Fix the file, or delete it to get a new empty one.".into());
+        return (
+            "FAIL",
+            format!("{shown}: this is not a settings file (it must be {{...}})"),
+            "Fix the file, or delete it to get a new empty one.".into(),
+        );
     };
-    let rules = config.get("allow").and_then(Value::as_array).unwrap_or(&empty);
-    let preview = config.get("preview").map(python_str).unwrap_or_else(|| "when_used".into());
+    let rules = config
+        .get("allow")
+        .and_then(Value::as_array)
+        .unwrap_or(&empty);
+    let preview = config
+        .get("preview")
+        .map(python_str)
+        .unwrap_or_else(|| "when_used".into());
     if !["when_used", "at_start", "hotkey_only"].contains(&preview.as_str()) {
-        return ("FAIL", format!("{shown}: preview is '{preview}'"), "Use when_used, at_start or hotkey_only.".into());
+        return (
+            "FAIL",
+            format!("{shown}: preview is '{preview}'"),
+            "Use when_used, at_start or hotkey_only.".into(),
+        );
     }
     let names: Vec<String> = rules
         .iter()
-        .map(|rule| rule.get("program").map(python_str).unwrap_or_default().trim().to_string())
+        .map(|rule| {
+            rule.get("program")
+                .map(python_str)
+                .unwrap_or_default()
+                .trim()
+                .to_string()
+        })
         .filter(|name| !name.is_empty())
         .map(|name| {
             if name.contains('\\') || name.contains('/') {
                 let full = safety::normal_path(&name);
-                full.rsplit(['\\', '/']).next().unwrap_or_default().to_string()
+                full.rsplit(['\\', '/'])
+                    .next()
+                    .unwrap_or_default()
+                    .to_string()
             } else {
                 name.to_lowercase()
             }
         })
         .collect();
-    let blocked: BTreeSet<String> = names.into_iter().filter(|name| safety::is_blocked_program(name)).collect();
+    let blocked: BTreeSet<String> = names
+        .into_iter()
+        .filter(|name| safety::is_blocked_program(name))
+        .collect();
     if !blocked.is_empty() {
         return (
             "NOTE",
@@ -157,29 +221,45 @@ fn check_config() -> Outcome {
     // What may be started on the invisible desktop (nothing is said if unused).
     let projects = match Projects::from_config(config) {
         Ok(projects) => projects,
-        Err(error) => return ("FAIL", format!("{shown}: {error}"), "Fix the file, then run this check again.".into()),
+        Err(error) => {
+            return (
+                "FAIL",
+                format!("{shown}: {error}"),
+                "Fix the file, then run this check again.".into(),
+            );
+        }
     };
     if !projects.ignored.is_empty() {
         return (
             "NOTE",
             format!("{shown}: ignored: {}", projects.ignored.join("; ")),
-            "Correct or remove these entries in \"project_folders\" or \"project_programs\".".into(),
+            "Correct or remove these entries in \"project_folders\" or \"project_programs\"."
+                .into(),
         );
     }
     let starting = match projects.counts() {
         (0, _) => String::new(),
-        (folders, programs) => format!("; programs may be started in {folders} project folder(s), {programs} program(s) from elsewhere"),
+        (folders, programs) => format!(
+            "; programs may be started in {folders} project folder(s), {programs} program(s) from elsewhere"
+        ),
     };
     if rules.is_empty() {
         return (
             "NOTE",
             format!("{shown}: no windows allowed yet{starting}"),
-            "Allow a window with Ctrl+Alt+F11 while it is in front, or add a rule to this file.".into(),
+            "Allow a window with Ctrl+Alt+F11 while it is in front, or add a rule to this file."
+                .into(),
         );
     }
     let new = match Safety::load(&path) {
         Ok(safety) => safety.new_rules_since_last_start(false),
-        Err(error) => return ("FAIL", format!("The check itself failed: {error}"), "Report this on GitHub.".into()),
+        Err(error) => {
+            return (
+                "FAIL",
+                format!("The check itself failed: {error}"),
+                "Report this on GitHub.".into(),
+            );
+        }
     };
     if !new.is_empty() {
         return (
@@ -189,20 +269,41 @@ fn check_config() -> Outcome {
                 .into(),
         );
     }
-    ok(format!("{shown}: {} rule(s), preview {preview}{starting}", rules.len()))
+    ok(format!(
+        "{shown}: {} rule(s), preview {preview}{starting}",
+        rules.len()
+    ))
 }
 
 fn check_agent_screen() -> Outcome {
     let path = paths::config_path().ok();
     // A settings file that can't be read: Python's check fails here too.
-    if let Some(text) = path.as_ref().and_then(|path| std::fs::read_to_string(path).ok()) {
+    if let Some(text) = path
+        .as_ref()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+    {
         match serde_json::from_str::<Value>(&text) {
             Ok(Value::Object(_)) => {}
-            Ok(_) => return ("FAIL", "The check itself failed: the settings file is not {...}".into(), "Report this on GitHub.".into()),
-            Err(error) => return ("FAIL", format!("The check itself failed: {error}"), "Report this on GitHub.".into()),
+            Ok(_) => {
+                return (
+                    "FAIL",
+                    "The check itself failed: the settings file is not {...}".into(),
+                    "Report this on GitHub.".into(),
+                );
+            }
+            Err(error) => {
+                return (
+                    "FAIL",
+                    format!("The check itself failed: {error}"),
+                    "Report this on GitHub.".into(),
+                );
+            }
         }
     }
-    let named = path.as_ref().map(|path| named_monitor(path)).unwrap_or_default();
+    let named = path
+        .as_ref()
+        .map(|path| named_monitor(path))
+        .unwrap_or_default();
     match path.and_then(|path| agent_monitor(&path)) {
         None if !named.is_empty() => (
             "NOTE",
@@ -230,30 +331,52 @@ fn check_agent_screen() -> Outcome {
 
 /// The user's keys, and what is wrong with them in config.json.
 fn chosen_shortcuts() -> (Shortcuts, Vec<String>) {
-    let data = paths::config_path().ok().and_then(|path| safety::read_settings_file(&path).ok()).and_then(|text| safety::parse(&text).ok());
+    let data = paths::config_path()
+        .ok()
+        .and_then(|path| safety::read_settings_file(&path).ok())
+        .and_then(|text| safety::parse(&text).ok());
     let mut problems = Vec::new();
-    (Shortcuts::from_config(&data.unwrap_or_default(), &mut problems), problems)
+    (
+        Shortcuts::from_config(&data.unwrap_or_default(), &mut problems),
+        problems,
+    )
 }
 
 fn check_hotkeys() -> Outcome {
     let (shortcuts, problems) = chosen_shortcuts();
-    let taken: Vec<String> = For::ALL.into_iter().zip(["stop", "allow window", "preview"])
+    let taken: Vec<String> = For::ALL
+        .into_iter()
+        .zip(["stop", "allow window", "preview"])
         .filter(|(what, _)| !hotkeys::is_free(shortcuts.of(*what)))
-        .map(|(what, name)| format!("{} ({name})", shortcuts.of(what))).collect();
+        .map(|(what, name)| format!("{} ({name})", shortcuts.of(what)))
+        .collect();
     if !problems.is_empty() {
-        return ("NOTE", format!("In config.json, {}", problems.join("; ")), "The normal keys count instead. Choose others in Mime's settings.".into());
+        return (
+            "NOTE",
+            format!("In config.json, {}", problems.join("; ")),
+            "The normal keys count instead. Choose others in Mime's settings.".into(),
+        );
     }
     if taken.is_empty() {
         return ok(if shortcuts == Shortcuts::default() {
             "Ctrl+Alt+F12, F11 and F10 are free.".to_string()
         } else {
-            format!("{}, {} and {} are free.", shortcuts.of(For::Stop), shortcuts.of(For::Allow), shortcuts.of(For::Preview))
+            format!(
+                "{}, {} and {} are free.",
+                shortcuts.of(For::Stop),
+                shortcuts.of(For::Allow),
+                shortcuts.of(For::Preview)
+            )
         });
     }
     if server_running() {
         return ok("Held by Mime itself (a Claude Code session has it running).");
     }
-    let status = if taken.iter().any(|name| name.contains("stop")) { "FAIL" } else { "NOTE" };
+    let status = if taken.iter().any(|name| name.contains("stop")) {
+        "FAIL"
+    } else {
+        "NOTE"
+    };
     (
         status,
         format!("Used by another program: {}", taken.join(", ")),
@@ -281,7 +404,11 @@ fn check_server() -> Outcome {
     let mut process = match started {
         Ok(process) => process,
         Err(_) => {
-            return ("FAIL", "The server did not answer (OSError).".into(), "Reinstall Mime; if it persists, report it on GitHub.".into());
+            return (
+                "FAIL",
+                "The server did not answer (OSError).".into(),
+                "Reinstall Mime; if it persists, report it on GitHub.".into(),
+            );
         }
     };
     let (lines, answers) = mpsc::channel::<Option<String>>();
@@ -299,16 +426,22 @@ fn check_server() -> Outcome {
     }
     let mut ask = |number: u64, method: &str, params: Value| -> Result<Value, Trouble> {
         let request = json!({"jsonrpc": "2.0", "id": number, "method": method, "params": params});
-        writeln!(stdin, "{request}").and_then(|_| stdin.flush()).map_err(|_| Trouble::Silent("OSError"))?;
+        writeln!(stdin, "{request}")
+            .and_then(|_| stdin.flush())
+            .map_err(|_| Trouble::Silent("OSError"))?;
         loop {
             match answers.recv_timeout(Duration::from_secs(30)) {
                 Ok(Some(line)) => {
-                    let message: Value = serde_json::from_str(&line).map_err(|_| Trouble::Silent("ValueError"))?;
+                    let message: Value =
+                        serde_json::from_str(&line).map_err(|_| Trouble::Silent("ValueError"))?;
                     if message.get("id") == Some(&json!(number)) {
                         if number == 1 {
                             // the handshake is complete (as Claude Code says it)
-                            let note = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
-                            writeln!(stdin, "{note}").and_then(|_| stdin.flush()).map_err(|_| Trouble::Silent("OSError"))?;
+                            let note =
+                                json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+                            writeln!(stdin, "{note}")
+                                .and_then(|_| stdin.flush())
+                                .map_err(|_| Trouble::Silent("OSError"))?;
                         }
                         return Ok(message);
                     }
@@ -318,9 +451,13 @@ fn check_server() -> Outcome {
             }
         }
     };
-    let asked = ask(1, "initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {},
-                                             "clientInfo": {"name": "mime check", "version": "0"}}))
-        .and_then(|_| ask(2, "tools/list", json!({})));
+    let asked = ask(
+        1,
+        "initialize",
+        json!({"protocolVersion": "2025-06-18", "capabilities": {},
+                                             "clientInfo": {"name": "mime check", "version": "0"}}),
+    )
+    .and_then(|_| ask(2, "tools/list", json!({})));
     drop(ask);
     drop(stdin); // the server ends when its input closes
     let outcome = match asked {
@@ -387,7 +524,10 @@ pub fn main(arguments: &[String]) -> i32 {
         ("Hotkeys", check_hotkeys),
         ("Server", check_server),
     ];
-    let results: Vec<(&str, Outcome)> = checks.iter().map(|(name, check)| (*name, check())).collect();
+    let results: Vec<(&str, Outcome)> = checks
+        .iter()
+        .map(|(name, check)| (*name, check()))
+        .collect();
     let ready = !results.iter().any(|(_, (status, _, _))| *status == "FAIL");
     if arguments.iter().any(|argument| argument == "--json") {
         let checks: Vec<Value> = results
@@ -403,10 +543,17 @@ pub fn main(arguments: &[String]) -> i32 {
                 println!("{:<19}-> {todo}", "");
             }
         }
-        let problems = results.iter().filter(|(_, (status, _, _))| *status == "FAIL").count();
+        let problems = results
+            .iter()
+            .filter(|(_, (status, _, _))| *status == "FAIL")
+            .count();
         println!(
             "\nRESULT: {}",
-            if ready { "ready".to_string() } else { format!("not ready ({problems} problem(s) to fix first)") }
+            if ready {
+                "ready".to_string()
+            } else {
+                format!("not ready ({problems} problem(s) to fix first)")
+            }
         );
     }
     if ready { 0 } else { 1 }
@@ -418,7 +565,10 @@ mod tests {
 
     #[test]
     fn json_like_python() {
-        assert_eq!(ascii_json(&json!({"a": "é😀", "b": []})), "{\n  \"a\": \"\\u00e9\\ud83d\\ude00\",\n  \"b\": []\n}");
+        assert_eq!(
+            ascii_json(&json!({"a": "é😀", "b": []})),
+            "{\n  \"a\": \"\\u00e9\\ud83d\\ude00\",\n  \"b\": []\n}"
+        );
     }
 
     #[test]

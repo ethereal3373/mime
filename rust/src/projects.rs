@@ -29,12 +29,18 @@ const INTERPRETERS: &[&str] = &["python.exe", "pythonw.exe", "py.exe", "pyw.exe"
 
 /// What the user does to allow more, in the words for Claude.
 pub fn how_to_add() -> String {
-    format!("{} opens Mime's preview, there \"Settings\"", shortcuts::of(For::Preview))
+    format!(
+        "{} opens Mime's preview, there \"Settings\"",
+        shortcuts::of(For::Preview)
+    )
 }
 const AFTERWARDS: &str = "It counts at once, then try again. You can't do that yourself.";
 
 pub fn no_folder() -> String {
-    format!("No project folder is allowed yet. Ask the user to add this project's folder: {}, \"Add a folder\". {AFTERWARDS}", how_to_add())
+    format!(
+        "No project folder is allowed yet. Ask the user to add this project's folder: {}, \"Add a folder\". {AFTERWARDS}",
+        how_to_add()
+    )
 }
 
 #[derive(Default, Debug)]
@@ -55,7 +61,8 @@ pub struct Launch {
 
 /// The real, full path with links followed, written the normal way ("C:\...").
 fn real_path(path: &Path) -> Result<PathBuf, String> {
-    let real = std::fs::canonicalize(path).map_err(|_| format!("{} doesn't exist", path.display()))?;
+    let real =
+        std::fs::canonicalize(path).map_err(|_| format!("{} doesn't exist", path.display()))?;
     let text = real.to_string_lossy();
     match text.strip_prefix(r"\\?\") {
         Some(rest) if !rest.starts_with("UNC\\") => Ok(PathBuf::from(rest)),
@@ -65,13 +72,19 @@ fn real_path(path: &Path) -> Result<PathBuf, String> {
 
 /// True if `path` is `folder` or inside it (both real paths; case ignored).
 fn is_within(path: &Path, folder: &Path) -> bool {
-    let (path, folder) = (path.to_string_lossy().to_lowercase(), folder.to_string_lossy().to_lowercase());
+    let (path, folder) = (
+        path.to_string_lossy().to_lowercase(),
+        folder.to_string_lossy().to_lowercase(),
+    );
     let folder = folder.trim_end_matches('\\');
     path.trim_end_matches('\\') == folder || path.starts_with(&format!("{folder}\\"))
 }
 
 pub fn never_started(program: &Path) -> bool {
-    let name = program.file_name().map(|name| name.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let name = program
+        .file_name()
+        .map(|name| name.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     safety::is_blocked_program(&name) && !INTERPRETERS.contains(&name.as_str())
 }
 
@@ -80,8 +93,12 @@ fn too_broad(folder: &Path) -> bool {
     if folder.parent().is_none() {
         return true; // a whole drive
     }
-    let place = |name: &str| std::env::var_os(name).and_then(|value| real_path(Path::new(&value)).ok());
-    let holds = ["USERPROFILE", "APPDATA", "LOCALAPPDATA"].iter().filter_map(|name| place(name)).any(|own| is_within(&own, folder));
+    let place =
+        |name: &str| std::env::var_os(name).and_then(|value| real_path(Path::new(&value)).ok());
+    let holds = ["USERPROFILE", "APPDATA", "LOCALAPPDATA"]
+        .iter()
+        .filter_map(|name| place(name))
+        .any(|own| is_within(&own, folder));
     let inside = ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)"]
         .iter()
         .filter_map(|name| place(name))
@@ -101,17 +118,25 @@ impl Projects {
     pub fn from_config(config: &Map<String, Value>) -> Result<Projects, String> {
         let mut projects = Projects::default();
         for item in list(config, "project_folders")? {
-            let text = item.as_str().ok_or("each entry in \"project_folders\" must be a folder in quotes")?;
+            let text = item
+                .as_str()
+                .ok_or("each entry in \"project_folders\" must be a folder in quotes")?;
             let path = PathBuf::from(safety::expand_vars(text.trim()));
             if !path.is_absolute() {
-                projects.ignored.push(format!("the project folder \"{text}\" is not a full path"));
+                projects
+                    .ignored
+                    .push(format!("the project folder \"{text}\" is not a full path"));
                 continue;
             }
             match real_path(&path) {
                 Err(why) => projects.ignored.push(format!("the project folder {why}")),
-                Ok(real) if !real.is_dir() => projects.ignored.push(format!("{} is not a folder", real.display())),
+                Ok(real) if !real.is_dir() => projects
+                    .ignored
+                    .push(format!("{} is not a folder", real.display())),
                 Ok(real) if too_broad(&real) => projects.ignored.push(format!(
-                    "{} is too broad for a project folder (name the project's own folder)", real.display())),
+                    "{} is too broad for a project folder (name the project's own folder)",
+                    real.display()
+                )),
                 Ok(real) => projects.folders.push(real),
             }
         }
@@ -127,14 +152,20 @@ impl Projects {
             };
             let path = PathBuf::from(safety::expand_vars(text.trim()));
             if !path.is_absolute() {
-                projects.ignored.push(format!("the project program \"{text}\" is not a full path"));
+                projects
+                    .ignored
+                    .push(format!("the project program \"{text}\" is not a full path"));
                 continue;
             }
             match real_path(&path) {
                 Err(why) => projects.ignored.push(format!("the project program {why}")),
-                Ok(real) if !real.is_file() => projects.ignored.push(format!("{} is not a program", real.display())),
+                Ok(real) if !real.is_file() => projects
+                    .ignored
+                    .push(format!("{} is not a program", real.display())),
                 Ok(real) if never_started(&real) => projects.ignored.push(format!(
-                    "{} can never be started (it could start anything)", real.display())),
+                    "{} can never be started (it could start anything)",
+                    real.display()
+                )),
                 Ok(real) => projects.programs.push((real, chromium)),
             }
         }
@@ -148,27 +179,44 @@ impl Projects {
     /// Is this place (it need not exist) a project folder or inside one?
     pub fn holds(&self, place: &Path) -> bool {
         // the part that exists, with links followed
-        place.ancestors().find_map(|part| real_path(part).ok())
+        place
+            .ancestors()
+            .find_map(|part| real_path(part).ok())
             .is_some_and(|real| self.folders.iter().any(|folder| is_within(&real, folder)))
     }
 
     /// Is a request that was checked earlier still allowed now?
     pub fn allows(&self, launch: &Launch) -> bool {
         let inside = |place: &Path| self.folders.iter().any(|folder| is_within(place, folder));
-        let same = |path: &Path| is_within(path, &launch.program) && is_within(&launch.program, path);
+        let same =
+            |path: &Path| is_within(path, &launch.program) && is_within(&launch.program, path);
         let listed = self.programs.iter().find(|(path, _)| same(path));
-        inside(&launch.folder) && match listed {
-            Some((_, chromium)) => *chromium == launch.chromium,
-            None => inside(&launch.program) && !launch.chromium,
-        }
+        inside(&launch.folder)
+            && match listed {
+                Some((_, chromium)) => *chromium == launch.chromium,
+                None => inside(&launch.program) && !launch.chromium,
+            }
     }
 
     /// A program the user listed, by its path or just its name ("godot").
     pub fn listed(&self, word: &str) -> Option<(PathBuf, bool)> {
         let name = word.replace('/', "\\").to_lowercase();
-        let name = name.rsplit('\\').next().unwrap_or_default().trim_end_matches(".exe").to_string();
-        let own_name = |path: &Path| path.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
-        self.programs.iter().find(|(path, _)| !name.is_empty() && own_name(path) == name).cloned()
+        let name = name
+            .rsplit('\\')
+            .next()
+            .unwrap_or_default()
+            .trim_end_matches(".exe")
+            .to_string();
+        let own_name = |path: &Path| {
+            path.file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_lowercase()
+        };
+        self.programs
+            .iter()
+            .find(|(path, _)| !name.is_empty() && own_name(path) == name)
+            .cloned()
     }
 
     pub fn counts(&self) -> (usize, usize) {
@@ -185,25 +233,46 @@ impl Projects {
         }
         let short = |paths: Vec<&PathBuf>| {
             let more = paths.len().saturating_sub(MOST);
-            let mut names: Vec<String> = paths.into_iter().take(MOST).map(|path| path.display().to_string())
-                .map(|name| if name.chars().count() > LONGEST { format!("{}...", name.chars().take(LONGEST).collect::<String>()) } else { name })
+            let mut names: Vec<String> = paths
+                .into_iter()
+                .take(MOST)
+                .map(|path| path.display().to_string())
+                .map(|name| {
+                    if name.chars().count() > LONGEST {
+                        format!("{}...", name.chars().take(LONGEST).collect::<String>())
+                    } else {
+                        name
+                    }
+                })
                 .collect();
             if more > 0 {
                 names.push(format!("and {more} more"));
             }
             names.join(", ")
         };
-        let mut text = format!("It works in these project folders: {}.", short(self.folders.iter().collect()));
+        let mut text = format!(
+            "It works in these project folders: {}.",
+            short(self.folders.iter().collect())
+        );
         if !self.programs.is_empty() {
-            text.push_str(&format!(" And with these programs from elsewhere: {}.", short(self.programs.iter().map(|(path, _)| path).collect())));
+            text.push_str(&format!(
+                " And with these programs from elsewhere: {}.",
+                short(self.programs.iter().map(|(path, _)| path).collect())
+            ));
         }
         text
     }
 
     /// Short descriptions, for the "new since the last start" notice.
     pub fn descriptions(&self) -> Vec<String> {
-        let folders = self.folders.iter().map(|folder| format!("starting programs in the folder {}", folder.display()));
-        let programs = self.programs.iter().map(|(program, _)| format!("starting the program {}", program.display()));
+        let folders = self
+            .folders
+            .iter()
+            .map(|folder| format!("starting programs in the folder {}", folder.display()));
+        let programs = self
+            .programs
+            .iter()
+            .map(|(program, _)| format!("starting the program {}", program.display()));
         folders.chain(programs).collect()
     }
 
@@ -216,7 +285,12 @@ impl Projects {
             return Err("folder must be the full path of the project's folder.".into());
         }
         let folder = real_path(Path::new(folder))?;
-        if !folder.is_dir() || !self.folders.iter().any(|allowed| is_within(&folder, allowed)) {
+        if !folder.is_dir()
+            || !self
+                .folders
+                .iter()
+                .any(|allowed| is_within(&folder, allowed))
+        {
             return Err(format!(
                 "{} is not inside a project folder the user allowed. Only the user can add one: {}, \"Add a folder\". {AFTERWARDS}",
                 folder.display(),
@@ -224,24 +298,43 @@ impl Projects {
             ));
         }
         let program = real_path(&folder.join(program))?; // (a full path replaces the folder here)
-        if !program.is_file() || !program.extension().is_some_and(|kind| kind.eq_ignore_ascii_case("exe")) {
+        if !program.is_file()
+            || !program
+                .extension()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("exe"))
+        {
             return Err(format!(
                 "{} is not a program (.exe). For a script, start the program that runs it (for example python.exe) with the script as an argument.",
                 program.display()
             ));
         }
         if never_started(&program) {
-            return Err(format!("{} can never be started by Mime: it could start anything.", program.display()));
+            return Err(format!(
+                "{} can never be started by Mime: it could start anything.",
+                program.display()
+            ));
         }
-        let listed = self.programs.iter().find(|(allowed, _)| is_within(&program, allowed) && is_within(allowed, &program));
-        if listed.is_none() && !self.folders.iter().any(|allowed| is_within(&program, allowed)) {
+        let listed = self
+            .programs
+            .iter()
+            .find(|(allowed, _)| is_within(&program, allowed) && is_within(allowed, &program));
+        if listed.is_none()
+            && !self
+                .folders
+                .iter()
+                .any(|allowed| is_within(&program, allowed))
+        {
             return Err(format!(
                 "{} is outside the allowed project folders. Ask the user to add it: {}, \"Add a program\". {AFTERWARDS}",
                 program.display(),
                 how_to_add()
             ));
         }
-        Ok(Launch { program, folder, chromium: listed.is_some_and(|(_, chromium)| *chromium) })
+        Ok(Launch {
+            program,
+            folder,
+            chromium: listed.is_some_and(|(_, chromium)| *chromium),
+        })
     }
 }
 
@@ -260,28 +353,58 @@ mod tests {
         let (game, other) = (base.join("game"), base.join("game-2"));
         std::fs::create_dir_all(game.join("bin")).unwrap();
         std::fs::create_dir_all(&other).unwrap();
-        for file in [game.join("bin/game.exe"), game.join("run.bat"), game.join("cmd.exe"), game.join("python.exe"),
-                     other.join("other.exe"), other.join("engine.exe")] {
+        for file in [
+            game.join("bin/game.exe"),
+            game.join("run.bat"),
+            game.join("cmd.exe"),
+            game.join("python.exe"),
+            other.join("other.exe"),
+            other.join("engine.exe"),
+        ] {
             std::fs::write(file, "").unwrap();
         }
         let text = |path: &Path| path.to_string_lossy().into_owned();
         let (game_text, other_text) = (text(&game), text(&other));
 
         let none = projects(json!({})).unwrap();
-        assert!(none.is_empty() && none.check("bin/game.exe", &game_text).unwrap_err().contains("No project folder"));
+        assert!(
+            none.is_empty()
+                && none
+                    .check("bin/game.exe", &game_text)
+                    .unwrap_err()
+                    .contains("No project folder")
+        );
 
         let engine = text(&other.join("engine.exe"));
         let allowed = projects(json!({"project_folders": [game_text.to_uppercase()],
-                                      "project_programs": [{"program": engine, "chromium": true}]})).unwrap();
+                                      "project_programs": [{"program": engine, "chromium": true}]}))
+        .unwrap();
         assert_eq!(allowed.counts(), (1, 1), "{:?}", allowed.ignored);
         assert!(!allowed.check("bin/game.exe", &game_text).unwrap().chromium);
-        assert!(allowed.check("game.exe", &text(&game.join("bin"))).is_ok(), "a folder inside the project");
-        assert!(allowed.check("python.exe", &game_text).is_ok(), "Python may run a project");
-        assert!(allowed.check(&engine, &game_text).unwrap().chromium, "a listed program from elsewhere");
+        assert!(
+            allowed.check("game.exe", &text(&game.join("bin"))).is_ok(),
+            "a folder inside the project"
+        );
+        assert!(
+            allowed.check("python.exe", &game_text).is_ok(),
+            "Python may run a project"
+        );
+        assert!(
+            allowed.check(&engine, &game_text).unwrap().chromium,
+            "a listed program from elsewhere"
+        );
         for (program, folder, why) in [
-            ("bin/game.exe", other_text.as_str(), "not inside a project folder"),        // "game-2" is not inside "game"
+            (
+                "bin/game.exe",
+                other_text.as_str(),
+                "not inside a project folder",
+            ), // "game-2" is not inside "game"
             ("..\\game-2\\other.exe", &game_text, "outside the allowed"),
-            (&text(&other.join("other.exe")), &game_text, "outside the allowed"),
+            (
+                &text(&other.join("other.exe")),
+                &game_text,
+                "outside the allowed",
+            ),
             ("run.bat", &game_text, "not a program"),
             ("cmd.exe", &game_text, "never be started"),
             ("missing.exe", &game_text, "doesn't exist"),

@@ -37,27 +37,30 @@ use std::time::Instant;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, DIB_RGB_COLORS, EndPaint, GetDC, HALFTONE, HDC, InvalidateRect, PAINTSTRUCT, ReleaseDC, SRCCOPY, SetBrushOrgEx,
-    SetStretchBltMode, StretchBlt, StretchDIBits,
+    BeginPaint, DIB_RGB_COLORS, EndPaint, GetDC, HALFTONE, HDC, InvalidateRect, PAINTSTRUCT,
+    ReleaseDC, SRCCOPY, SetBrushOrgEx, SetStretchBltMode, StretchBlt, StretchDIBits,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect, GetMessageW, IDC_ARROW, KillTimer,
-    LoadCursorW, MA_NOACTIVATE, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SWP_NOACTIVATE, SWP_NOZORDER,
-    SetWindowPos, SetWindowTextW, SW_SHOWNOACTIVATE, SetTimer, ShowWindow,
-    TranslateMessage, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ERASEBKGND,
-    WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCLBUTTONDOWN, WM_PAINT, WM_SIZE, WM_TIMER, WNDCLASSW,
-    WS_EX_APPWINDOW, WS_EX_DLGMODALFRAME, WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect, GetMessageW, IDC_ARROW,
+    KillTimer, LoadCursorW, MA_NOACTIVATE, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOZORDER, SetTimer, SetWindowPos, SetWindowTextW,
+    ShowWindow, TranslateMessage, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_ERASEBKGND, WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
+    WM_NCLBUTTONDOWN, WM_PAINT, WM_SIZE, WM_TIMER, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_DLGMODALFRAME,
+    WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
-use crate::look::{self, Canvas, FAINT, Fit, Fonts, LINE, PAGE, Pointer, RED, SOFT, SUNKEN, TEXT, YELLOW};
+use crate::hotkeys;
+use crate::look::{
+    self, Canvas, FAINT, Fit, Fonts, LINE, PAGE, Pointer, RED, SOFT, SUNKEN, TEXT, YELLOW,
+};
 use crate::monitors::{Monitor, agent_monitor, place_for_windows};
 use crate::picture::{self, Frame};
 use crate::programs::Programs;
 use crate::safety::{Safety, Stop};
-use crate::hotkeys;
 use crate::shortcuts::{self, For};
 use crate::updates;
 use crate::win32;
@@ -101,12 +104,30 @@ static WINDOW: AtomicIsize = AtomicIsize::new(0);
 /// An action happened at (x, y): the preview draws the agent's cursor there
 /// and refreshes fast for a while.
 pub fn record(what: &str, x: i32, y: i32) {
-    remember(Latest { what: what.into(), x, y, when: Instant::now(), hidden: false }, 0);
+    remember(
+        Latest {
+            what: what.into(),
+            x,
+            y,
+            when: Instant::now(),
+            hidden: false,
+        },
+        0,
+    );
 }
 
 /// The same for a program on the invisible desktop: the preview shows it now.
 pub fn record_hidden(program: u64, what: &str, x: i32, y: i32) {
-    remember(Latest { what: what.into(), x, y, when: Instant::now(), hidden: true }, program);
+    remember(
+        Latest {
+            what: what.into(),
+            x,
+            y,
+            when: Instant::now(),
+            hidden: true,
+        },
+        program,
+    );
 }
 
 /// The number of the program on the invisible desktop the agent works with now;
@@ -134,7 +155,11 @@ pub fn center_of(hwnd: HWND) -> (i32, i32) {
 }
 
 fn seconds_since_last_action() -> Option<f64> {
-    LATEST.lock().unwrap_or_else(|p| p.into_inner()).as_ref().map(|latest| latest.when.elapsed().as_secs_f64())
+    LATEST
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .as_ref()
+        .map(|latest| latest.when.elapsed().as_secs_f64())
 }
 
 /// The last action, as it is drawn.
@@ -151,9 +176,21 @@ struct Point {
 /// The last action, if it was recent.
 fn agent_point() -> Option<Point> {
     let latest = LATEST.lock().unwrap_or_else(|p| p.into_inner());
-    let Latest { what, x, y, when, hidden } = latest.as_ref()?;
+    let Latest {
+        what,
+        x,
+        y,
+        when,
+        hidden,
+    } = latest.as_ref()?;
     let seconds = when.elapsed().as_secs_f64();
-    (seconds <= CURSOR_SECONDS).then(|| Point { what: what.clone(), x: *x, y: *y, hidden: *hidden, seconds })
+    (seconds <= CURSOR_SECONDS).then(|| Point {
+        what: what.clone(),
+        x: *x,
+        y: *y,
+        hidden: *hidden,
+        seconds,
+    })
 }
 
 fn window() -> HWND {
@@ -173,7 +210,11 @@ static SHOW_HIDE: Mutex<()> = Mutex::new(());
 
 /// Called once by the server: what the preview needs to know.
 pub fn set_up(config_path: PathBuf, safety: Arc<Safety>, programs: Arc<Programs>) {
-    let _ = SETUP.set(Setup { config_path, safety, programs });
+    let _ = SETUP.set(Setup {
+        config_path,
+        safety,
+        programs,
+    });
 }
 
 pub fn is_open() -> bool {
@@ -189,8 +230,14 @@ pub fn show() {
         return;
     }
     let (ready, opened) = mpsc::channel();
-    let (config_path, safety, programs) = (setup.config_path.clone(), Arc::clone(&setup.safety), Arc::clone(&setup.programs));
-    let started = std::thread::Builder::new().name("preview".into()).spawn(move || run(config_path, safety, programs, ready));
+    let (config_path, safety, programs) = (
+        setup.config_path.clone(),
+        Arc::clone(&setup.safety),
+        Arc::clone(&setup.programs),
+    );
+    let started = std::thread::Builder::new()
+        .name("preview".into())
+        .spawn(move || run(config_path, safety, programs, ready));
     if started.is_ok() {
         let _ = opened.recv_timeout(std::time::Duration::from_secs(5));
     }
@@ -248,11 +295,19 @@ impl State {
     fn picture_room(&self, width: i32, height: i32) -> RECT {
         let edge = self.scaled(EDGE);
         let bottom = height - self.scaled(BAR_HEIGHT) - edge;
-        RECT { left: edge, top: edge, right: (width - edge).max(edge + 1), bottom: bottom.max(edge + 1) }
+        RECT {
+            left: edge,
+            top: edge,
+            right: (width - edge).max(edge + 1),
+            bottom: bottom.max(edge + 1),
+        }
     }
 
     fn button_at(&self, x: i32, y: i32) -> Option<Button> {
-        self.buttons.iter().find(|(_, b)| b.left <= x && x < b.right && b.top <= y && y < b.bottom).map(|(button, _)| *button)
+        self.buttons
+            .iter()
+            .find(|(_, b)| b.left <= x && x < b.right && b.top <= y && y < b.bottom)
+            .map(|(button, _)| *button)
     }
 
     /// The next step of the transitions. True if one goes on.
@@ -287,14 +342,25 @@ fn wide(text: &str) -> Vec<u16> {
 
 fn title(monitor: &Option<Monitor>) -> String {
     match monitor {
-        Some(monitor) => format!("Mime - agent screen ({})", monitor.device.trim_start_matches(['\\', '.'])),
+        Some(monitor) => format!(
+            "Mime - agent screen ({})",
+            monitor.device.trim_start_matches(['\\', '.'])
+        ),
         None => "Mime".into(), // (the virtual screen is optional)
     }
 }
 
-fn run(config_path: PathBuf, safety: Arc<Safety>, programs: Arc<Programs>, ready: mpsc::Sender<()>) {
+fn run(
+    config_path: PathBuf,
+    safety: Arc<Safety>,
+    programs: Arc<Programs>,
+    ready: mpsc::Sender<()>,
+) {
     let monitor = agent_monitor(&config_path);
-    let window_title: Vec<u16> = wide(&title(&monitor)).into_iter().chain(std::iter::once(0)).collect();
+    let window_title: Vec<u16> = wide(&title(&monitor))
+        .into_iter()
+        .chain(std::iter::once(0))
+        .collect();
     unsafe {
         let instance = GetModuleHandleW(None).unwrap_or_default();
         let class = WNDCLASSW {
@@ -349,15 +415,29 @@ fn run(config_path: PathBuf, safety: Arc<Safety>, programs: Arc<Programs>, ready
         let client = client_size(hwnd);
         let size = with_state(|state| {
             (state.dpi, state.fonts) = (look::dpi_of(hwnd), Fonts::new(look::dpi_of(hwnd)));
-            let shape = state.monitor.as_ref().map_or(9.0 / 16.0, |m| f64::from(m.height) / f64::from(m.width.max(1)));
-            let picture = (f64::from(state.scaled(PICTURE_WIDTH)) * shape.clamp(0.3, 0.8)).round() as i32;
-            (state.scaled(PICTURE_WIDTH + 2 * EDGE), picture + state.scaled(2 * EDGE + BAR_HEIGHT), state.scaled(16))
+            let shape = state.monitor.as_ref().map_or(9.0 / 16.0, |m| {
+                f64::from(m.height) / f64::from(m.width.max(1))
+            });
+            let picture =
+                (f64::from(state.scaled(PICTURE_WIDTH)) * shape.clamp(0.3, 0.8)).round() as i32;
+            (
+                state.scaled(PICTURE_WIDTH + 2 * EDGE),
+                picture + state.scaled(2 * EDGE + BAR_HEIGHT),
+                state.scaled(16),
+            )
         });
         if let Some((width, height, away)) = size {
             let width = (width + right - left - client.0).min(work.right - work.left);
             let height = (height + bottom - top - client.1).min(work.bottom - work.top);
-            let _ = SetWindowPos(hwnd, None, (work.right - width - away).max(work.left), (work.bottom - height - away).max(work.top), width,
-                                 height, SWP_NOACTIVATE | SWP_NOZORDER);
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                (work.right - width - away).max(work.left),
+                (work.bottom - height - away).max(work.top),
+                width,
+                height,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            );
         }
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE); // show, but don't take the focus
         look_at_hidden(hwnd); // don't wait for the timer
@@ -413,21 +493,40 @@ fn look_at_hidden(hwnd: HWND) {
         let (width, height) = client_size(hwnd);
         let room = state.picture_room(width, height);
         let fit = (room.right - room.left, room.bottom - room.top);
-        let (programs, taken, window_id) = (Arc::clone(&state.programs), Arc::clone(&state.taken), win32::id_of(hwnd));
-        let thread = std::thread::Builder::new().name("preview picture".into()).stack_size(128 * 1024);
-        state.taking = thread.spawn(move || {
-            let view = programs.to_show(followed).map(|shown| {
-                let frame = shown.desktop.run(|| {
-                    let windows: Vec<HWND> = shown.windows.iter().map(|&id| win32::window_of(id)).collect();
-                    let stuck = windows.iter().any(|&hwnd| !win32::is_minimized(hwnd) && !win32::reacts(hwnd));
-                    (picture::compose(&windows, fit, PAGE), stuck)
+        let (programs, taken, window_id) = (
+            Arc::clone(&state.programs),
+            Arc::clone(&state.taken),
+            win32::id_of(hwnd),
+        );
+        let thread = std::thread::Builder::new()
+            .name("preview picture".into())
+            .stack_size(128 * 1024);
+        state.taking = thread
+            .spawn(move || {
+                let view = programs.to_show(followed).map(|shown| {
+                    let frame = shown.desktop.run(|| {
+                        let windows: Vec<HWND> = shown
+                            .windows
+                            .iter()
+                            .map(|&id| win32::window_of(id))
+                            .collect();
+                        let stuck = windows
+                            .iter()
+                            .any(|&hwnd| !win32::is_minimized(hwnd) && !win32::reacts(hwnd));
+                        (picture::compose(&windows, fit, PAGE), stuck)
+                    });
+                    let (frame, stuck) = frame.unwrap_or((None, false));
+                    HiddenView {
+                        program: shown.id,
+                        name: shown.name,
+                        frame,
+                        stuck,
+                    }
                 });
-                let (frame, stuck) = frame.unwrap_or((None, false));
-                HiddenView { program: shown.id, name: shown.name, frame, stuck }
-            });
-            *taken.lock().unwrap_or_else(|p| p.into_inner()) = view;
-            let _ = win32::post_message(win32::window_of(window_id), PICTURE_READY, 0, 0);
-        }).is_ok();
+                *taken.lock().unwrap_or_else(|p| p.into_inner()) = view;
+                let _ = win32::post_message(win32::window_of(window_id), PICTURE_READY, 0, 0);
+            })
+            .is_ok();
         false
     });
     if changed == Some(true) {
@@ -446,19 +545,27 @@ fn open_for_user(state: &State) {
         *said.lock().unwrap_or_else(|p| p.into_inner()) = Some((text, Instant::now()));
     };
     say(&state.said, "Opening a copy for you...".into());
-    let (programs, said, program) = (Arc::clone(&state.programs), Arc::clone(&state.said), view.program);
-    let _ = std::thread::Builder::new().name("open for user".into()).spawn(move || {
-        let text = match programs.open_for_user(program) {
-            Ok(()) => "Opened: this copy is yours".into(),
-            Err(error) => error,
-        };
-        say(&said, text);
-    });
+    let (programs, said, program) = (
+        Arc::clone(&state.programs),
+        Arc::clone(&state.said),
+        view.program,
+    );
+    let _ = std::thread::Builder::new()
+        .name("open for user".into())
+        .spawn(move || {
+            let text = match programs.open_for_user(program) {
+                Ok(()) => "Opened: this copy is yours".into(),
+                Err(error) => error,
+            };
+            say(&said, text);
+        });
 }
 
 fn recently_said(state: &State) -> Option<String> {
     let said = state.said.lock().unwrap_or_else(|p| p.into_inner());
-    said.as_ref().filter(|(_, when)| when.elapsed().as_secs_f64() < SAID_SECONDS).map(|(text, _)| text.clone())
+    said.as_ref()
+        .filter(|(_, when)| when.elapsed().as_secs_f64() < SAID_SECONDS)
+        .map(|(text, _)| text.clone())
 }
 
 fn client_size(hwnd: HWND) -> (i32, i32) {
@@ -470,7 +577,12 @@ fn client_size(hwnd: HWND) -> (i32, i32) {
 /// Draw the strip again, but not the picture above it.
 fn repaint_bar(hwnd: HWND) {
     let (width, height) = client_size(hwnd);
-    if let Some(bar) = with_state(|state| RECT { left: 0, top: height - state.scaled(BAR_HEIGHT), right: width, bottom: height }) {
+    if let Some(bar) = with_state(|state| RECT {
+        left: 0,
+        top: height - state.scaled(BAR_HEIGHT),
+        right: width,
+        bottom: height,
+    }) {
         let _ = unsafe { InvalidateRect(Some(hwnd), Some(&bar), false) };
     }
 }
@@ -490,7 +602,10 @@ fn mouse_moved(hwnd: HWND, place: Option<(i32, i32)>) {
 }
 
 fn place_of(lparam: LPARAM) -> (i32, i32) {
-    ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32)
+    (
+        (lparam.0 & 0xFFFF) as i16 as i32,
+        ((lparam.0 >> 16) & 0xFFFF) as i16 as i32,
+    )
 }
 
 fn show_title(hwnd: HWND) {
@@ -502,7 +617,12 @@ fn show_title(hwnd: HWND) {
     let _ = unsafe { SetWindowTextW(hwnd, &text) }; // (outside with_state: Windows calls us back)
 }
 
-unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn window_procedure(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     match message {
         WM_TIMER if wparam.0 == look::TRANSITION_TIMER => {
             if with_state(State::step) != Some(true) {
@@ -525,7 +645,8 @@ unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPA
                 state.taking = false;
                 let new = state.taken.lock().unwrap_or_else(|p| p.into_inner()).take();
                 let before = std::mem::replace(&mut state.hidden, new);
-                let other = before.as_ref().map(|view| view.program) != state.hidden.as_ref().map(|view| view.program);
+                let other = before.as_ref().map(|view| view.program)
+                    != state.hidden.as_ref().map(|view| view.program);
                 // a program that is busy or stuck: its last picture stays
                 if let (Some(now), Some(before), false) = (&mut state.hidden, before, other) {
                     if now.stuck && now.frame.is_none() {
@@ -554,14 +675,18 @@ unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPA
                 let on = state.button_at(x, y);
                 state.pointer.press(on);
                 on
-            }).flatten();
+            })
+            .flatten();
             match on {
                 Some(Button::Open) if win32::real_click() => {
                     with_state(|state| open_for_user(state));
                 }
                 Some(Button::Settings) if win32::real_click() => crate::settings_window::show(),
                 Some(Button::Stop) => {
-                    let safety = with_state(|state| (!state.safety.is_stopped()).then(|| Arc::clone(&state.safety))).flatten();
+                    let safety = with_state(|state| {
+                        (!state.safety.is_stopped()).then(|| Arc::clone(&state.safety))
+                    })
+                    .flatten();
                     if let Some(safety) = safety {
                         safety.stop("with the preview's STOP button");
                     }
@@ -585,7 +710,9 @@ unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPA
             LRESULT(0)
         }
         WM_GETMINMAXINFO => {
-            if let Some((width, height)) = with_state(|state| (state.scaled(SMALLEST.0), state.scaled(SMALLEST.1))) {
+            if let Some((width, height)) =
+                with_state(|state| (state.scaled(SMALLEST.0), state.scaled(SMALLEST.1)))
+            {
                 unsafe { look::smallest(lparam, width, height) };
             }
             LRESULT(0)
@@ -598,8 +725,15 @@ unsafe extern "system" fn window_procedure(hwnd: HWND, message: u32, wparam: WPA
             });
             let place = unsafe { *(lparam.0 as *const RECT) };
             let _ = unsafe {
-                SetWindowPos(hwnd, None, place.left, place.top, place.right - place.left, place.bottom - place.top,
-                             SWP_NOACTIVATE | SWP_NOZORDER)
+                SetWindowPos(
+                    hwnd,
+                    None,
+                    place.left,
+                    place.top,
+                    place.right - place.left,
+                    place.bottom - place.top,
+                    SWP_NOACTIVATE | SWP_NOZORDER,
+                )
             };
             LRESULT(0)
         }
@@ -640,9 +774,23 @@ fn paint(hwnd: HWND) {
         let mut job = PAINTSTRUCT::default();
         let window_dc = BeginPaint(hwnd, &mut job);
         // Only what Windows asks for: while a button lights up, that is the strip alone.
-        let bar = RECT { left: 0, top: height - state.scaled(BAR_HEIGHT), right: width, bottom: height };
+        let bar = RECT {
+            left: 0,
+            top: height - state.scaled(BAR_HEIGHT),
+            right: width,
+            bottom: height,
+        };
         let only_bar = job.rcPaint.top >= bar.top;
-        let area = if only_bar { bar } else { RECT { left: 0, top: 0, right: width, bottom: height } };
+        let area = if only_bar {
+            bar
+        } else {
+            RECT {
+                left: 0,
+                top: 0,
+                right: width,
+                bottom: height,
+            }
+        };
         if let Some(mut canvas) = Canvas::new(window_dc, area) {
             canvas.fill(area, PAGE);
             if !only_bar {
@@ -659,8 +807,16 @@ fn paint(hwnd: HWND) {
 fn draw_picture(state: &State, canvas: &mut Canvas, room: RECT) {
     let (room_width, room_height) = (room.right - room.left, room.bottom - room.top);
     let middle = |w: i32, h: i32| {
-        let (left, top) = (room.left + (room_width - w) / 2, room.top + (room_height - h) / 2);
-        RECT { left, top, right: left + w, bottom: top + h }
+        let (left, top) = (
+            room.left + (room_width - w) / 2,
+            room.top + (room_height - h) / 2,
+        );
+        RECT {
+            left,
+            top,
+            right: left + w,
+            bottom: top + h,
+        }
     };
     let scale = state.dpi as f32 / 96.0;
     let (radius, thick) = (6.0 * scale, look::thin(state.dpi) as f32);
@@ -669,35 +825,93 @@ fn draw_picture(state: &State, canvas: &mut Canvas, room: RECT) {
         canvas.text(text, room, state.fonts.normal, SOFT, Fit::Center);
     };
     match (&state.hidden, &state.monitor) {
-        (Some(HiddenView { frame: Some(frame), .. }), _) => {
+        (
+            Some(HiddenView {
+                frame: Some(frame), ..
+            }),
+            _,
+        ) => {
             let place = middle(frame.width, frame.height);
             unsafe {
-                StretchDIBits(canvas.dc, place.left, place.top, frame.width, frame.height, 0, 0, frame.width, frame.height,
-                              Some(frame.pixels.as_ptr().cast()), &picture::header_of(frame.width, frame.height), DIB_RGB_COLORS, SRCCOPY);
+                StretchDIBits(
+                    canvas.dc,
+                    place.left,
+                    place.top,
+                    frame.width,
+                    frame.height,
+                    0,
+                    0,
+                    frame.width,
+                    frame.height,
+                    Some(frame.pixels.as_ptr().cast()),
+                    &picture::header_of(frame.width, frame.height),
+                    DIB_RGB_COLORS,
+                    SRCCOPY,
+                );
             }
             canvas.frame(place, radius, PAGE, LINE, thick);
             if let Some(point @ Point { hidden: true, .. }) = agent_point() {
                 let at = |length: i32| (length as f64 * frame.scale) as i32;
-                draw_ring(state, canvas, &point, place.left + at(point.x - frame.x), place.top + at(point.y - frame.y), room);
+                draw_ring(
+                    state,
+                    canvas,
+                    &point,
+                    place.left + at(point.x - frame.x),
+                    place.top + at(point.y - frame.y),
+                    room,
+                );
             }
         }
-        (Some(view), _) => nothing(canvas, if view.stuck { "The program doesn't react right now" } else { "The program's window is minimized" }),
+        (Some(view), _) => nothing(
+            canvas,
+            if view.stuck {
+                "The program doesn't react right now"
+            } else {
+                "The program's window is minimized"
+            },
+        ),
         (None, Some(m)) => {
-            let fit = (room_width as f64 / m.width as f64).min(room_height as f64 / m.height as f64);
-            let place = middle((m.width as f64 * fit).round() as i32, (m.height as f64 * fit).round() as i32);
+            let fit =
+                (room_width as f64 / m.width as f64).min(room_height as f64 / m.height as f64);
+            let place = middle(
+                (m.width as f64 * fit).round() as i32,
+                (m.height as f64 * fit).round() as i32,
+            );
             unsafe {
                 let screen: HDC = GetDC(None); // the whole desktop, all monitors
                 SetStretchBltMode(canvas.dc, HALFTONE); // smooth when shrinking
                 let _ = SetBrushOrgEx(canvas.dc, 0, 0, None);
-                let _ = StretchBlt(canvas.dc, place.left, place.top, place.right - place.left, place.bottom - place.top, Some(screen), m.x, m.y,
-                                   m.width, m.height, SRCCOPY);
+                let _ = StretchBlt(
+                    canvas.dc,
+                    place.left,
+                    place.top,
+                    place.right - place.left,
+                    place.bottom - place.top,
+                    Some(screen),
+                    m.x,
+                    m.y,
+                    m.width,
+                    m.height,
+                    SRCCOPY,
+                );
                 ReleaseDC(None, screen);
             }
             canvas.frame(place, radius, PAGE, LINE, thick);
             if let Some(point @ Point { hidden: false, .. }) = agent_point() {
-                if m.x <= point.x && point.x < m.x + m.width && m.y <= point.y && point.y < m.y + m.height {
+                if m.x <= point.x
+                    && point.x < m.x + m.width
+                    && m.y <= point.y
+                    && point.y < m.y + m.height
+                {
                     let at = |length: i32| (length as f64 * fit) as i32;
-                    draw_ring(state, canvas, &point, place.left + at(point.x - m.x), place.top + at(point.y - m.y), room);
+                    draw_ring(
+                        state,
+                        canvas,
+                        &point,
+                        place.left + at(point.x - m.x),
+                        place.top + at(point.y - m.y),
+                        room,
+                    );
                 }
             }
         }
@@ -705,9 +919,29 @@ fn draw_picture(state: &State, canvas: &mut Canvas, room: RECT) {
             // no virtual screen: only hidden programs are shown here
             canvas.panel(room, radius, SUNKEN, LINE, thick);
             let (middle, line) = ((room.top + room.bottom) / 2, (22.0 * scale) as i32);
-            canvas.text("Nothing to show yet", RECT { top: middle - line, bottom: middle, ..room }, state.fonts.normal, TEXT, Fit::Center);
+            canvas.text(
+                "Nothing to show yet",
+                RECT {
+                    top: middle - line,
+                    bottom: middle,
+                    ..room
+                },
+                state.fonts.normal,
+                TEXT,
+                Fit::Center,
+            );
             let hint = "Programs Claude runs hidden appear here";
-            canvas.text(hint, RECT { top: middle, bottom: middle + line, ..room }, state.fonts.small, SOFT, Fit::Center);
+            canvas.text(
+                hint,
+                RECT {
+                    top: middle,
+                    bottom: middle + line,
+                    ..room
+                },
+                state.fonts.small,
+                SOFT,
+                Fit::Center,
+            );
         }
     }
 }
@@ -724,12 +958,39 @@ fn draw_ring(state: &State, canvas: &mut Canvas, point: &Point, x: i32, y: i32, 
     }
     // What it did, on a small label: readable on any picture, and inside the window.
     let s = |length: i32| state.scaled(length);
-    let width = (look::size_of_text(&point.what, state.fonts.small, Fit::Center, 0).0 + s(16)).min(s(220)).min(room.right - room.left);
-    let left = if x + s(18) + width <= room.right { x + s(18) } else { (x - s(18) - width).max(room.left) };
+    let width = (look::size_of_text(&point.what, state.fonts.small, Fit::Center, 0).0 + s(16))
+        .min(s(220))
+        .min(room.right - room.left);
+    let left = if x + s(18) + width <= room.right {
+        x + s(18)
+    } else {
+        (x - s(18) - width).max(room.left)
+    };
     let top = (y - s(11)).clamp(room.top, (room.bottom - s(22)).max(room.top));
-    let label = RECT { left, top, right: left + width, bottom: top + s(22) };
-    canvas.panel(label, 4.0 * scale, 0x1E1E1E, 0x3A3A3A, look::thin(state.dpi) as f32);
-    canvas.text(&point.what, RECT { left: left + s(8), right: label.right - s(6), ..label }, state.fonts.small, TEXT, Fit::Left);
+    let label = RECT {
+        left,
+        top,
+        right: left + width,
+        bottom: top + s(22),
+    };
+    canvas.panel(
+        label,
+        4.0 * scale,
+        0x1E1E1E,
+        0x3A3A3A,
+        look::thin(state.dpi) as f32,
+    );
+    canvas.text(
+        &point.what,
+        RECT {
+            left: left + s(8),
+            right: label.right - s(6),
+            ..label
+        },
+        state.fonts.small,
+        TEXT,
+        Fit::Left,
+    );
 }
 
 /// The strip: a dot, what goes on, and the buttons.
@@ -739,20 +1000,35 @@ fn draw_bar(state: &mut State, canvas: &mut Canvas, bar: RECT) {
     let said = recently_said(state);
     let scale = state.dpi as f32 / 96.0;
     let s = |length: i32| length * state.dpi / 96;
-    canvas.fill(RECT { bottom: bar.top + look::thin(state.dpi), ..bar }, LINE);
+    canvas.fill(
+        RECT {
+            bottom: bar.top + look::thin(state.dpi),
+            ..bar
+        },
+        LINE,
+    );
 
     // From the right: Stop, Settings, and only with a hidden program "Open on my screen".
     let top = bar.top + (bar.bottom - bar.top - s(BUTTON_HEIGHT) + 1) / 2;
     let mut right = bar.right - s(EDGE);
     let mut next = |width: i32| {
-        let place = RECT { left: right - s(width), top, right, bottom: top + s(BUTTON_HEIGHT) };
+        let place = RECT {
+            left: right - s(width),
+            top,
+            right,
+            bottom: top + s(BUTTON_HEIGHT),
+        };
         right = place.left - s(GAP);
         place
     };
     let stop = format!("Stop  {}", shortcuts::of(For::Stop));
     // (longer keys need more room)
-    let stop_width = STOP_WIDTH.max(look::button_width(&stop, &state.fonts, state.dpi) * 96 / state.dpi);
-    let mut buttons = vec![(Button::Stop, next(stop_width)), (Button::Settings, next(SETTINGS_WIDTH))];
+    let stop_width =
+        STOP_WIDTH.max(look::button_width(&stop, &state.fonts, state.dpi) * 96 / state.dpi);
+    let mut buttons = vec![
+        (Button::Stop, next(stop_width)),
+        (Button::Settings, next(SETTINGS_WIDTH)),
+    ];
     if state.hidden.is_some() && !stopped {
         buttons.push((Button::Open, next(OPEN_WIDTH)));
     }
@@ -762,10 +1038,34 @@ fn draw_bar(state: &mut State, canvas: &mut Canvas, bar: RECT) {
             Button::Stop if stopped => ("Stopped", look::Kind::Off),
             Button::Stop => (stop.as_str(), look::Kind::Stop),
             // (there the user finds Resume)
-            Button::Settings => ("Settings", if [Stop::ByUser, Stop::NoStopKey].contains(&why) { look::Kind::Primary } else { look::Kind::Quiet }),
-            Button::Open => ("Open on my screen", if said.is_some() { look::Kind::Off } else { look::Kind::Normal }),
+            Button::Settings => (
+                "Settings",
+                if [Stop::ByUser, Stop::NoStopKey].contains(&why) {
+                    look::Kind::Primary
+                } else {
+                    look::Kind::Quiet
+                },
+            ),
+            Button::Open => (
+                "Open on my screen",
+                if said.is_some() {
+                    look::Kind::Off
+                } else {
+                    look::Kind::Normal
+                },
+            ),
         };
-        look::button(canvas, text, *place, kind, hover, pressed, PAGE, &state.fonts, state.dpi);
+        look::button(
+            canvas,
+            text,
+            *place,
+            kind,
+            hover,
+            pressed,
+            PAGE,
+            &state.fonts,
+            state.dpi,
+        );
     }
     state.buttons = buttons;
 
@@ -773,22 +1073,51 @@ fn draw_bar(state: &mut State, canvas: &mut Canvas, bar: RECT) {
     let working = seconds_since_last_action().is_some_and(|seconds| seconds < ACTIVE_SECONDS);
     let (head, detail) = match (why, said, point) {
         (Stop::ByUser, ..) => ("Stopped", "Resume is in Settings".to_string()),
-        (Stop::NoStopKey, ..) => ("Stopped", format!("{} is taken: choose another in Settings", shortcuts::of(For::Stop))),
+        (Stop::NoStopKey, ..) => (
+            "Stopped",
+            format!(
+                "{} is taken: choose another in Settings",
+                shortcuts::of(For::Stop)
+            ),
+        ),
         (Stop::ByGuard, ..) => ("Stopped", "Restart Claude Code to go on".into()),
         (_, Some(text), _) => ("", text),
         (_, _, Some(point)) => ("Running", format!("Last action: {}", point.what)),
-        _ if !hotkeys::works(For::Preview) => ("Running", format!("{} is taken: choose another in Settings", shortcuts::of(For::Preview))),
+        _ if !hotkeys::works(For::Preview) => (
+            "Running",
+            format!(
+                "{} is taken: choose another in Settings",
+                shortcuts::of(For::Preview)
+            ),
+        ),
         _ => match updates::newer(&state.safety) {
             Some(version) => ("Running", format!("Version {version} is out: see Settings")),
             None => ("Running", "Agent idle".into()),
         },
     };
-    let dot = if stopped { RED } else if working { TEXT } else { FAINT };
-    let mut text = RECT { left: bar.left + s(EDGE + 2), right, ..bar };
+    let dot = if stopped {
+        RED
+    } else if working {
+        TEXT
+    } else {
+        FAINT
+    };
+    let mut text = RECT {
+        left: bar.left + s(EDGE + 2),
+        right,
+        ..bar
+    };
     if right - text.left < s(24) {
         return; // a very small window: the buttons are more important
     }
-    canvas.ring(text.left + s(3), (bar.top + bar.bottom) / 2, 3.0 * scale, 4.0 * scale, dot, 1.0);
+    canvas.ring(
+        text.left + s(3),
+        (bar.top + bar.bottom) / 2,
+        3.0 * scale,
+        4.0 * scale,
+        dot,
+        1.0,
+    );
     text.left += s(16);
     if !head.is_empty() {
         canvas.text(head, text, state.fonts.normal, TEXT, Fit::Left);

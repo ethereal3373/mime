@@ -25,12 +25,14 @@ use std::time::Duration;
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{
-    COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize, DISPATCH_FLAGS, DISPATCH_METHOD, DISPATCH_PROPERTYGET,
-    DISPPARAMS, EXCEPINFO, IDispatch,
+    COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize, DISPATCH_FLAGS, DISPATCH_METHOD,
+    DISPATCH_PROPERTYGET, DISPPARAMS, EXCEPINFO, IDispatch,
 };
 use windows::Win32::System::Variant::{VARIANT, VariantClear};
 use windows::Win32::UI::Accessibility::AccessibleObjectFromWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{IsWindowEnabled, MAPVK_VK_TO_VSC, MapVirtualKeyW};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    IsWindowEnabled, MAPVK_VK_TO_VSC, MapVirtualKeyW,
+};
 use windows::core::{BSTR, GUID, Interface, PCWSTR};
 
 use crate::win32;
@@ -65,7 +67,9 @@ pub fn kind_of(top: HWND) -> Option<Kind> {
 
 /// The visible child window of `top` with this class, if any.
 pub fn visible_child(top: HWND, name: &str) -> Option<HWND> {
-    win32::child_windows(top).into_iter().find(|&child| win32::class_name(child) == name && win32::is_visible(child))
+    win32::child_windows(top)
+        .into_iter()
+        .find(|&child| win32::class_name(child) == name && win32::is_visible(child))
 }
 
 /// A pop-up of the app (sign-in, a message...) disables its main window;
@@ -96,14 +100,26 @@ fn is_cell_editor(control: Option<HWND>) -> bool {
 fn post_key(hwnd: HWND, vk: u32) {
     let scan = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) } as isize;
     let _ = win32::post_message(hwnd, win32::WM_KEYDOWN, vk as usize, 1 | (scan << 16));
-    let _ = win32::post_message(hwnd, win32::WM_KEYUP, vk as usize, 1 | (scan << 16) | (3 << 30));
+    let _ = win32::post_message(
+        hwnd,
+        win32::WM_KEYUP,
+        vk as usize,
+        1 | (scan << 16) | (3 << 30),
+    );
 }
 
 /// Send Enter/Tab to the cell editor if a cell is being edited (else to the grid).
 fn excel_finish(top: HWND, grid: HWND, vk: u32) {
     sleep(Duration::from_millis(250)); // let Excel handle the characters first
     let control = keyboard_control(top);
-    post_key(if is_cell_editor(control) { control.unwrap() } else { grid }, vk);
+    post_key(
+        if is_cell_editor(control) {
+            control.unwrap()
+        } else {
+            grid
+        },
+        vk,
+    );
     sleep(Duration::from_millis(250));
 }
 
@@ -129,7 +145,9 @@ pub fn excel_type(top: HWND, grid: HWND, text: &str) -> Result<(), OfficeError> 
     }
     sleep(Duration::from_millis(200));
     if is_cell_editor(keyboard_control(top)) {
-        return Err(OfficeError("Excel did not finish editing the cell. Ask the user to look at it.".into()));
+        return Err(OfficeError(
+            "Excel did not finish editing the cell. Ask the user to look at it.".into(),
+        ));
     }
     Ok(())
 }
@@ -208,23 +226,46 @@ impl Value {
 pub struct Dispatch(IDispatch);
 
 impl Dispatch {
-    fn invoke(&self, name: &str, flags: DISPATCH_FLAGS, args: &[Arg]) -> Result<Value, OfficeError> {
+    fn invoke(
+        &self,
+        name: &str,
+        flags: DISPATCH_FLAGS,
+        args: &[Arg],
+    ) -> Result<Value, OfficeError> {
         let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
         let names = [PCWSTR(wide.as_ptr())];
         let mut dispid = 0i32;
-        if let Err(error) = unsafe { self.0.GetIDsOfNames(&GUID::zeroed(), names.as_ptr(), 1, 0, &mut dispid) } {
-            return Err(OfficeError(format!("Office doesn't know '{name}' (error {:#x}).", error.code().0 as u32)));
+        if let Err(error) = unsafe {
+            self.0
+                .GetIDsOfNames(&GUID::zeroed(), names.as_ptr(), 1, 0, &mut dispid)
+        } {
+            return Err(OfficeError(format!(
+                "Office doesn't know '{name}' (error {:#x}).",
+                error.code().0 as u32
+            )));
         }
         // Office wants the arguments last-first. The strings stay alive (and
         // are freed) here, after the request.
-        let strings: Vec<Option<BSTR>> =
-            args.iter().map(|arg| if let Arg::Text(text) = arg { Some(BSTR::from(*text)) } else { None }).collect();
+        let strings: Vec<Option<BSTR>> = args
+            .iter()
+            .map(|arg| {
+                if let Arg::Text(text) = arg {
+                    Some(BSTR::from(*text))
+                } else {
+                    None
+                }
+            })
+            .collect();
         let mut arguments: Vec<Variant> = args
             .iter()
             .zip(&strings)
             .rev()
             .map(|(arg, string)| match arg {
-                Arg::Int(number) => Variant { kind: VT_I4, value: [*number as u32 as u64, 0], ..Default::default() },
+                Arg::Int(number) => Variant {
+                    kind: VT_I4,
+                    value: [*number as u32 as u64, 0],
+                    ..Default::default()
+                },
                 Arg::Text(_) => Variant {
                     kind: VT_BSTR,
                     value: [string.as_ref().unwrap().as_ptr() as u64, 0],
@@ -233,7 +274,11 @@ impl Dispatch {
             })
             .collect();
         let params = DISPPARAMS {
-            rgvarg: if arguments.is_empty() { std::ptr::null_mut() } else { arguments.as_mut_ptr() as *mut VARIANT },
+            rgvarg: if arguments.is_empty() {
+                std::ptr::null_mut()
+            } else {
+                arguments.as_mut_ptr() as *mut VARIANT
+            },
             rgdispidNamedArgs: std::ptr::null_mut(),
             cArgs: arguments.len() as u32,
             cNamedArgs: 0,
@@ -257,7 +302,9 @@ impl Dispatch {
             };
             // (EXCEPINFO frees its own strings when dropped)
             match &outcome {
-                Err(error) if error.code().0 == RPC_E_CALL_REJECTED => sleep(Duration::from_millis(250)),
+                Err(error) if error.code().0 == RPC_E_CALL_REJECTED => {
+                    sleep(Duration::from_millis(250))
+                }
                 _ => break,
             }
         }
@@ -281,7 +328,9 @@ impl Dispatch {
 
     /// A property that must be an object.
     fn object(&self, name: &str) -> Result<Dispatch, OfficeError> {
-        self.get(name)?.object().ok_or_else(|| OfficeError(format!("Office gave no '{name}'.")))
+        self.get(name)?
+            .object()
+            .ok_or_else(|| OfficeError(format!("Office gave no '{name}'.")))
     }
 }
 
@@ -290,7 +339,11 @@ fn unwrap(mut result: Variant) -> Value {
     let value = match result.kind {
         VT_DISPATCH => {
             let pointer = result.value[0] as *mut std::ffi::c_void;
-            return if pointer.is_null() { Value::Nothing } else { Value::Object(Dispatch(unsafe { IDispatch::from_raw(pointer) })) };
+            return if pointer.is_null() {
+                Value::Nothing
+            } else {
+                Value::Object(Dispatch(unsafe { IDispatch::from_raw(pointer) }))
+            };
         }
         VT_BSTR => {
             let pointer = result.value[0] as *const u16;
@@ -299,7 +352,9 @@ fn unwrap(mut result: Variant) -> Value {
             } else {
                 // a BSTR keeps its length (in bytes) just before the text
                 let length = unsafe { *(pointer as *const u32).offset(-1) } as usize / 2;
-                Value::Text(String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(pointer, length) }))
+                Value::Text(String::from_utf16_lossy(unsafe {
+                    std::slice::from_raw_parts(pointer, length)
+                }))
             }
         }
         VT_I4 => Value::Int(result.value[0] as u32 as i32),
@@ -333,10 +388,19 @@ impl Drop for Apartment {
 /// object). Use it inside an Apartment.
 fn window_object(control: HWND) -> Result<Dispatch, OfficeError> {
     let mut pointer = std::ptr::null_mut();
-    let outcome = unsafe { AccessibleObjectFromWindow(control, OBJID_NATIVEOM as u32, &IDispatch::IID, &mut pointer) };
+    let outcome = unsafe {
+        AccessibleObjectFromWindow(
+            control,
+            OBJID_NATIVEOM as u32,
+            &IDispatch::IID,
+            &mut pointer,
+        )
+    };
     match outcome {
         Ok(()) if !pointer.is_null() => Ok(Dispatch(unsafe { IDispatch::from_raw(pointer) })),
-        Ok(()) => Err(OfficeError("Office did not hand over this window's document (error 0x0).".into())),
+        Ok(()) => Err(OfficeError(
+            "Office did not hand over this window's document (error 0x0).".into(),
+        )),
         Err(error) => Err(OfficeError(format!(
             "Office did not hand over this window's document (error {:#x}).",
             error.code().0 as u32
@@ -354,7 +418,9 @@ pub const WORD_LINK_SETTING_REFUSAL: &str = "In this Word, a plain click opens l
 /// so Mime checks the setting instead.
 pub fn word_plain_click_opens_links(page: HWND) -> Result<bool, OfficeError> {
     let _apartment = Apartment::start();
-    let options = window_object(page)?.object("Application")?.object("Options")?;
+    let options = window_object(page)?
+        .object("Application")?
+        .object("Options")?;
     Ok(!options.get("CtrlClickHyperlinkToOpen")?.is_truthy())
 }
 
@@ -364,23 +430,37 @@ fn has_link(found: &Dispatch) -> Result<bool, OfficeError> {
         if found.object("Hyperlinks")?.get("Count")?.int().unwrap_or(0) > 0 {
             return Ok(true);
         }
-        Ok(matches!(found.get("Formula")?, Value::Text(formula) if formula.to_uppercase().contains("HYPERLINK(")))
+        Ok(
+            matches!(found.get("Formula")?, Value::Text(formula) if formula.to_uppercase().contains("HYPERLINK(")),
+        )
     };
     if let Ok(answer) = as_cell() {
         return Ok(answer);
     }
     // a shape or picture: it has one Hyperlink, or none
-    let Ok(link) = found.get("Hyperlink") else { return Ok(false) };
-    let Some(link) = link.object() else { return Ok(false) };
+    let Ok(link) = found.get("Hyperlink") else {
+        return Ok(false);
+    };
+    let Some(link) = link.object() else {
+        return Ok(false);
+    };
     Ok(link.get("Address")?.is_truthy() || link.get("SubAddress")?.is_truthy())
 }
 
 /// Excel: true if the point is on a cell (or shape) with a link.
-pub fn link_at(top: HWND, control: HWND, screen_x: i32, screen_y: i32) -> Result<bool, OfficeError> {
+pub fn link_at(
+    top: HWND,
+    control: HWND,
+    screen_x: i32,
+    screen_y: i32,
+) -> Result<bool, OfficeError> {
     check_not_blocked(top)?;
     let _apartment = Apartment::start();
     let window = window_object(control)?;
-    match window.call("RangeFromPoint", &[Arg::Int(screen_x), Arg::Int(screen_y)])?.object() {
+    match window
+        .call("RangeFromPoint", &[Arg::Int(screen_x), Arg::Int(screen_y)])?
+        .object()
+    {
         Some(found) => has_link(&found),
         None => Ok(false),
     }
@@ -405,18 +485,39 @@ mod tests {
 
     #[test]
     fn our_variant_has_windows_layout() {
-        assert_eq!(std::mem::size_of::<Variant>(), std::mem::size_of::<VARIANT>());
-        assert_eq!(std::mem::align_of::<Variant>(), std::mem::align_of::<VARIANT>());
+        assert_eq!(
+            std::mem::size_of::<Variant>(),
+            std::mem::size_of::<VARIANT>()
+        );
+        assert_eq!(
+            std::mem::align_of::<Variant>(),
+            std::mem::align_of::<VARIANT>()
+        );
     }
 
     #[test]
     fn answers_are_read_like_python() {
-        let number = Variant { kind: VT_I4, value: [(-5i32) as u32 as u64, 0], ..Default::default() };
+        let number = Variant {
+            kind: VT_I4,
+            value: [(-5i32) as u32 as u64, 0],
+            ..Default::default()
+        };
         assert!(matches!(unwrap(number), Value::Int(-5)));
-        let flag = Variant { kind: VT_BOOL, value: [0xFFFF, 0], ..Default::default() };
+        let flag = Variant {
+            kind: VT_BOOL,
+            value: [0xFFFF, 0],
+            ..Default::default()
+        };
         assert!(matches!(unwrap(flag), Value::Bool(true)));
         let text = BSTR::from("HYPERLINK(");
-        let copy = Variant { kind: VT_BSTR, value: [unsafe { SysAllocString(PCWSTR(text.as_ptr())) }.into_raw() as u64, 0], ..Default::default() };
+        let copy = Variant {
+            kind: VT_BSTR,
+            value: [
+                unsafe { SysAllocString(PCWSTR(text.as_ptr())) }.into_raw() as u64,
+                0,
+            ],
+            ..Default::default()
+        };
         assert!(matches!(unwrap(copy), Value::Text(t) if t == "HYPERLINK("));
         assert!(!Value::Text(String::new()).is_truthy() && Value::Text("x".into()).is_truthy());
     }

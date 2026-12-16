@@ -26,19 +26,19 @@ mod actions;
 mod check;
 mod commands;
 mod guard;
-mod mcp;
-mod look;
-mod monitors;
-mod office;
 mod handed;
 mod hidden;
 mod history;
 mod hotkeys;
+mod look;
+mod mcp;
+mod monitors;
+mod office;
 mod paths;
 mod pick;
 mod picture;
-mod preview;
 mod play;
+mod preview;
 mod programs;
 mod projects;
 mod record;
@@ -73,7 +73,14 @@ fn main() {
         // started by the server itself with the first moved window (monitors.rs)
         Some("watchdog") => monitors::watchdog_main(&words[1..]),
         Some("--version") => {
-            println!("mime {VERSION} (Rust){}", if cfg!(feature = "fake-clicks-for-tests") { " - ONLY FOR TESTS" } else { "" });
+            println!(
+                "mime {VERSION} (Rust){}",
+                if cfg!(feature = "fake-clicks-for-tests") {
+                    " - ONLY FOR TESTS"
+                } else {
+                    ""
+                }
+            );
             0
         }
         None => {

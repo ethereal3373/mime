@@ -29,12 +29,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::{Value, json};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
-    DISPLAY_DEVICEW, EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
-    MONITORINFOEXW,
+    DISPLAY_DEVICEW, EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR,
+    MONITORINFO, MONITORINFOEXW,
 };
 use windows::Win32::System::Threading::{
-    GetExitCodeProcess, INFINITE, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-    WaitForSingleObject,
+    GetExitCodeProcess, INFINITE, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_SYNCHRONIZE, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     IsZoomed, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SetWindowPos,
@@ -72,7 +72,10 @@ fn text_of(wide: &[u16]) -> String {
 fn adapter_name(device: &str) -> String {
     let mut index = 0;
     loop {
-        let mut info = DISPLAY_DEVICEW { cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
+        let mut info = DISPLAY_DEVICEW {
+            cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32,
+            ..Default::default()
+        };
         if !unsafe { EnumDisplayDevicesW(PCWSTR::null(), index, &mut info, 0) }.as_bool() {
             return String::new();
         }
@@ -83,7 +86,12 @@ fn adapter_name(device: &str) -> String {
     }
 }
 
-unsafe extern "system" fn collect_monitor(handle: HMONITOR, _dc: HDC, _rect: *mut RECT, list: LPARAM) -> BOOL {
+unsafe extern "system" fn collect_monitor(
+    handle: HMONITOR,
+    _dc: HDC,
+    _rect: *mut RECT,
+    list: LPARAM,
+) -> BOOL {
     let list = unsafe { &mut *(list.0 as *mut Vec<HMONITOR>) };
     list.push(handle);
     BOOL(1)
@@ -91,13 +99,24 @@ unsafe extern "system" fn collect_monitor(handle: HMONITOR, _dc: HDC, _rect: *mu
 
 pub fn list_monitors() -> Vec<Monitor> {
     let mut handles: Vec<HMONITOR> = Vec::new();
-    let _ = unsafe { EnumDisplayMonitors(None, None, Some(collect_monitor), LPARAM(&mut handles as *mut _ as isize)) };
+    let _ = unsafe {
+        EnumDisplayMonitors(
+            None,
+            None,
+            Some(collect_monitor),
+            LPARAM(&mut handles as *mut _ as isize),
+        )
+    };
     handles
         .into_iter()
         .filter_map(|handle| {
             let mut info = MONITORINFOEXW::default();
             info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
-            if !unsafe { GetMonitorInfoW(handle, &mut info as *mut MONITORINFOEXW as *mut MONITORINFO) }.as_bool() {
+            if !unsafe {
+                GetMonitorInfoW(handle, &mut info as *mut MONITORINFOEXW as *mut MONITORINFO)
+            }
+            .as_bool()
+            {
                 return None;
             }
             let (m, w) = (info.monitorInfo.rcMonitor, info.monitorInfo.rcWork);
@@ -125,9 +144,18 @@ pub fn place_for_windows() -> RECT {
 /// The free area of the screen called `wanted`, else of the main one.
 fn place_on(wanted: &str) -> RECT {
     let monitors = list_monitors();
-    let named = monitors.iter().find(|m| !wanted.is_empty() && m.device.eq_ignore_ascii_case(wanted));
-    let (left, top, right, bottom) = named.or(monitors.iter().find(|m| m.primary)).map_or((0, 0, 1280, 720), |m| m.work);
-    RECT { left, top, right, bottom }
+    let named = monitors
+        .iter()
+        .find(|m| !wanted.is_empty() && m.device.eq_ignore_ascii_case(wanted));
+    let (left, top, right, bottom) = named
+        .or(monitors.iter().find(|m| m.primary))
+        .map_or((0, 0, 1280, 720), |m| m.work);
+    RECT {
+        left,
+        top,
+        right,
+        bottom,
+    }
 }
 
 /// The screen named in config.json ("agent_monitor"), or "": the virtual one.
@@ -135,10 +163,12 @@ pub fn named_monitor(config_path: &Path) -> String {
     std::fs::read_to_string(config_path)
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|config| config.get("agent_monitor").map(|value| match value {
-            Value::String(text) => text.clone(),
-            other => other.to_string(),
-        }))
+        .and_then(|config| {
+            config.get("agent_monitor").map(|value| match value {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            })
+        })
         .unwrap_or_default()
 }
 
@@ -199,7 +229,18 @@ pub fn process_alive(pid: u32) -> bool {
 }
 
 fn set_position(hwnd: HWND, x: i32, y: i32, width: i32, height: i32) -> bool {
-    unsafe { SetWindowPos(hwnd, None, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER) }.is_ok()
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            None,
+            x,
+            y,
+            width,
+            height,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+        )
+    }
+    .is_ok()
 }
 
 /// Move one recorded window back. False if the window is gone.
@@ -209,8 +250,18 @@ fn put_back(entry: &Value) -> bool {
     if !win32::is_window(hwnd) || win32::process_id(hwnd) != pid {
         return false; // closed, or the number now belongs to another window
     }
-    let rect: Vec<i32> = entry["rect"].as_array().map(|r| r.iter().filter_map(Value::as_i64).map(|v| v as i32).collect()).unwrap_or_default();
-    let [left, top, right, bottom] = rect[..] else { return false };
+    let rect: Vec<i32> = entry["rect"]
+        .as_array()
+        .map(|r| {
+            r.iter()
+                .filter_map(Value::as_i64)
+                .map(|v| v as i32)
+                .collect()
+        })
+        .unwrap_or_default();
+    let [left, top, right, bottom] = rect[..] else {
+        return false;
+    };
     set_position(hwnd, left, top, right - left, bottom - top)
 }
 
@@ -224,8 +275,9 @@ pub fn restore_unless(path: &Path, may_stay: impl Fn(HWND) -> bool) -> usize {
     if state["owner_pid"].as_u64() != Some(u64::from(std::process::id())) {
         return 0;
     }
-    let (stay, go): (Vec<Value>, Vec<Value>) =
-        windows_of(&state).into_iter().partition(|entry| may_stay(win32::window_of(entry["hwnd"].as_i64().unwrap_or(0))));
+    let (stay, go): (Vec<Value>, Vec<Value>) = windows_of(&state)
+        .into_iter()
+        .partition(|entry| may_stay(win32::window_of(entry["hwnd"].as_i64().unwrap_or(0))));
     if go.is_empty() {
         return 0;
     }
@@ -265,7 +317,11 @@ pub struct Mover {
 
 impl Mover {
     pub fn new(state_file: PathBuf, watchdog_on_first_move: bool) -> Mover {
-        Mover { state_file, watchdog_on_first_move, watchdog_started: AtomicBool::new(false) }
+        Mover {
+            state_file,
+            watchdog_on_first_move,
+            watchdog_started: AtomicBool::new(false),
+        }
     }
 
     fn state(&self) -> Value {
@@ -275,7 +331,9 @@ impl Mover {
     }
 
     fn is_moved(&self, hwnd: HWND) -> bool {
-        windows_of(&read_state(&self.state_file)).iter().any(|entry| entry["hwnd"].as_i64() == Some(win32::id_of(hwnd)))
+        windows_of(&read_state(&self.state_file))
+            .iter()
+            .any(|entry| entry["hwnd"].as_i64() == Some(win32::id_of(hwnd)))
     }
 
     pub fn move_to(&self, hwnd: HWND, monitor: &Monitor) -> Result<String, MoveError> {
@@ -304,7 +362,9 @@ impl Mover {
             width = (rect.2 - rect.0).min(right - left);
             height = (rect.3 - rect.1).min(bottom - top);
             // keep the same distance from the screen's top-left corner, if it fits
-            let (offset_x, offset_y) = current.as_ref().map_or((0, 0), |c| (rect.0 - c.work.0, rect.1 - c.work.1));
+            let (offset_x, offset_y) = current
+                .as_ref()
+                .map_or((0, 0), |c| (rect.0 - c.work.0, rect.1 - c.work.1));
             x = left + offset_x.min((right - left) - width).max(0);
             y = top + offset_y.min((bottom - top) - height).max(0);
         }
@@ -316,13 +376,17 @@ impl Mover {
         let mut state = self.state();
         if !self.is_moved(hwnd) {
             let mut windows = windows_of(&state);
-            windows.push(json!({"hwnd": win32::id_of(hwnd), "pid": win32::process_id(hwnd),
-                                "rect": [rect.0, rect.1, rect.2, rect.3]}));
+            windows.push(
+                json!({"hwnd": win32::id_of(hwnd), "pid": win32::process_id(hwnd),
+                                "rect": [rect.0, rect.1, rect.2, rect.3]}),
+            );
             state["windows"] = json!(windows);
         }
         write_state(&self.state_file, &state);
         if !set_position(hwnd, x, y, width, height) {
-            return Err(MoveError("Windows refused to move this window (it may run as administrator).".into()));
+            return Err(MoveError(
+                "Windows refused to move this window (it may run as administrator).".into(),
+            ));
         }
         Ok(format!("Moved to {}.", monitor.device))
     }
@@ -331,13 +395,25 @@ impl Mover {
         let _one = STATE_FILE.lock().unwrap_or_else(|p| p.into_inner());
         let mut state = self.state();
         let windows = windows_of(&state);
-        let Some(entry) = windows.iter().find(|entry| entry["hwnd"].as_i64() == Some(win32::id_of(hwnd))) else {
+        let Some(entry) = windows
+            .iter()
+            .find(|entry| entry["hwnd"].as_i64() == Some(win32::id_of(hwnd)))
+        else {
             return "This window was not moved by Mime.".into();
         };
         let ok = put_back(entry);
-        state["windows"] = json!(windows.iter().filter(|e| e["hwnd"].as_i64() != Some(win32::id_of(hwnd))).collect::<Vec<_>>());
+        state["windows"] = json!(
+            windows
+                .iter()
+                .filter(|e| e["hwnd"].as_i64() != Some(win32::id_of(hwnd)))
+                .collect::<Vec<_>>()
+        );
         write_state(&self.state_file, &state);
-        if ok { "Moved back to where it was.".into() } else { "The window no longer exists.".into() }
+        if ok {
+            "Moved back to where it was.".into()
+        } else {
+            "The window no longer exists.".into()
+        }
     }
 }
 
@@ -360,7 +436,9 @@ fn spawn_quietly(arguments: &[String]) -> Option<std::process::Child> {
             .creation_flags(flags)
             .spawn()
     };
-    command(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB).or_else(|_| command(CREATE_NO_WINDOW)).ok()
+    command(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB)
+        .or_else(|_| command(CREATE_NO_WINDOW))
+        .ok()
 }
 
 impl Mover {
@@ -377,7 +455,11 @@ impl Mover {
 /// Through a short-lived middle process, so the watchdog is nobody's child:
 /// ending the server's whole process tree can't end it.
 fn start_watchdog(state_file: &Path) {
-    let arguments = ["--spawn".to_string(), std::process::id().to_string(), state_file.display().to_string()];
+    let arguments = [
+        "--spawn".to_string(),
+        std::process::id().to_string(),
+        state_file.display().to_string(),
+    ];
     if let Some(mut middle) = spawn_quietly(&arguments) {
         let _ = middle.wait();
     }
@@ -391,7 +473,10 @@ pub fn watchdog_main(arguments: &[String]) -> i32 {
         spawn_quietly(&arguments[1..]);
         return 0;
     }
-    let (Some(pid), Some(state_file)) = (arguments.first().and_then(|p| p.parse::<u32>().ok()), arguments.get(1)) else {
+    let (Some(pid), Some(state_file)) = (
+        arguments.first().and_then(|p| p.parse::<u32>().ok()),
+        arguments.get(1),
+    ) else {
         return 1;
     };
     if let Ok(handle) = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) } {
@@ -408,7 +493,9 @@ pub fn watchdog_main(arguments: &[String]) -> i32 {
 #[cfg(test)]
 mod place_tests {
     use super::*;
-    use windows::Win32::UI::WindowsAndMessaging::{SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+    };
 
     /// In normal use (no MIME_WINDOWS_ON), Mime's windows open on the main screen, as always.
     #[test]
@@ -416,7 +503,13 @@ mod place_tests {
         crate::win32::use_real_pixels();
         let mut main = RECT::default();
         unsafe {
-            SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&mut main as *mut RECT).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).unwrap();
+            SystemParametersInfoW(
+                SPI_GETWORKAREA,
+                0,
+                Some((&mut main as *mut RECT).cast()),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            )
+            .unwrap();
         }
         assert_eq!(place_on(""), main);
         assert_eq!(place_on("a screen that isn't there"), main);

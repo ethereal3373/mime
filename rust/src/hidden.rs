@@ -19,8 +19,8 @@
 //! fails). They get a weaker protection: a handle to the window station that
 //! lacks the right. It covers the program itself, not always what it starts.
 
-use std::ffi::c_void;
 use std::ffi::OsString;
+use std::ffi::c_void;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -33,29 +33,32 @@ use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW,
 };
 use windows::Win32::Security::{
-    CREATE_RESTRICTED_TOKEN_FLAGS, CreateRestrictedToken, DACL_SECURITY_INFORMATION, GetTokenInformation,
-    GetUserObjectSecurity, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SID_AND_ATTRIBUTES, SetUserObjectSecurity,
-    TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_GROUPS, TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TOKEN_USER, TokenGroups,
-    TokenUser,
+    CREATE_RESTRICTED_TOKEN_FLAGS, CreateRestrictedToken, DACL_SECURITY_INFORMATION,
+    GetTokenInformation, GetUserObjectSecurity, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES,
+    SID_AND_ATTRIBUTES, SetUserObjectSecurity, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_GROUPS,
+    TOKEN_INFORMATION_CLASS, TOKEN_QUERY, TOKEN_USER, TokenGroups, TokenUser,
 };
 use windows::Win32::System::IO::{CreateIoCompletionPort, GetQueuedCompletionStatus, OVERLAPPED};
 use windows::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_UILIMIT_DESKTOP,
-    JOB_OBJECT_UILIMIT_DISPLAYSETTINGS, JOB_OBJECT_UILIMIT_EXITWINDOWS, JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS,
-    JOBOBJECT_ASSOCIATE_COMPLETION_PORT, JOBOBJECT_BASIC_UI_RESTRICTIONS, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JOBOBJECTINFOCLASS, JobObjectAssociateCompletionPortInformation, JobObjectBasicProcessIdList,
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    JOB_OBJECT_UILIMIT_DESKTOP, JOB_OBJECT_UILIMIT_DISPLAYSETTINGS, JOB_OBJECT_UILIMIT_EXITWINDOWS,
+    JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS, JOBOBJECT_ASSOCIATE_COMPLETION_PORT,
+    JOBOBJECT_BASIC_UI_RESTRICTIONS, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOBOBJECTINFOCLASS,
+    JobObjectAssociateCompletionPortInformation, JobObjectBasicProcessIdList,
     JobObjectBasicUIRestrictions, JobObjectExtendedLimitInformation, QueryInformationJobObject,
     SetInformationJobObject, TerminateJobObject,
 };
 use windows::Win32::System::StationsAndDesktops::{
-    CloseDesktop, CloseWindowStation, CreateDesktopW, EnumDesktopWindows, GetProcessWindowStation, HDESK, HWINSTA,
-    OpenWindowStationW, SetThreadDesktop,
+    CloseDesktop, CloseWindowStation, CreateDesktopW, EnumDesktopWindows, GetProcessWindowStation,
+    HDESK, HWINSTA, OpenWindowStationW, SetThreadDesktop,
 };
 use windows::Win32::System::Threading::{
-    CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, CreateProcessW, DeleteProcThreadAttributeList,
-    EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess, GetExitCodeProcess, InitializeProcThreadAttributeList,
-    LPPROC_THREAD_ATTRIBUTE_LIST, OpenProcessToken, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION,
-    ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW, TerminateProcess, UpdateProcThreadAttribute,
+    CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT,
+    CreateProcessAsUserW, CreateProcessW, DeleteProcThreadAttributeList,
+    EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess, GetExitCodeProcess,
+    InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST, OpenProcessToken,
+    PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION, ResumeThread, STARTF_USESTDHANDLES,
+    STARTUPINFOEXW, STARTUPINFOW, TerminateProcess, UpdateProcThreadAttribute,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
 
@@ -99,8 +102,15 @@ struct Permissions(PSECURITY_DESCRIPTOR);
 impl Permissions {
     fn from_text(text: &str) -> Result<Permissions, String> {
         let mut descriptor = PSECURITY_DESCRIPTOR::default();
-        unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from(text), 1, &mut descriptor, None) }
-            .map_err(|error| failed("can't read the permissions text", error))?;
+        unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                &HSTRING::from(text),
+                1,
+                &mut descriptor,
+                None,
+            )
+        }
+        .map_err(|error| failed("can't read the permissions text", error))?;
         Ok(Permissions(descriptor))
     }
 }
@@ -112,8 +122,16 @@ impl Drop for Permissions {
 
 fn permissions_as_text(descriptor: PSECURITY_DESCRIPTOR) -> Result<String, String> {
     let mut text = PWSTR::null();
-    unsafe { ConvertSecurityDescriptorToStringSecurityDescriptorW(descriptor, 1, DACL_SECURITY_INFORMATION, &mut text, None) }
-        .map_err(|error| failed("can't write the permissions as text", error))?;
+    unsafe {
+        ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            descriptor,
+            1,
+            DACL_SECURITY_INFORMATION,
+            &mut text,
+            None,
+        )
+    }
+    .map_err(|error| failed("can't write the permissions as text", error))?;
     Ok(take_text(text))
 }
 
@@ -131,14 +149,21 @@ fn token_information(token: HANDLE, kind: TOKEN_INFORMATION_CLASS) -> Result<Vec
 
 fn sid_text(sid: PSID) -> Result<String, String> {
     let mut text = PWSTR::null();
-    unsafe { ConvertSidToStringSidW(sid, &mut text) }.map_err(|error| failed("can't read an account number", error))?;
+    unsafe { ConvertSidToStringSidW(sid, &mut text) }
+        .map_err(|error| failed("can't read an account number", error))?;
     Ok(take_text(text))
 }
 
 fn our_token() -> Result<Handle, String> {
     let mut token = HANDLE::default();
-    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY, &mut token) }
-        .map_err(|error| failed("can't open this program's token", error))?;
+    unsafe {
+        OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY,
+            &mut token,
+        )
+    }
+    .map_err(|error| failed("can't open this program's token", error))?;
     Ok(Handle(token))
 }
 
@@ -153,29 +178,51 @@ fn token_without_badge() -> Result<(Handle, String), String> {
     let ours = our_token()?;
     let data = token_information(ours.0, TokenGroups)?;
     let groups = unsafe { &*(data.as_ptr() as *const TOKEN_GROUPS) };
-    let groups = unsafe { std::slice::from_raw_parts(groups.Groups.as_ptr(), groups.GroupCount as usize) };
+    let groups =
+        unsafe { std::slice::from_raw_parts(groups.Groups.as_ptr(), groups.GroupCount as usize) };
     let badge = groups
         .iter()
         .find(|group| group.Attributes & SE_GROUP_LOGON_ID == SE_GROUP_LOGON_ID)
         .ok_or("this Windows session has no sign-in badge")?
         .Sid;
-    let without = [SID_AND_ATTRIBUTES { Sid: badge, Attributes: 0 }];
+    let without = [SID_AND_ATTRIBUTES {
+        Sid: badge,
+        Attributes: 0,
+    }];
     let mut token = HANDLE::default();
-    unsafe { CreateRestrictedToken(ours.0, CREATE_RESTRICTED_TOKEN_FLAGS(0), Some(&without), None, None, &mut token) }
-        .map_err(|error| failed("can't make a token without the sign-in badge", error))?;
+    unsafe {
+        CreateRestrictedToken(
+            ours.0,
+            CREATE_RESTRICTED_TOKEN_FLAGS(0),
+            Some(&without),
+            None,
+            None,
+            &mut token,
+        )
+    }
+    .map_err(|error| failed("can't make a token without the sign-in badge", error))?;
     Ok((Handle(token), sid_text(badge)?))
 }
 
 // --- the small entry on the window station -------------------------------------------------------
 
 fn station_permissions() -> Result<String, String> {
-    let station = unsafe { GetProcessWindowStation() }.map_err(|error| failed("no window station", error))?;
+    let station =
+        unsafe { GetProcessWindowStation() }.map_err(|error| failed("no window station", error))?;
     let (wanted, mut size) = (DACL_SECURITY_INFORMATION.0, 0u32);
     let _ = unsafe { GetUserObjectSecurity(HANDLE(station.0), &wanted, None, 0, &mut size) };
     let mut data = vec![0u64; (size as usize).div_ceil(8).max(1)];
     let descriptor = PSECURITY_DESCRIPTOR(data.as_mut_ptr().cast());
-    unsafe { GetUserObjectSecurity(HANDLE(station.0), &wanted, Some(descriptor), size, &mut size) }
-        .map_err(|error| failed("can't read the window station's permissions", error))?;
+    unsafe {
+        GetUserObjectSecurity(
+            HANDLE(station.0),
+            &wanted,
+            Some(descriptor),
+            size,
+            &mut size,
+        )
+    }
+    .map_err(|error| failed("can't read the window station's permissions", error))?;
     permissions_as_text(descriptor)
 }
 
@@ -183,21 +230,32 @@ fn set_station_permissions(text: &str) -> Result<(), String> {
     let permissions = Permissions::from_text(text)?;
     let station = unsafe { OpenWindowStationW(w!("WinSta0"), false, READ_AND_CHANGE_PERMISSIONS) }
         .map_err(|error| failed("can't open the window station", error))?;
-    let result = unsafe { SetUserObjectSecurity(HANDLE(station.0), &DACL_SECURITY_INFORMATION, permissions.0) };
+    let result = unsafe {
+        SetUserObjectSecurity(HANDLE(station.0), &DACL_SECURITY_INFORMATION, permissions.0)
+    };
     let _ = unsafe { CloseWindowStation(station) };
     result.map_err(|error| failed("can't change the window station's permissions", error))
 }
 
 /// Our entry exactly the way Windows writes it.
 fn bare_account_entry() -> Result<String, String> {
-    let alone = Permissions::from_text(&format!("D:(A;NP;{BARE_ACCOUNT_RIGHTS:#x};;;{})", account()?))?;
-    Ok(permissions_as_text(alone.0)?.trim_start_matches("D:").to_string())
+    let alone = Permissions::from_text(&format!(
+        "D:(A;NP;{BARE_ACCOUNT_RIGHTS:#x};;;{})",
+        account()?
+    ))?;
+    Ok(permissions_as_text(alone.0)?
+        .trim_start_matches("D:")
+        .to_string())
 }
 
 /// Add the entry (if it isn't there yet).
 fn allow_bare_account() -> Result<(), String> {
     let (now, entry) = (station_permissions()?, bare_account_entry()?);
-    if now.contains(&entry) { Ok(()) } else { set_station_permissions(&(now + &entry)) }
+    if now.contains(&entry) {
+        Ok(())
+    } else {
+        set_station_permissions(&(now + &entry))
+    }
 }
 
 /// Remove the entry, and only the entry: changes others made meanwhile stay.
@@ -227,16 +285,30 @@ impl Desktop {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         // A new name every time: asking for a name that still exists would join
         // the OLD desktop, with its old permissions.
-        let name = format!("Mime-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::SeqCst));
+        let name = format!(
+            "Mime-{}-{}",
+            std::process::id(),
+            COUNT.fetch_add(1, Ordering::SeqCst)
+        );
         let (_, badge) = token_without_badge()?;
-        let permissions = Permissions::from_text(&format!("D:(A;;GA;;;{})(A;;GA;;;SY)(A;;GA;;;{badge})", account()?))?;
+        let permissions = Permissions::from_text(&format!(
+            "D:(A;;GA;;;{})(A;;GA;;;SY)(A;;GA;;;{badge})",
+            account()?
+        ))?;
         let attributes = SECURITY_ATTRIBUTES {
             nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
             lpSecurityDescriptor: permissions.0.0,
             bInheritHandle: BOOL(0),
         };
         let handle = unsafe {
-            CreateDesktopW(&HSTRING::from(&name), PCWSTR::null(), None, Default::default(), GENERIC_ALL, Some(&attributes))
+            CreateDesktopW(
+                &HSTRING::from(&name),
+                PCWSTR::null(),
+                None,
+                Default::default(),
+                GENERIC_ALL,
+                Some(&attributes),
+            )
         }
         .map_err(|error| failed("Windows could not make the invisible desktop", error))?;
         Ok(Desktop { handle, name })
@@ -248,10 +320,13 @@ impl Desktop {
     pub fn run<T: Send>(&self, action: impl FnOnce() -> T + Send) -> Result<T, String> {
         std::thread::scope(|scope| {
             let helper = scope.spawn(|| {
-                unsafe { SetThreadDesktop(self.handle) }.map_err(|error| failed("can't go to the invisible desktop", error))?;
+                unsafe { SetThreadDesktop(self.handle) }
+                    .map_err(|error| failed("can't go to the invisible desktop", error))?;
                 Ok(action())
             });
-            helper.join().unwrap_or_else(|_| Err("an action on the invisible desktop failed unexpectedly".into()))
+            helper.join().unwrap_or_else(|_| {
+                Err("an action on the invisible desktop failed unexpectedly".into())
+            })
         })
     }
 
@@ -263,8 +338,15 @@ impl Desktop {
             BOOL(1)
         }
         let mut found: Vec<HWND> = Vec::new();
-        let _ = unsafe { EnumDesktopWindows(Some(self.handle), Some(collect), LPARAM(&mut found as *mut _ as isize)) };
-        found.retain(|&hwnd| win32::is_visible(hwnd) && !win32::class_name(hwnd).starts_with("UAC"));
+        let _ = unsafe {
+            EnumDesktopWindows(
+                Some(self.handle),
+                Some(collect),
+                LPARAM(&mut found as *mut _ as isize),
+            )
+        };
+        found
+            .retain(|&hwnd| win32::is_visible(hwnd) && !win32::class_name(hwnd).starts_with("UAC"));
         found
     }
 }
@@ -304,7 +386,10 @@ impl Job {
             };
             set(&job, JobObjectBasicUIRestrictions, &ui).map_err(problem)?;
         }
-        let notify = JOBOBJECT_ASSOCIATE_COMPLETION_PORT { CompletionKey: std::ptr::null_mut(), CompletionPort: port.0 };
+        let notify = JOBOBJECT_ASSOCIATE_COMPLETION_PORT {
+            CompletionKey: std::ptr::null_mut(),
+            CompletionPort: port.0,
+        };
         set(&job, JobObjectAssociateCompletionPortInformation, &notify).map_err(problem)?;
         Ok(Job { job, port })
     }
@@ -315,10 +400,20 @@ impl Job {
         let size = (data.len() * size_of::<usize>()) as u32;
         // (more than 1024 programs: Windows says so, and still gives the first ones)
         let _ = unsafe {
-            QueryInformationJobObject(Some(self.job.0), JobObjectBasicProcessIdList, data.as_mut_ptr().cast(), size, None)
+            QueryInformationJobObject(
+                Some(self.job.0),
+                JobObjectBasicProcessIdList,
+                data.as_mut_ptr().cast(),
+                size,
+                None,
+            )
         };
         let count = (data[0] >> 32) & 0xFFFF_FFFF;
-        data[1..].iter().take(count).map(|&pid| pid as u32).collect()
+        data[1..]
+            .iter()
+            .take(count)
+            .map(|&pid| pid as u32)
+            .collect()
     }
 
     /// End everything in the job now.
@@ -329,9 +424,12 @@ impl Job {
     /// Sleep (0% CPU) until nothing runs in the job any more.
     pub fn wait_until_empty(&self) {
         loop {
-            let (mut message, mut key, mut extra) = (0u32, 0usize, std::ptr::null_mut::<OVERLAPPED>());
-            let told =
-                unsafe { GetQueuedCompletionStatus(self.port.0, &mut message, &mut key, &mut extra, 60_000) }.is_ok();
+            let (mut message, mut key, mut extra) =
+                (0u32, 0usize, std::ptr::null_mut::<OVERLAPPED>());
+            let told = unsafe {
+                GetQueuedCompletionStatus(self.port.0, &mut message, &mut key, &mut extra, 60_000)
+            }
+            .is_ok();
             // (Windows doesn't promise to tell, so once a minute Mime looks itself)
             if (told && message == ALL_PROGRAMS_ENDED) || (!told && self.process_ids().is_empty()) {
                 return;
@@ -341,7 +439,14 @@ impl Job {
 }
 
 fn set<T>(job: &Handle, kind: JOBOBJECTINFOCLASS, value: &T) -> windows::core::Result<()> {
-    unsafe { SetInformationJobObject(job.0, kind, (value as *const T).cast(), size_of::<T>() as u32) }
+    unsafe {
+        SetInformationJobObject(
+            job.0,
+            kind,
+            (value as *const T).cast(),
+            size_of::<T>() as u32,
+        )
+    }
 }
 
 // --- starting a program -----------------------------------------------------------------------------------
@@ -359,7 +464,11 @@ fn quoted(argument: &str) -> String {
             continue;
         }
         // slashes before a quote are doubled, plus one for the quote itself
-        text.push_str(&"\\".repeat(if letter == '"' { slashes * 2 + 1 } else { slashes }));
+        text.push_str(&"\\".repeat(if letter == '"' {
+            slashes * 2 + 1
+        } else {
+            slashes
+        }));
         text.push(letter);
         slashes = 0;
     }
@@ -380,10 +489,20 @@ impl OnlyTheseHandles {
         let mut memory = vec![0usize; size.div_ceil(size_of::<usize>())];
         let list = LPPROC_THREAD_ATTRIBUTE_LIST(memory.as_mut_ptr().cast());
         unsafe { InitializeProcThreadAttributeList(Some(list), 1, None, &mut size) }?;
-        let only = OnlyTheseHandles { memory, handles: handles.into() };
+        let only = OnlyTheseHandles {
+            memory,
+            handles: handles.into(),
+        };
         unsafe {
-            UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
-                                      Some(only.handles.as_ptr().cast()), size_of_val(&*only.handles), None, None)
+            UpdateProcThreadAttribute(
+                list,
+                0,
+                PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+                Some(only.handles.as_ptr().cast()),
+                size_of_val(&*only.handles),
+                None,
+                None,
+            )
         }?;
         Ok(only)
     }
@@ -432,14 +551,34 @@ fn command_line(program: &Path, arguments: &[String]) -> Vec<u16> {
 /// double-clicked it. Only for the preview's button. It is the user's program
 /// then: no limits, and Mime doesn't end it.
 pub fn open_for_user(program: &Path, arguments: &[String], folder: &Path) -> Result<(), String> {
-    let (name, folder) = (HSTRING::from(program.as_os_str()), HSTRING::from(folder.as_os_str()));
-    let info = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+    let (name, folder) = (
+        HSTRING::from(program.as_os_str()),
+        HSTRING::from(folder.as_os_str()),
+    );
+    let info = STARTUPINFOW {
+        cb: size_of::<STARTUPINFOW>() as u32,
+        ..Default::default()
+    };
     // It should outlive Claude Code, so it leaves Claude Code's job, if there is
     // one that lets it. It inherits none of Mime's handles.
     let start = |flags| {
-        let (mut line, mut made) = (command_line(program, arguments), PROCESS_INFORMATION::default());
+        let (mut line, mut made) = (
+            command_line(program, arguments),
+            PROCESS_INFORMATION::default(),
+        );
         unsafe {
-            CreateProcessW(&name, Some(PWSTR(line.as_mut_ptr())), None, None, false, flags, None, &folder, &info, &mut made)
+            CreateProcessW(
+                &name,
+                Some(PWSTR(line.as_mut_ptr())),
+                None,
+                None,
+                false,
+                flags,
+                None,
+                &folder,
+                &info,
+                &mut made,
+            )
         }
         .map(|_| (Handle(made.hProcess), Handle(made.hThread))) // (closed right away: not needed)
     };
@@ -465,13 +604,20 @@ pub struct Order<'a> {
 /// Mime's own environment variables plus one, the way CreateProcess wants them:
 /// "NAME=value", each with a 0 after it and another 0 at the end, sorted by name.
 fn environment(variable: &(&'static str, PathBuf)) -> Vec<u16> {
-    let mut all: Vec<(String, OsString)> = std::env::vars_os().map(|(name, value)| (name.to_string_lossy().into_owned(), value)).collect();
+    let mut all: Vec<(String, OsString)> = std::env::vars_os()
+        .map(|(name, value)| (name.to_string_lossy().into_owned(), value))
+        .collect();
     all.retain(|(name, _)| !name.eq_ignore_ascii_case(variable.0));
     all.push((variable.0.into(), variable.1.clone().into_os_string()));
     all.sort_by_key(|(name, _)| name.to_uppercase());
     let mut block = Vec::new();
     for (name, value) in all {
-        block.extend(name.encode_utf16().chain(['=' as u16]).chain(value.encode_wide()).chain([0]));
+        block.extend(
+            name.encode_utf16()
+                .chain(['=' as u16])
+                .chain(value.encode_wide())
+                .chain([0]),
+        );
     }
     block.push(0);
     block
@@ -487,7 +633,8 @@ pub fn start(desktop: &Desktop, order: &Order) -> Result<Started, String> {
 
     let mut handles = vec![order.input, order.output];
     let _station = if order.chromium {
-        let weaker = unsafe { OpenWindowStationW(w!("WinSta0"), true, STATION_WITHOUT_MOUSE_LOCK) }.map_err(problem)?;
+        let weaker = unsafe { OpenWindowStationW(w!("WinSta0"), true, STATION_WITHOUT_MOUSE_LOCK) }
+            .map_err(problem)?;
         handles.push(HANDLE(weaker.0));
         Some(Station(weaker))
     } else {
@@ -495,7 +642,8 @@ pub fn start(desktop: &Desktop, order: &Order) -> Result<Started, String> {
         None
     };
     for handle in [order.input, order.output] {
-        unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT) }.map_err(problem)?;
+        unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT) }
+            .map_err(problem)?;
     }
     let only = OnlyTheseHandles::new(&handles).map_err(problem)?;
     let info = STARTUPINFOEXW {
@@ -510,20 +658,44 @@ pub fn start(desktop: &Desktop, order: &Order) -> Result<Started, String> {
         },
         lpAttributeList: only.list(),
     };
-    let (program, folder) = (HSTRING::from(order.program.as_os_str()), HSTRING::from(order.folder.as_os_str()));
+    let (program, folder) = (
+        HSTRING::from(order.program.as_os_str()),
+        HSTRING::from(order.folder.as_os_str()),
+    );
     let start_info = std::ptr::from_ref(&info).cast::<STARTUPINFOW>();
     // Suspended: it runs only once it is inside the job.
-    let flags = CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT;
+    let flags = CREATE_SUSPENDED
+        | CREATE_NO_WINDOW
+        | EXTENDED_STARTUPINFO_PRESENT
+        | CREATE_UNICODE_ENVIRONMENT;
     let variables = order.variable.as_ref().map(environment);
-    let variables = variables.as_ref().map(|block| block.as_ptr().cast::<c_void>());
+    let variables = variables
+        .as_ref()
+        .map(|block| block.as_ptr().cast::<c_void>());
     let line = Some(PWSTR(line.as_mut_ptr()));
     let mut made = PROCESS_INFORMATION::default();
     if order.chromium {
-        unsafe { CreateProcessW(&program, line, None, None, true, flags, variables, &folder, start_info, &mut made) }
+        unsafe {
+            CreateProcessW(
+                &program, line, None, None, true, flags, variables, &folder, start_info, &mut made,
+            )
+        }
     } else {
         let (token, _) = token_without_badge()?;
         unsafe {
-            CreateProcessAsUserW(Some(token.0), &program, line, None, None, true, flags, variables, &folder, start_info, &mut made)
+            CreateProcessAsUserW(
+                Some(token.0),
+                &program,
+                line,
+                None,
+                None,
+                true,
+                flags,
+                variables,
+                &folder,
+                start_info,
+                &mut made,
+            )
         }
     }
     .map_err(problem)?;
@@ -554,7 +726,10 @@ mod tests {
     fn the_permission_entry_comes_and_goes() {
         let before = station_permissions().unwrap();
         let entry = bare_account_entry().unwrap();
-        assert!(!before.contains(&entry), "an entry was already there (is another Mime running programs?)");
+        assert!(
+            !before.contains(&entry),
+            "an entry was already there (is another Mime running programs?)"
+        );
         allow_bare_account().unwrap();
         allow_bare_account().unwrap(); // twice: still only one entry
         let during = station_permissions().unwrap();

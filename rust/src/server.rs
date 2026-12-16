@@ -18,10 +18,12 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
+use crate::actions::{self, ActionError, CHROMIUM_CLASSES};
 use crate::commands;
 use crate::guard;
 use crate::handed;
 use crate::hidden;
+use crate::history;
 use crate::hotkeys::{self, Hotkeys, Marker};
 use crate::mcp::{Answer, Server, ToolError};
 use crate::monitors::{self, Mover};
@@ -30,10 +32,8 @@ use crate::picture;
 use crate::play;
 use crate::preview;
 use crate::programs::Programs;
-use crate::history;
 use crate::projects;
 use crate::record;
-use crate::actions::{self, ActionError, CHROMIUM_CLASSES};
 use crate::safety::{self, Safety};
 use crate::settings_window;
 use crate::shortcuts::{self, For};
@@ -64,7 +64,12 @@ first.";
 /// What Claude is told at the start of every session, with what the user allows
 /// now (Claude Code keeps at most 2 KB of this).
 fn instructions(projects: &projects::Projects) -> String {
-    format!("{INSTRUCTIONS}{BUILDING}\n{}\nIf more is needed, the user adds it: {}. (The file behind it, which you never edit: {})", projects.summary(), projects::how_to_add(), paths::settings_file())
+    format!(
+        "{INSTRUCTIONS}{BUILDING}\n{}\nIf more is needed, the user adds it: {}. (The file behind it, which you never edit: {})",
+        projects.summary(),
+        projects::how_to_add(),
+        paths::settings_file()
+    )
 }
 
 /// The tools exactly as the Python version lists them (tools/list):
@@ -90,14 +95,22 @@ const TOOLS: &str = r#"[
 {"name": "record_window", "description": "A short recording of a window, as one picture: a sheet with several pictures of it, each with its number and its time. For what a single picture can't show: an animation, a movement, whether something flickers. Give x, y, width and height to record only that part: then it is bigger on the sheet. Mime does nothing else meanwhile. keys: pressed right after the first picture, e.g. a jump (only in programs you started with start_program). For another action, send it and this in the same message: the recording starts right after it.", "inputSchema": {"type": "object", "properties": {"window_id": {"type": "integer"}, "seconds": {"type": "number", "default": 2, "description": "more than 0, at most 10"}, "pictures": {"type": "integer", "default": 9, "description": "2 to 16, at most 20 a second"}, "keys": {"type": "string", "description": "as in hold_keys, e.g. \"space\" or \"w+shift\""}, "keys_seconds": {"type": "number", "default": 0.1, "description": "how long they are held"}, "x": {"type": "integer"}, "y": {"type": "integer"}, "width": {"type": "integer"}, "height": {"type": "integer"}}, "required": ["window_id"]}}
 ]"#;
 
-/// Windows of Chrome, Edge and apps built like them (Electron): they ignore
-/// background input, so Mime can only read and screenshot them.
-
 /// The windows Mime moved to the agent screen (window_ids), from moved-windows.json.
 fn moved_windows() -> Vec<i64> {
-    let Ok(text) = std::fs::read_to_string(paths::state_file()) else { return Vec::new() };
-    let Ok(state) = serde_json::from_str::<Value>(&text) else { return Vec::new() };
-    state["windows"].as_array().map(|list| list.iter().filter_map(|entry| entry["hwnd"].as_i64()).collect()).unwrap_or_default()
+    let Ok(text) = std::fs::read_to_string(paths::state_file()) else {
+        return Vec::new();
+    };
+    let Ok(state) = serde_json::from_str::<Value>(&text) else {
+        return Vec::new();
+    };
+    state["windows"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(|entry| entry["hwnd"].as_i64())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn list_windows(safety: &Safety, notice: &[String]) -> Value {
@@ -121,8 +134,11 @@ fn list_windows(safety: &Safety, notice: &[String]) -> Value {
         .collect();
     let broken = safety.settings().unreadable.as_deref().map(unreadable);
     let stopped = safety.stopped_refusal();
-    let nothing_allowed = format!("No windows are allowed yet. Ask the user to allow one ({} on that window, or for good: {}).",
-                                  shortcuts::of(For::Allow), projects::how_to_add());
+    let nothing_allowed = format!(
+        "No windows are allowed yet. Ask the user to allow one ({} on that window, or for good: {}).",
+        shortcuts::of(For::Allow),
+        projects::how_to_add()
+    );
     let mut note = String::from(if safety.is_stopped() {
         &stopped
     } else if safety.elevated {
@@ -135,7 +151,11 @@ fn list_windows(safety: &Safety, notice: &[String]) -> Value {
         &nothing_allowed
     });
     let there = safety.rule_descriptions(); // (the user may have removed some since)
-    let notice: Vec<&str> = notice.iter().filter(|rule| there.contains(*rule)).map(String::as_str).collect();
+    let notice: Vec<&str> = notice
+        .iter()
+        .filter(|rule| there.contains(*rule))
+        .map(String::as_str)
+        .collect();
     if !notice.is_empty() {
         note.push_str(&format!(
             " TELL THE USER FIRST: these allow rules in Mime's config.json are new since its last start: {}. If they didn't add them themselves, they should remove them before you continue.",
@@ -164,14 +184,21 @@ fn preview_mode(safety: &Safety) -> String {
     std::fs::read_to_string(&safety.config_path)
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|config| config.get("preview").map(|value| match value {
-            Value::String(text) => text.to_lowercase(),
-            other => other.to_string().to_lowercase(),
-        }))
+        .and_then(|config| {
+            config.get("preview").map(|value| match value {
+                Value::String(text) => text.to_lowercase(),
+                other => other.to_string().to_lowercase(),
+            })
+        })
         .unwrap_or_else(|| "when_used".into())
 }
 
-fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>, programs: &Arc<Programs>) -> bool {
+fn lead_if_free(
+    lead: &mut Lead,
+    marker: &Marker,
+    safety: &Arc<Safety>,
+    programs: &Arc<Programs>,
+) -> bool {
     if lead.hotkeys.is_some() {
         return true;
     }
@@ -201,7 +228,10 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>, programs
     let new_rules = safety.new_rules_since_last_start(true);
     if !new_rules.is_empty() {
         safety.beep_attention(); // the "attention" sound; takes no focus
-        eprintln!("mime: allow rules new since the last start: {}", new_rules.join("; "));
+        eprintln!(
+            "mime: allow rules new since the last start: {}",
+            new_rules.join("; ")
+        );
         lead.new_rules_notice = new_rules;
     }
     if preview_mode(safety) == "at_start" {
@@ -215,8 +245,15 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>, programs
         preview::show();
     }
     eprintln!(
-        concat!("mime ", env!("CARGO_PKG_VERSION"), ": ready. Hotkeys: {}. Config: {} ({} rule(s))."),
-        safety.hotkey_status.lock().unwrap_or_else(|p| p.into_inner()),
+        concat!(
+            "mime ",
+            env!("CARGO_PKG_VERSION"),
+            ": ready. Hotkeys: {}. Config: {} ({} rule(s))."
+        ),
+        safety
+            .hotkey_status
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()),
         paths::real_place(&safety.config_path),
         safety.rule_count()
     );
@@ -226,23 +263,48 @@ fn lead_if_free(lead: &mut Lead, marker: &Marker, safety: &Arc<Safety>, programs
 const BUSY: &str = "BUSY: Mime is in use by another Claude Code session. Finish there (or close that session), then try again.";
 
 /// start_program, inside the guard like every action.
-fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety, programs: &Arc<Programs>) -> Result<Answer, String> {
+fn start_program(
+    arguments: &Map<String, Value>,
+    mover: &Mover,
+    safety: &Safety,
+    programs: &Arc<Programs>,
+) -> Result<Answer, String> {
     if safety.is_stopped() {
         return Err(safety.stopped_refusal());
     }
     if safety.elevated {
         return Err(safety::ADMIN_REFUSAL.into());
     }
-    let text = |key: &str| arguments.get(key).and_then(Value::as_str).unwrap_or_default();
+    let text = |key: &str| {
+        arguments
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+    };
     let list = |key: &str| -> Option<Vec<String>> {
-        Some(arguments.get(key)?.as_array()?.iter().filter_map(Value::as_str).map(String::from).collect())
+        Some(
+            arguments
+                .get(key)?
+                .as_array()?
+                .iter()
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect(),
+        )
     };
     let words = list("arguments").unwrap_or_default();
     let play_words = list("play_arguments").unwrap_or_else(|| words.clone());
-    if words.iter().chain(&play_words).any(|word| word.contains('\0')) {
+    if words
+        .iter()
+        .chain(&play_words)
+        .any(|word| word.contains('\0'))
+    {
         return Err("An argument contains a character Windows doesn't allow.".into());
     }
-    let launch = safety.settings().projects.check(text("program"), text("folder"))?;
+    let launch = safety
+        .settings()
+        .projects
+        .check(text("program"), text("folder"))?;
     mover.ensure_watchdog(); // it cleans up after a crash, so it runs before anything is started
     const NOBODY_YET: u32 = u32::MAX; // the program doesn't exist yet
     let ((result, processes), report) = guard::watch(NOBODY_YET, || {
@@ -250,7 +312,8 @@ fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety,
             if safety.is_stopped() {
                 return Some(safety.stopped_refusal());
             }
-            (!safety.settings().projects.allows(&launch)).then(|| "The user has just removed this from Mime's settings.".into())
+            (!safety.settings().projects.allows(&launch))
+                .then(|| "The user has just removed this from Mime's settings.".into())
         });
         let mut processes = Vec::new();
         if let Ok(id) = result {
@@ -267,11 +330,21 @@ fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety,
     let violations = report.tool_violations();
     if !violations.is_empty() {
         safety.stop_by_guard(); // this also ends the program
-        return Err(format!("The guard caught this action breaking the rules ({}). Everything is STOPPED.", violations.join("; ")));
+        return Err(format!(
+            "The guard caught this action breaking the rules ({}). Everything is STOPPED.",
+            violations.join("; ")
+        ));
     }
     let mut about = programs.describe(Some(id)).pop().unwrap_or_default();
-    if about["windows"].as_array().is_some_and(|windows| !windows.is_empty()) && !preview::is_open() {
-        about["tell_the_user"] = json!(format!("They can watch it live: {} opens Mime's preview window, and its button 'Open on my screen' starts a copy for them to play. (Say it once, not every time.)", shortcuts::of(For::Preview)));
+    if about["windows"]
+        .as_array()
+        .is_some_and(|windows| !windows.is_empty())
+        && !preview::is_open()
+    {
+        about["tell_the_user"] = json!(format!(
+            "They can watch it live: {} opens Mime's preview window, and its button 'Open on my screen' starts a copy for them to play. (Say it once, not every time.)",
+            shortcuts::of(For::Preview)
+        ));
     }
     about["guard"] = json!(report.summary());
     Ok(Answer::Data(about))
@@ -279,7 +352,10 @@ fn start_program(arguments: &Map<String, Value>, mover: &Mover, safety: &Safety,
 
 /// Nothing is allowed, because the settings file is broken.
 fn unreadable(error: &str) -> String {
-    format!("Mime can't read its settings file, so nothing is allowed. Tell the user: {} - {error}", paths::settings_file())
+    format!(
+        "Mime can't read its settings file, so nothing is allowed. Tell the user: {} - {error}",
+        paths::settings_file()
+    )
 }
 
 /// If the user wants to know about newer versions: Claude tells them, once. The
@@ -287,8 +363,10 @@ fn unreadable(error: &str) -> String {
 fn with_update_news(mut answer: Value, lead: &mut Lead, safety: &Safety) -> Answer {
     if !lead.told_update {
         if let Some(newest) = updates::newer(safety) {
-            answer["newer_mime"] = json!(format!("Mime {newest} is out (this is {}). Tell the user this once. Update only if they ask you to (the skill mime says how).",
-                                                 updates::Version::this_one()));
+            answer["newer_mime"] = json!(format!(
+                "Mime {newest} is out (this is {}). Tell the user this once. Update only if they ask you to (the skill mime says how).",
+                updates::Version::this_one()
+            ));
             lead.told_update = true;
         }
     }
@@ -305,7 +383,10 @@ fn list_programs(safety: &Safety, programs: &Programs) -> Value {
     } else if settings.projects.is_empty() {
         projects::no_folder()
     } else {
-        format!("These run on the invisible desktop. All of them end when Claude Code closes. {}", settings.projects.summary())
+        format!(
+            "These run on the invisible desktop. All of them end when Claude Code closes. {}",
+            settings.projects.summary()
+        )
     };
     json!({"programs": programs.describe(None), "note": note})
 }
@@ -313,32 +394,72 @@ fn list_programs(safety: &Safety, programs: &Programs) -> Value {
 /// Where an action goes, for the user's history. Asked before it runs: a window may
 /// close, a program end.
 fn place_of(name: &str, arguments: &Map<String, Value>, programs: &Programs) -> history::Place {
-    let last_part = |path: &str| path.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().unwrap_or_default().to_string();
-    let text = |key: &str| arguments.get(key).and_then(Value::as_str).unwrap_or_default();
+    let last_part = |path: &str| {
+        path.trim_end_matches(['\\', '/'])
+            .rsplit(['\\', '/'])
+            .next()
+            .unwrap_or_default()
+            .to_string()
+    };
+    let text = |key: &str| {
+        arguments
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+    };
     match name {
-        "start_program" => history::Place { program: last_part(text("program")), title: format!("{} (hidden)", last_part(text("folder"))) },
+        "start_program" => history::Place {
+            program: last_part(text("program")),
+            title: format!("{} (hidden)", last_part(text("folder"))),
+        },
         "stop_program" => {
-            let about = programs.describe(arguments.get("program_id").and_then(Value::as_u64)).into_iter().next().unwrap_or_default();
+            let about = programs
+                .describe(arguments.get("program_id").and_then(Value::as_u64))
+                .into_iter()
+                .next()
+                .unwrap_or_default();
             let part = |key: &str| last_part(about[key].as_str().unwrap_or_default());
-            history::Place { program: part("program"), title: format!("{} (hidden)", part("folder")) }
+            history::Place {
+                program: part("program"),
+                title: format!("{} (hidden)", part("folder")),
+            }
         }
         _ => {
-            let window = arguments.get("window_id").and_then(Value::as_i64).unwrap_or(0);
+            let window = arguments
+                .get("window_id")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
             let hwnd = win32::window_of(window);
             if !win32::is_window(hwnd) {
-                return history::Place { program: "A window that isn't open".into(), title: String::new() };
+                return history::Place {
+                    program: "A window that isn't open".into(),
+                    title: String::new(),
+                };
             }
-            let hidden = if programs.desktop_of(hwnd).is_some() { " (hidden)" } else { "" };
+            let hidden = if programs.desktop_of(hwnd).is_some() {
+                " (hidden)"
+            } else {
+                ""
+            };
             let title = history::title_of(window, win32::window_text(hwnd), name, arguments);
-            history::Place { program: win32::process_name(win32::process_id(hwnd)), title: format!("{title}{hidden}") }
+            history::Place {
+                program: win32::process_name(win32::process_id(hwnd)),
+                title: format!("{title}{hidden}"),
+            }
         }
     }
 }
 
 /// One tool call, on the worker thread. Every one passes here, so here it is
 /// noted for the user (history.rs).
-fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marker: &Marker, safety: &Arc<Safety>,
-             programs: &Arc<Programs>) -> Result<Answer, ToolError> {
+fn call_tool(
+    name: &str,
+    arguments: &Map<String, Value>,
+    lead: &Mutex<Lead>,
+    marker: &Marker,
+    safety: &Arc<Safety>,
+    programs: &Arc<Programs>,
+) -> Result<Answer, ToolError> {
     let place = place_of(name, arguments, programs);
     let answer = do_call(name, arguments, lead, marker, safety, programs);
     match &answer {
@@ -350,8 +471,14 @@ fn call_tool(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, mar
     answer
 }
 
-fn do_call(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marker: &Marker, safety: &Arc<Safety>,
-           programs: &Arc<Programs>) -> Result<Answer, ToolError> {
+fn do_call(
+    name: &str,
+    arguments: &Map<String, Value>,
+    lead: &Mutex<Lead>,
+    marker: &Marker,
+    safety: &Arc<Safety>,
+    programs: &Arc<Programs>,
+) -> Result<Answer, ToolError> {
     let mut lead = lead.lock().unwrap_or_else(|p| p.into_inner());
     if !lead_if_free(&mut lead, marker, safety, programs) {
         return Err(ToolError(BUSY.into()));
@@ -369,26 +496,65 @@ fn do_call(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marke
                 other => Ok(other),
             };
         }
-        "list_programs" => return Ok(with_update_news(list_programs(safety, programs), &mut lead, safety)),
+        "list_programs" => {
+            return Ok(with_update_news(
+                list_programs(safety, programs),
+                &mut lead,
+                safety,
+            ));
+        }
         "stop_program" => {
-            let id = arguments.get("program_id").and_then(Value::as_u64).unwrap_or(0);
+            let id = arguments
+                .get("program_id")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
             return programs.stop(id).map(Answer::Text).map_err(ToolError);
         }
         _ => {}
     }
-    let window_id = arguments.get("window_id").and_then(Value::as_i64).unwrap_or(0);
+    let window_id = arguments
+        .get("window_id")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let hwnd = win32::window_of(window_id);
-    let number = |key: &str, default: i64| arguments.get(key).and_then(Value::as_i64).unwrap_or(default);
-    let text = |key: &str, default: &'static str| arguments.get(key).and_then(Value::as_str).unwrap_or(default).to_string();
+    let number = |key: &str, default: i64| {
+        arguments
+            .get(key)
+            .and_then(Value::as_i64)
+            .unwrap_or(default)
+    };
+    let text = |key: &str, default: &'static str| {
+        arguments
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or(default)
+            .to_string()
+    };
     // x and y together, or neither (null or left out)
-    let point = || match (arguments.get("x").and_then(Value::as_i64), arguments.get("y").and_then(Value::as_i64)) {
+    let point = || match (
+        arguments.get("x").and_then(Value::as_i64),
+        arguments.get("y").and_then(Value::as_i64),
+    ) {
         (Some(x), Some(y)) => Some((x, y)),
         _ => None,
     };
-    let seconds = |default: f64| arguments.get("seconds").and_then(Value::as_f64).unwrap_or(default);
+    let seconds = |default: f64| {
+        arguments
+            .get("seconds")
+            .and_then(Value::as_f64)
+            .unwrap_or(default)
+    };
     let part = ["x", "y", "width", "height"].map(|key| arguments.get(key).and_then(Value::as_i64));
-    let wish = || wait::Wish { until_still: text("until", "change") == "still", seconds: seconds(wait::DEFAULT_SECONDS), part };
-    let recording = || record::Wish { seconds: seconds(record::DEFAULT_SECONDS), pictures: number("pictures", record::DEFAULT_PICTURES), part };
+    let wish = || wait::Wish {
+        until_still: text("until", "change") == "still",
+        seconds: seconds(wait::DEFAULT_SECONDS),
+        part,
+    };
+    let recording = || record::Wish {
+        seconds: seconds(record::DEFAULT_SECONDS),
+        pictures: number("pictures", record::DEFAULT_PICTURES),
+        part,
+    };
     // A window of a program on the invisible desktop: play.rs.
     if let Some((desktop, program)) = programs.desktop_of(hwnd) {
         let family = || programs.windows(program);
@@ -428,8 +594,15 @@ fn do_call(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marke
         if answer.is_ok() {
             // for the preview: where, and what it did
             let (left, top, _, _) = win32::window_rect(hwnd);
-            let spot = if name == "drag" { Some((number("to_x", 0), number("to_y", 0))) } else { point() };
-            let (x, y) = spot.map_or_else(|| preview::center_of(hwnd), |(x, y)| (left + x as i32, top + y as i32));
+            let spot = if name == "drag" {
+                Some((number("to_x", 0), number("to_y", 0)))
+            } else {
+                point()
+            };
+            let (x, y) = spot.map_or_else(
+                || preview::center_of(hwnd),
+                |(x, y)| (left + x as i32, top + y as i32),
+            );
             let what = match name {
                 "screenshot_window" | "wait_for_change" | "record_window" => {
                     preview::follow(program);
@@ -450,12 +623,18 @@ fn do_call(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marke
         return Err(ToolError(if safety.is_stopped() {
             safety.stopped_refusal()
         } else {
-            format!("Not allowed: {name} works only in windows of programs you started with start_program. list_programs shows them.")
+            format!(
+                "Not allowed: {name} works only in windows of programs you started with start_program. list_programs shows them."
+            )
         }));
     }
     let family = || {
         let process = win32::process_id(hwnd);
-        safety.allowed_windows().into_iter().filter(|&other| win32::process_id(other) == process).collect::<Vec<_>>()
+        safety
+            .allowed_windows()
+            .into_iter()
+            .filter(|&other| win32::process_id(other) == process)
+            .collect::<Vec<_>>()
     };
     let answer = match name {
         "screenshot_window" => actions::screenshot(safety, hwnd).map(|png| {
@@ -465,7 +644,13 @@ fn do_call(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marke
         "wait_for_change" | "record_window" => {
             let take = || picture::comparable_pixels(hwnd);
             let check = || actions::prepare(safety, hwnd, false).map_err(|error| error.text());
-            let window = wait::Window { hwnd, hidden: false, check: &check, family: &family, take: &take };
+            let window = wait::Window {
+                hwnd,
+                hidden: false,
+                check: &check,
+                family: &family,
+                take: &take,
+            };
             if name == "record_window" && arguments.get("keys").and_then(Value::as_str).is_some_and(|keys| !keys.trim().is_empty()) {
                 Err("keys works only in programs you started with start_program. Use press_keys, and record_window in the same message.".into())
             } else if name == "record_window" {
@@ -475,11 +660,32 @@ fn do_call(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marke
             }
             .map_err(ActionError::Other)
         }
-        "click" => actions::click(safety, hwnd, number("x", 0), number("y", 0), &text("button", "left"),
-                                  arguments.get("double").and_then(Value::as_bool).unwrap_or(false)).map(Answer::Text),
-        "type_text" => actions::type_text(safety, hwnd, &text("text", ""), point(),
-                                          arguments.get("replace_all").and_then(Value::as_bool).unwrap_or(false)).map(Answer::Text),
-        "press_keys" => actions::press_keys(safety, hwnd, &text("keys", ""), point()).map(Answer::Text),
+        "click" => actions::click(
+            safety,
+            hwnd,
+            number("x", 0),
+            number("y", 0),
+            &text("button", "left"),
+            arguments
+                .get("double")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        )
+        .map(Answer::Text),
+        "type_text" => actions::type_text(
+            safety,
+            hwnd,
+            &text("text", ""),
+            point(),
+            arguments
+                .get("replace_all")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        )
+        .map(Answer::Text),
+        "press_keys" => {
+            actions::press_keys(safety, hwnd, &text("keys", ""), point()).map(Answer::Text)
+        }
         "move_to_agent_screen" | "move_back" => {
             let mover = lead.mover.as_ref().expect("the lead has a mover");
             if name == "move_back" {
@@ -489,14 +695,23 @@ fn do_call(name: &str, arguments: &Map<String, Value>, lead: &Mutex<Lead>, marke
                 if moved.is_ok() {
                     preview::follow(0); // the agent's screen again
                 }
-                if moved.as_ref().is_ok_and(|text| text != actions::NOT_MOVED) && preview_mode(safety) == "when_used" {
+                if moved.as_ref().is_ok_and(|text| text != actions::NOT_MOVED)
+                    && preview_mode(safety) == "when_used"
+                {
                     preview::show(); // so the user can watch the agent work
                 }
                 moved.map(Answer::Text)
             }
         }
-        "scroll" => actions::scroll(safety, hwnd, number("x", 0), number("y", 0), &text("direction", "down"),
-                                    number("amount", 3)).map(Answer::Text),
+        "scroll" => actions::scroll(
+            safety,
+            hwnd,
+            number("x", 0),
+            number("y", 0),
+            &text("direction", "down"),
+            number("amount", 3),
+        )
+        .map(Answer::Text),
         _ => match safety.check(hwnd) {
             Err(refusal) => Err(ActionError::from(refusal)),
             Ok(()) => Err(ActionError::Other(format!("Unknown tool: {name}"))), // (mcp.rs refuses these first)
@@ -535,7 +750,13 @@ pub fn main() -> i32 {
             Box::new(move |name, arguments| {
                 let text = |key: &str| arguments[key].as_str().unwrap_or_default();
                 (name == "check_command").then(|| {
-                    commands::hook_answer(&safety.settings().projects, text("command"), text("folder"), text("tool")).to_string()
+                    commands::hook_answer(
+                        &safety.settings().projects,
+                        text("command"),
+                        text("folder"),
+                        text("tool"),
+                    )
+                    .to_string()
                 })
             })
         },
@@ -554,7 +775,9 @@ pub fn main() -> i32 {
     let handler = {
         let (lead, marker, safety) = (Arc::clone(&lead), Arc::clone(&marker), Arc::clone(&safety));
         let programs = Arc::clone(&programs);
-        Box::new(move |name: &str, arguments: &Map<String, Value>| call_tool(name, arguments, &lead, &marker, &safety, &programs))
+        Box::new(move |name: &str, arguments: &Map<String, Value>| {
+            call_tool(name, arguments, &lead, &marker, &safety, &programs)
+        })
     };
     server.run(on_start, handler);
     programs.stop_all("the end of the Claude Code session");

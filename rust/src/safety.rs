@@ -15,14 +15,16 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 
 use serde_json::{Map, Value};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::UI::Shell::IsUserAnAdmin;
-use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetForegroundWindow, MESSAGEBOX_STYLE};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GA_ROOT, GetAncestor, GetForegroundWindow, MESSAGEBOX_STYLE,
+};
 
 use crate::history;
 use crate::projects::Projects;
@@ -33,39 +35,115 @@ use crate::win32;
 /// The same list as BLOCKED_PROGRAMS in mime/safety.py, with the same reasons.
 const BLOCKED_PROGRAMS: &[&str] = &[
     // terminals and script hosts: typing a line runs it
-    "cmd.exe", "powershell.exe", "pwsh.exe", "powershell_ise.exe", "windowsterminal.exe", "wt.exe",
-    "openconsole.exe", "conhost.exe", "wsl.exe", "wslhost.exe", "bash.exe", "mintty.exe",
-    "putty.exe", "python.exe", "pythonw.exe", "py.exe", "pyw.exe",
-    "alacritty.exe", "wezterm.exe", "wezterm-gui.exe", "tabby.exe", "hyper.exe", "conemu.exe",
-    "conemu64.exe", "cmder.exe", "git-bash.exe", "mshta.exe", "wscript.exe", "cscript.exe",
+    "cmd.exe",
+    "powershell.exe",
+    "pwsh.exe",
+    "powershell_ise.exe",
+    "windowsterminal.exe",
+    "wt.exe",
+    "openconsole.exe",
+    "conhost.exe",
+    "wsl.exe",
+    "wslhost.exe",
+    "bash.exe",
+    "mintty.exe",
+    "putty.exe",
+    "python.exe",
+    "pythonw.exe",
+    "py.exe",
+    "pyw.exe",
+    "alacritty.exe",
+    "wezterm.exe",
+    "wezterm-gui.exe",
+    "tabby.exe",
+    "hyper.exe",
+    "conemu.exe",
+    "conemu64.exe",
+    "cmder.exe",
+    "git-bash.exe",
+    "mshta.exe",
+    "wscript.exe",
+    "cscript.exe",
     // Windows' own control centers: they start programs or change the system
-    "explorer.exe", "taskmgr.exe", "regedit.exe", "regedt32.exe", "mmc.exe", "control.exe",
-    "rundll32.exe", "systemsettings.exe", "msconfig.exe", "mstsc.exe", "sudo.exe",
-    "consent.exe", "credentialuibroker.exe",
+    "explorer.exe",
+    "taskmgr.exe",
+    "regedit.exe",
+    "regedt32.exe",
+    "mmc.exe",
+    "control.exe",
+    "rundll32.exe",
+    "systemsettings.exe",
+    "msconfig.exe",
+    "mstsc.exe",
+    "sudo.exe",
+    "consent.exe",
+    "credentialuibroker.exe",
     // Start menu, search box and launchers: typing a name there starts that program
-    "searchhost.exe", "searchapp.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe",
-    "powertoys.powerlauncher.exe", "microsoft.cmdpal.ui.exe", "everything.exe",
-    "flow.launcher.exe", "wox.exe", "keypirinha.exe", "keypirinha-x64.exe", "listary.exe",
+    "searchhost.exe",
+    "searchapp.exe",
+    "startmenuexperiencehost.exe",
+    "shellexperiencehost.exe",
+    "powertoys.powerlauncher.exe",
+    "microsoft.cmdpal.ui.exe",
+    "everything.exe",
+    "flow.launcher.exe",
+    "wox.exe",
+    "keypirinha.exe",
+    "keypirinha-x64.exe",
+    "listary.exe",
     // process tools with a "run new program" command
-    "procexp.exe", "procexp64.exe", "systeminformer.exe", "processhacker.exe",
+    "procexp.exe",
+    "procexp64.exe",
+    "systeminformer.exe",
+    "processhacker.exe",
     // remote help: allowing one could hand the PC to someone else
-    "quickassist.exe", "msra.exe", "anydesk.exe", "teamviewer.exe", "rustdesk.exe",
+    "quickassist.exe",
+    "msra.exe",
+    "anydesk.exe",
+    "teamviewer.exe",
+    "rustdesk.exe",
     // Claude itself: the agent could answer its own permission prompts
     "claude.exe",
     // editors with a built-in terminal or a "Run" command
-    "code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe", "zed.exe", "devenv.exe",
-    "sublime_text.exe", "notepad++.exe", "studio64.exe", "idea64.exe", "pycharm64.exe",
-    "webstorm64.exe", "phpstorm64.exe", "rider64.exe", "clion64.exe", "goland64.exe",
-    "rubymine64.exe", "datagrip64.exe", "rustrover64.exe",
+    "code.exe",
+    "code - insiders.exe",
+    "cursor.exe",
+    "windsurf.exe",
+    "zed.exe",
+    "devenv.exe",
+    "sublime_text.exe",
+    "notepad++.exe",
+    "studio64.exe",
+    "idea64.exe",
+    "pycharm64.exe",
+    "webstorm64.exe",
+    "phpstorm64.exe",
+    "rider64.exe",
+    "clion64.exe",
+    "goland64.exe",
+    "rubymine64.exe",
+    "datagrip64.exe",
+    "rustrover64.exe",
     // password managers
-    "keepass.exe", "keepassxc.exe", "1password.exe", "bitwarden.exe", "dashlane.exe",
-    "nordpass.exe", "enpass.exe", "roboform.exe", "proton pass.exe",
+    "keepass.exe",
+    "keepassxc.exe",
+    "1password.exe",
+    "bitwarden.exe",
+    "dashlane.exe",
+    "nordpass.exe",
+    "enpass.exe",
+    "roboform.exe",
+    "proton pass.exe",
 ];
 
 /// The parts File Explorer is built from; Open/Save dialogs contain them too.
 const FILE_BROWSER_CLASSES: &[&str] = &[
-    "shelldll_defview", "address band root", "breadcrumb parent",
-    "namespacetreecontrol", "shelltabwindowclass", "duiviewwndclassname",
+    "shelldll_defview",
+    "address band root",
+    "breadcrumb parent",
+    "namespacetreecontrol",
+    "shelltabwindowclass",
+    "duiviewwndclassname",
 ];
 
 /// Office's own windows Mime never uses (docs/office-spike.md).
@@ -77,16 +155,22 @@ pub const FILE_BROWSER_REFUSAL: &str = "This is an Open/Save dialog (or a window
 pub const OFFICE_REFUSAL: &str = "This is one of Office's own windows that Mime never uses: the macro editor, a classic Office dialog (Macros, Font, Find and Replace...), Options with the Trust Center, or a sign-in or account pop-up. Macros can start other programs and sign-ins belong to the user. Work in the document and the ribbon instead, or ask the user to do this step themselves.";
 
 fn stopped_by_user() -> String {
-    format!("STOPPED by the user (stop key {} or the preview's STOP button). Only the user can let you go on: {} opens Mime's preview, there \"Settings\", then \"Resume\". Tell them, and don't look for another way.",
-            shortcuts::of(For::Stop), shortcuts::of(For::Preview))
+    format!(
+        "STOPPED by the user (stop key {} or the preview's STOP button). Only the user can let you go on: {} opens Mime's preview, there \"Settings\", then \"Resume\". Tell them, and don't look for another way.",
+        shortcuts::of(For::Stop),
+        shortcuts::of(For::Preview)
+    )
 }
 
 /// The user pressed nothing: an action broke a rule (its own answer says which).
 pub const GUARD_REFUSAL: &str = "STOPPED by Mime's own guard, not by the user: an earlier action broke one of its rules (its answer says which). Tell the user. It stays stopped until they restart Claude Code.";
 
 fn no_stop_key() -> String {
-    format!("STOPPED: another program on this PC uses Mime's stop key ({}), and without its stop key Mime does nothing. Tell the user: they can choose another one in Mime's settings ({} opens the preview, there \"Settings\", \"Shortcut keys\"). It counts at once.",
-            shortcuts::of(For::Stop), shortcuts::of(For::Preview))
+    format!(
+        "STOPPED: another program on this PC uses Mime's stop key ({}), and without its stop key Mime does nothing. Tell the user: they can choose another one in Mime's settings ({} opens the preview, there \"Settings\", \"Shortcut keys\"). It counts at once.",
+        shortcuts::of(For::Stop),
+        shortcuts::of(For::Preview)
+    )
 }
 
 /// Why Mime is stopped. A higher number is never replaced by a lower one.
@@ -129,9 +213,9 @@ pub fn is_office_risky(hwnd: HWND) -> bool {
 }
 
 pub fn has_file_browser(hwnd: HWND) -> bool {
-    win32::child_windows(hwnd)
-        .into_iter()
-        .any(|child| FILE_BROWSER_CLASSES.contains(&win32::class_name(child).to_lowercase().as_str()))
+    win32::child_windows(hwnd).into_iter().any(|child| {
+        FILE_BROWSER_CLASSES.contains(&win32::class_name(child).to_lowercase().as_str())
+    })
 }
 
 /// The first blocked program that owns one of the window's INNER parts, if any
@@ -152,7 +236,8 @@ pub fn blocked_inner_program(hwnd: HWND) -> Option<String> {
 
 /// Mime's own windows: the preview and the settings.
 pub fn is_mimes_own(hwnd: HWND) -> bool {
-    win32::process_id(hwnd) == std::process::id() || ["MimePreview", "MimeSettings"].contains(&win32::class_name(hwnd).as_str())
+    win32::process_id(hwnd) == std::process::id()
+        || ["MimePreview", "MimeSettings"].contains(&win32::class_name(hwnd).as_str())
 }
 
 pub fn running_as_admin() -> bool {
@@ -237,7 +322,11 @@ pub fn normal_path(path: &str) -> String {
         }
     }
     let joined = prefix + &parts.join("\\");
-    let joined = if joined.is_empty() { ".".to_string() } else { joined };
+    let joined = if joined.is_empty() {
+        ".".to_string()
+    } else {
+        joined
+    };
     joined.to_lowercase()
 }
 
@@ -313,7 +402,11 @@ impl Settings {
 
     pub fn from_map(data: &Map<String, Value>) -> Result<Settings, String> {
         let projects = Projects::from_config(data)?;
-        let mut settings = Settings { problems: projects.ignored.clone(), projects, ..Default::default() };
+        let mut settings = Settings {
+            problems: projects.ignored.clone(),
+            projects,
+            ..Default::default()
+        };
         settings.shortcuts = Shortcuts::from_config(data, &mut settings.problems);
         settings.look_for_updates = data.get("look_for_updates") == Some(&Value::Bool(true)); // anything else: off
         settings.silent = data.get("sounds") == Some(&Value::Bool(false)); // anything else: they are on
@@ -323,24 +416,38 @@ impl Settings {
             Some(_) => return Err("\"allow\" in config.json must be a list [ ... ]".into()),
         };
         for rule in &rules {
-            let rule = rule.as_object().ok_or("each rule in \"allow\" must be an object { ... }")?;
+            let rule = rule
+                .as_object()
+                .ok_or("each rule in \"allow\" must be an object { ... }")?;
             let program = python_text(rule.get("program")).trim().to_string();
             if program.is_empty() {
-                settings.problems.push("a rule in \"allow\" names no program".into());
+                settings
+                    .problems
+                    .push("a rule in \"allow\" names no program".into());
                 continue;
             }
-            let path = if program.contains('\\') || program.contains('/') { normal_path(&program) } else { String::new() };
+            let path = if program.contains('\\') || program.contains('/') {
+                normal_path(&program)
+            } else {
+                String::new()
+            };
             let name = if path.is_empty() {
                 program.to_lowercase()
             } else {
                 path.rsplit('\\').next().unwrap_or_default().to_string()
             };
             if is_blocked_program(&name) {
-                settings.problems.push(format!("{name} can never be allowed (it could start other programs)"));
+                settings.problems.push(format!(
+                    "{name} can never be allowed (it could start other programs)"
+                ));
                 continue;
             }
             let title_contains = python_text(rule.get("title_contains")).to_lowercase();
-            settings.rules.push(Rule { program: name, path, title_contains });
+            settings.rules.push(Rule {
+                program: name,
+                path,
+                title_contains,
+            });
         }
         Ok(settings)
     }
@@ -407,12 +514,18 @@ impl Safety {
 
     /// The text these settings came from (for the settings window).
     pub fn settings_text(&self) -> String {
-        self.loaded.lock().unwrap_or_else(|p| p.into_inner()).clone()
+        self.loaded
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     /// For settings.rs: `make` gets the text of the last read file, and gives
     /// the new text and settings (None: nothing changes). One at a time.
-    pub fn replace_settings(&self, make: impl FnOnce(&str) -> Result<Option<(String, Settings)>, String>) -> Result<(), String> {
+    pub fn replace_settings(
+        &self,
+        make: impl FnOnce(&str) -> Result<Option<(String, Settings)>, String>,
+    ) -> Result<(), String> {
         let mut loaded = self.loaded.lock().unwrap_or_else(|p| p.into_inner());
         if let Some((text, settings)) = make(&loaded)? {
             self.set(settings);
@@ -427,7 +540,11 @@ impl Safety {
     pub fn reload(&self) {
         let mut loaded = self.loaded.lock().unwrap_or_else(|p| p.into_inner());
         let read = read_settings_file(&self.config_path).and_then(|text| {
-            if text == *loaded { Ok(None) } else { Settings::from_text(&text).map(|settings| Some((text, settings))) }
+            if text == *loaded {
+                Ok(None)
+            } else {
+                Settings::from_text(&text).map(|settings| Some((text, settings)))
+            }
         });
         match read {
             Ok(None) => {}
@@ -438,7 +555,10 @@ impl Safety {
             }
             Err(error) => {
                 eprintln!("mime: the settings can't be read, so nothing is allowed: {error}");
-                self.set(Settings { unreadable: Some(error), ..Default::default() });
+                self.set(Settings {
+                    unreadable: Some(error),
+                    ..Default::default()
+                });
             }
         }
     }
@@ -494,18 +614,30 @@ impl Safety {
     /// The user chose another stop key, and it works. (If they had stopped Mime
     /// before, or the guard had, that still counts.)
     pub fn stop_key_works(&self) {
-        let was = self.stopped.compare_exchange(Stop::NoStopKey as u8, Stop::No as u8, Ordering::SeqCst, Ordering::SeqCst);
+        let was = self.stopped.compare_exchange(
+            Stop::NoStopKey as u8,
+            Stop::No as u8,
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        );
         if was.is_ok() {
             self.recall_stop();
         }
     }
 
     fn hotkey_allowed(&self) -> std::sync::MutexGuard<'_, HashMap<isize, (u32, String)>> {
-        self.hotkey_allowed.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.hotkey_allowed
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub fn is_allowed(&self, hwnd: HWND) -> bool {
-        if self.is_stopped() || self.elevated || hwnd.0.is_null() || !win32::is_window(hwnd) || !win32::is_top_level(hwnd) {
+        if self.is_stopped()
+            || self.elevated
+            || hwnd.0.is_null()
+            || !win32::is_window(hwnd)
+            || !win32::is_top_level(hwnd)
+        {
             return false;
         }
         let (_, program) = window_identity(hwnd);
@@ -539,8 +671,13 @@ impl Safety {
     /// The windows allowed with Ctrl+Alt+F11 that are still there: (number, program).
     pub fn hotkey_windows(&self) -> Vec<(isize, String)> {
         let mut by_hotkey = self.hotkey_allowed();
-        by_hotkey.retain(|&number, identity| window_identity(win32::window_of(number as i64)) == *identity);
-        let mut found: Vec<(isize, String)> = by_hotkey.iter().map(|(number, (_, program))| (*number, program.clone())).collect();
+        by_hotkey.retain(|&number, identity| {
+            window_identity(win32::window_of(number as i64)) == *identity
+        });
+        let mut found: Vec<(isize, String)> = by_hotkey
+            .iter()
+            .map(|(number, (_, program))| (*number, program.clone()))
+            .collect();
         found.sort_by(|a, b| (&a.1, a.0).cmp(&(&b.1, b.0)));
         found
     }
@@ -579,7 +716,10 @@ impl Safety {
         if self.is_stopped() {
             return Vec::new();
         }
-        win32::top_level_windows().into_iter().filter(|&hwnd| self.is_allowed(hwnd)).collect()
+        win32::top_level_windows()
+            .into_iter()
+            .filter(|&hwnd| self.is_allowed(hwnd))
+            .collect()
     }
 
     // --- what the hotkeys do ------------------------------------------------------------
@@ -594,7 +734,12 @@ impl Safety {
         }
         self.beep(BEEP_STOP);
         eprintln!("mime: STOPPED {reason}");
-        for action in self.on_stop.lock().unwrap_or_else(|p| p.into_inner()).iter() {
+        for action in self
+            .on_stop
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+        {
             action();
         }
     }
@@ -611,11 +756,18 @@ impl Safety {
             return Err("This stop can't be resumed here. Restart Claude Code.".into());
         }
         match std::fs::remove_file(self.stop_file()) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(format!("Mime can't resume: {error}")),
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("Mime can't resume: {error}"));
+            }
             _ => {}
         }
         // (not if the guard stopped Mime in this very moment)
-        let _ = self.stopped.compare_exchange(Stop::ByUser as u8, Stop::No as u8, Ordering::SeqCst, Ordering::SeqCst);
+        let _ = self.stopped.compare_exchange(
+            Stop::ByUser as u8,
+            Stop::No as u8,
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        );
         history::note_user("You pressed Resume");
         self.beep(BEEP_OK);
         eprintln!("mime: resumed by the user");
@@ -630,7 +782,9 @@ impl Safety {
     /// Claude Code starts Mime again by itself if it was ended. The stop must not
     /// be forgotten then, so it is written down, with the Claude Code it belongs to.
     fn remember_stop(&self) {
-        let Some((pid, started)) = win32::host().filter(|_| self.config_path.exists()) else { return };
+        let Some((pid, started)) = win32::host().filter(|_| self.config_path.exists()) else {
+            return;
+        };
         let text = serde_json::json!({"why": self.why_stopped() as u8, "claude_pid": pid, "claude_started": started}).to_string();
         if let Err(error) = std::fs::write(self.stop_file(), text) {
             eprintln!("mime: can't remember the stop: {error}");
@@ -640,14 +794,23 @@ impl Safety {
     /// At the start (or when taking over): still stopped? A stop lasts as long as
     /// the Claude Code it happened in. True if so.
     pub fn recall_stop(&self) -> bool {
-        let Ok(text) = std::fs::read_to_string(self.stop_file()) else { return false };
+        let Ok(text) = std::fs::read_to_string(self.stop_file()) else {
+            return false;
+        };
         let data: Value = serde_json::from_str(&text).unwrap_or_default();
         let pid = data["claude_pid"].as_u64().unwrap_or(0) as u32;
-        if data["claude_started"].as_u64().is_none_or(|started| win32::started_at(pid) != Some(started)) {
+        if data["claude_started"]
+            .as_u64()
+            .is_none_or(|started| win32::started_at(pid) != Some(started))
+        {
             let _ = std::fs::remove_file(self.stop_file());
             return false;
         }
-        self.set_stopped(if data["why"] == Stop::ByUser as u8 { Stop::ByUser } else { Stop::ByGuard });
+        self.set_stopped(if data["why"] == Stop::ByUser as u8 {
+            Stop::ByUser
+        } else {
+            Stop::ByGuard
+        });
         true
     }
 
@@ -662,7 +825,10 @@ impl Safety {
 
     /// Run `action` whenever Mime is stopped (the stop key or a rule break).
     pub fn when_stopped(&self, action: impl Fn() + Send + 'static) {
-        self.on_stop.lock().unwrap_or_else(|p| p.into_inner()).push(Box::new(action));
+        self.on_stop
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(Box::new(action));
     }
 
     /// Ctrl+Alt+F11: allow the window that is in front now, or remove it again.
@@ -679,8 +845,12 @@ impl Safety {
         }
         let identity = window_identity(hwnd);
         let office = is_office_risky(hwnd);
-        if self.elevated || is_mimes_own(hwnd) || is_blocked_program(&identity.1) || blocked_inner_program(hwnd).is_some()
-            || has_file_browser(hwnd) || office
+        if self.elevated
+            || is_mimes_own(hwnd)
+            || is_blocked_program(&identity.1)
+            || blocked_inner_program(hwnd).is_some()
+            || has_file_browser(hwnd)
+            || office
         {
             self.beep(BEEP_STOP); // refused: this window can never be allowed
             let why = if self.elevated {
@@ -710,8 +880,13 @@ impl Safety {
 
     /// Where the rules of the last start are remembered, next to the config file.
     fn seen_rules_path(&self) -> PathBuf {
-        let stem = self.config_path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        self.config_path.with_file_name(format!("{stem}.seen-rules.json"))
+        let stem = self
+            .config_path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        self.config_path
+            .with_file_name(format!("{stem}.seen-rules.json"))
     }
 
     /// Everything that is allowed now, as short descriptions.
@@ -721,7 +896,11 @@ impl Safety {
             .rules
             .iter()
             .map(|rule| {
-                let base = if rule.path.is_empty() { &rule.program } else { &rule.path };
+                let base = if rule.path.is_empty() {
+                    &rule.program
+                } else {
+                    &rule.path
+                };
                 if rule.title_contains.is_empty() {
                     base.clone()
                 } else {
@@ -744,15 +923,24 @@ impl Safety {
             .ok()
             .and_then(|text| serde_json::from_str::<Value>(&text).ok())
             .and_then(|data| data.get("rules").and_then(Value::as_array).cloned())
-            .map(|list| list.iter().filter_map(Value::as_str).map(String::from).collect())
+            .map(|list| {
+                list.iter()
+                    .filter_map(Value::as_str)
+                    .map(String::from)
+                    .collect()
+            })
             .unwrap_or_default();
-        let remembered = serde_json::to_string_pretty(&serde_json::json!({"rules": now})).unwrap_or_default() + "\n";
+        let remembered = serde_json::to_string_pretty(&serde_json::json!({"rules": now}))
+            .unwrap_or_default()
+            + "\n";
         if remember {
             if let Err(error) = std::fs::write(&path, remembered) {
                 eprintln!("mime: can't remember the rules: {error}");
             }
         }
-        now.into_iter().filter(|rule| !seen.contains(rule)).collect()
+        now.into_iter()
+            .filter(|rule| !seen.contains(rule))
+            .collect()
     }
 
     /// Not if the user turned the sounds off (or the tests did, with MIME_SILENT).
@@ -773,13 +961,22 @@ mod tests {
 
     #[test]
     fn paths_compare_the_windows_way() {
-        assert_eq!(normal_path(r"C:\Windows\System32\NOTEPAD.EXE"), r"c:\windows\system32\notepad.exe");
-        assert_eq!(normal_path("C:/Windows//System32/./x/../notepad.exe"), r"c:\windows\system32\notepad.exe");
+        assert_eq!(
+            normal_path(r"C:\Windows\System32\NOTEPAD.EXE"),
+            r"c:\windows\system32\notepad.exe"
+        );
+        assert_eq!(
+            normal_path("C:/Windows//System32/./x/../notepad.exe"),
+            r"c:\windows\system32\notepad.exe"
+        );
         assert_eq!(normal_path(r"C:\..\Windows"), r"c:\windows");
         // SAFETY: tests run in one process; nothing else reads this variable.
         unsafe { std::env::set_var("MIME_TEST_DIR", r"D:\Tools") };
         assert_eq!(normal_path(r"%MIME_TEST_DIR%\app.exe"), r"d:\tools\app.exe");
-        assert_eq!(normal_path(r"%NOT_SET_ANYWHERE%\app.exe"), r"%not_set_anywhere%\app.exe");
+        assert_eq!(
+            normal_path(r"%NOT_SET_ANYWHERE%\app.exe"),
+            r"%not_set_anywhere%\app.exe"
+        );
     }
 
     /// Ctrl+Alt+F11 and the stop key, on real windows: the Notepad test window
@@ -791,16 +988,22 @@ mod tests {
         let safety = Safety::load(Path::new("no-such-config.json")).expect("no file = no rules");
         if let Ok(taskbar) = unsafe { FindWindowW(w!("Shell_TrayWnd"), None) } {
             safety.toggle_window(taskbar); // refused: plays the "refused" sound
-            assert!(!safety.is_allowed(taskbar), "the taskbar (File Explorer) can never be allowed");
+            assert!(
+                !safety.is_allowed(taskbar),
+                "the taskbar (File Explorer) can never be allowed"
+            );
         }
-        let notepad = win32::top_level_windows()
-            .into_iter()
-            .find(|&h| win32::class_name(h) == "Notepad" && win32::window_text(h).contains("test.txt"));
+        let notepad = win32::top_level_windows().into_iter().find(|&h| {
+            win32::class_name(h) == "Notepad" && win32::window_text(h).contains("test.txt")
+        });
         let Some(notepad) = notepad else {
             eprintln!("Notepad test window not open: skipping the allow part");
             return;
         };
-        assert!(!safety.is_allowed(notepad), "no rule, no hotkey: not allowed");
+        assert!(
+            !safety.is_allowed(notepad),
+            "no rule, no hotkey: not allowed"
+        );
         safety.toggle_window(notepad);
         assert!(safety.is_allowed(notepad), "Ctrl+Alt+F11 allows it");
         assert!(safety.check(notepad).is_ok());
@@ -808,7 +1011,10 @@ mod tests {
         assert!(!safety.is_allowed(notepad), "pressed again: removed");
         safety.toggle_window(notepad);
         safety.refuse_everything(); // what the stop key does (without the sound)
-        assert!(!safety.is_allowed(notepad), "after stop: nothing is allowed");
+        assert!(
+            !safety.is_allowed(notepad),
+            "after stop: nothing is allowed"
+        );
         assert!(safety.allowed_windows().is_empty());
         assert!(matches!(safety.check(notepad), Err(Refusal::Stopped(_))));
     }
@@ -836,14 +1042,21 @@ mod tests {
         assert!(second.resume().is_err() && second.is_stopped());
         second.stop("by the user, afterwards");
         let (third, recalled) = start();
-        assert!(recalled && third.why_stopped() == Stop::ByGuard, "still the guard's stop");
+        assert!(
+            recalled && third.why_stopped() == Stop::ByGuard,
+            "still the guard's stop"
+        );
         assert_eq!(third.stopped_refusal(), GUARD_REFUSAL);
 
         // Claude Code was restarted: the one in the file is gone.
         let file = config.with_extension("stopped.json");
         let text = std::fs::read_to_string(&file).unwrap();
         let (_, started) = win32::host().expect("cargo started this test");
-        std::fs::write(&file, text.replace(&started.to_string(), &(started - 1).to_string())).unwrap();
+        std::fs::write(
+            &file,
+            text.replace(&started.to_string(), &(started - 1).to_string()),
+        )
+        .unwrap();
         assert!(!start().1 && !file.exists());
         std::fs::remove_dir_all(&folder).unwrap();
     }

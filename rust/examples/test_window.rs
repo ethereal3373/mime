@@ -15,14 +15,19 @@
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, ES_AUTOVSCROLL, ES_MULTILINE, GetClientRect,
-    GetMessageW, GetWindow, GW_CHILD, MSG, MoveWindow, PostQuitMessage, RegisterClassW, SW_SHOWNOACTIVATE,
-    SetWindowTextW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROY, WM_SIZE,
-    WNDCLASSW, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE, WS_VSCROLL,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, ES_AUTOVSCROLL, ES_MULTILINE, GW_CHILD,
+    GetClientRect, GetMessageW, GetWindow, MSG, MoveWindow, PostQuitMessage, RegisterClassW,
+    SW_SHOWNOACTIVATE, SetWindowTextW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WM_DESTROY, WM_SIZE, WNDCLASSW, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{HSTRING, w};
 
-unsafe extern "system" fn on_message(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn on_message(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
         match message {
             WM_SIZE => {
@@ -46,21 +51,55 @@ unsafe extern "system" fn on_message(hwnd: HWND, message: u32, wparam: WPARAM, l
 fn main() {
     unsafe {
         let module = GetModuleHandleW(None).expect("module");
-        let class = WNDCLASSW { lpfnWndProc: Some(on_message), hInstance: module.into(),
-                                lpszClassName: w!("MimeTestWindow"), ..Default::default() };
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(on_message),
+            hInstance: module.into(),
+            lpszClassName: w!("MimeTestWindow"),
+            ..Default::default()
+        };
         RegisterClassW(&class);
         // MIME_TEST_WINDOW_AT = "left,top": where it opens (tests/__init__.py)
         let at = std::env::var("MIME_TEST_WINDOW_AT").unwrap_or_default();
-        let (left, top) = at.split_once(',').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))).unwrap_or((200, 200));
-        let window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("MimeTestWindow"), w!("Mime test window"),
-                                     WS_OVERLAPPEDWINDOW, left, top, 640, 480, None, None, Some(module.into()), None)
-            .expect("window");
+        let (left, top) = at
+            .split_once(',')
+            .and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)))
+            .unwrap_or((200, 200));
+        let window = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("MimeTestWindow"),
+            w!("Mime test window"),
+            WS_OVERLAPPEDWINDOW,
+            left,
+            top,
+            640,
+            480,
+            None,
+            None,
+            Some(module.into()),
+            None,
+        )
+        .expect("window");
         let text_box = CreateWindowExW(
-            WINDOW_EX_STYLE(0), w!("EDIT"), None,
-            WS_CHILD | WS_VISIBLE | WS_VSCROLL | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL) as u32),
-            0, 0, 640, 480, Some(window), None, Some(module.into()), None,
-        ).expect("text box");
-        let lines: Vec<String> = (1..=200).map(|n| format!("Line {n} of the Mime test window.")).collect();
+            WINDOW_EX_STYLE(0),
+            w!("EDIT"),
+            None,
+            WS_CHILD
+                | WS_VISIBLE
+                | WS_VSCROLL
+                | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL) as u32),
+            0,
+            0,
+            640,
+            480,
+            Some(window),
+            None,
+            Some(module.into()),
+            None,
+        )
+        .expect("text box");
+        let lines: Vec<String> = (1..=200)
+            .map(|n| format!("Line {n} of the Mime test window."))
+            .collect();
         let _ = SetWindowTextW(text_box, &HSTRING::from(lines.join("\r\n")));
         let _ = ShowWindow(window, SW_SHOWNOACTIVATE); // never comes to the front
         on_message(window, WM_SIZE, WPARAM(0), LPARAM(0));

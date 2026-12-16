@@ -67,20 +67,35 @@ pub struct Programs {
 
 impl Programs {
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Start a program; gives its number. `refused` is asked while nothing else
     /// can start or stop programs, so none slips through as the user stops Mime
     /// or removes its folder.
-    pub fn start(self: &Arc<Self>, launch: &Launch, arguments: &[String], play_arguments: &[String],
-                 refused: impl Fn() -> Option<String>) -> Result<u64, String> {
+    pub fn start(
+        self: &Arc<Self>,
+        launch: &Launch,
+        arguments: &[String],
+        play_arguments: &[String],
+        refused: impl Fn() -> Option<String>,
+    ) -> Result<u64, String> {
         let mut state = self.state();
         if let Some(why) = refused() {
             return Err(why);
         }
-        if state.programs.iter().filter(|program| program.running.is_some()).count() >= MOST_RUNNING {
-            return Err(format!("{MOST_RUNNING} programs are already running. Stop one first (stop_program)."));
+        if state
+            .programs
+            .iter()
+            .filter(|program| program.running.is_some())
+            .count()
+            >= MOST_RUNNING
+        {
+            return Err(format!(
+                "{MOST_RUNNING} programs are already running. Stop one first (stop_program)."
+            ));
         }
         let result = self.start_now(&mut state, launch, arguments, play_arguments);
         if result.is_err() {
@@ -89,23 +104,31 @@ impl Programs {
         result
     }
 
-    fn start_now(self: &Arc<Self>, state: &mut State, launch: &Launch, arguments: &[String], play_arguments: &[String])
-                 -> Result<u64, String> {
+    fn start_now(
+        self: &Arc<Self>,
+        state: &mut State,
+        launch: &Launch,
+        arguments: &[String],
+        play_arguments: &[String],
+    ) -> Result<u64, String> {
         if state.desktop.is_none() {
             state.desktop = Some(Arc::new(Desktop::create()?));
         }
         let desktop = state.desktop.as_ref().expect("made above");
         let (mut reader, writer) = std::io::pipe().map_err(|error| error.to_string())?;
         let nothing = std::fs::File::open("NUL").map_err(|error| error.to_string())?;
-        let started = Arc::new(hidden::start(desktop, &Order {
-            program: &launch.program,
-            arguments,
-            folder: &launch.folder,
-            chromium: launch.chromium,
-            variable: handed::variable(),
-            input: HANDLE(nothing.as_raw_handle()),
-            output: HANDLE(writer.as_raw_handle()),
-        })?);
+        let started = Arc::new(hidden::start(
+            desktop,
+            &Order {
+                program: &launch.program,
+                arguments,
+                folder: &launch.folder,
+                chromium: launch.chromium,
+                variable: handed::variable(),
+                input: HANDLE(nothing.as_raw_handle()),
+                output: HANDLE(writer.as_raw_handle()),
+            },
+        )?);
         drop(writer); // now only the program holds it: reading ends when it does
 
         state.last_id += 1;
@@ -113,7 +136,9 @@ impl Programs {
         // Waits (0% CPU) until the program and all it started have ended.
         let programs = Arc::clone(self);
         let waiting = Arc::clone(&started);
-        let thread = std::thread::Builder::new().name("program end".into()).stack_size(64 * 1024);
+        let thread = std::thread::Builder::new()
+            .name("program end".into())
+            .stack_size(64 * 1024);
         if let Err(error) = thread.spawn(move || {
             waiting.job.wait_until_empty();
             programs.ended(id, &waiting);
@@ -125,20 +150,28 @@ impl Programs {
         // Keeps the last part of what it prints.
         let output = Arc::new(Mutex::new(VecDeque::new()));
         let kept = Arc::clone(&output);
-        let _ = std::thread::Builder::new().name("program output".into()).stack_size(64 * 1024).spawn(move || {
-            let mut part = [0u8; 4096];
-            while let Ok(count @ 1..) = reader.read(&mut part) {
-                let mut kept = kept.lock().unwrap_or_else(|p| p.into_inner());
-                kept.extend(&part[..count]);
-                let too_many = kept.len().saturating_sub(OUTPUT_KEPT);
-                kept.drain(..too_many);
-            }
-        });
+        let _ = std::thread::Builder::new()
+            .name("program output".into())
+            .stack_size(64 * 1024)
+            .spawn(move || {
+                let mut part = [0u8; 4096];
+                while let Ok(count @ 1..) = reader.read(&mut part) {
+                    let mut kept = kept.lock().unwrap_or_else(|p| p.into_inner());
+                    kept.extend(&part[..count]);
+                    let too_many = kept.len().saturating_sub(OUTPUT_KEPT);
+                    kept.drain(..too_many);
+                }
+            });
 
         // (Should it have ended already, `ended` waits for us to let go of the state.)
         state.programs.push(Program {
             id,
-            name: launch.program.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            name: launch
+                .program
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
             folder: launch.folder.display().to_string(),
             chromium: launch.chromium,
             launch: launch.clone(),
@@ -159,7 +192,11 @@ impl Programs {
             program.exit_code = Some(started.exit_code());
             program.running = None;
         }
-        let ended = state.programs.iter().filter(|program| program.running.is_none()).count();
+        let ended = state
+            .programs
+            .iter()
+            .filter(|program| program.running.is_none())
+            .count();
         let mut forget = ended.saturating_sub(ENDED_REMEMBERED); // the oldest come first
         state.programs.retain(|program| {
             let old = program.running.is_none() && forget > 0;
@@ -170,11 +207,17 @@ impl Programs {
     }
 
     fn running(&self, id: u64) -> Option<Arc<Started>> {
-        self.state().programs.iter().find(|program| program.id == id).and_then(|program| program.running.clone())
+        self.state()
+            .programs
+            .iter()
+            .find(|program| program.id == id)
+            .and_then(|program| program.running.clone())
     }
 
     pub fn process_ids(&self, id: u64) -> Vec<u32> {
-        self.running(id).map(|started| started.job.process_ids()).unwrap_or_default()
+        self.running(id)
+            .map(|started| started.job.process_ids())
+            .unwrap_or_default()
     }
 
     /// The desktop a window is on, if it is a visible window of a program that
@@ -182,15 +225,25 @@ impl Programs {
     /// Also says which program's it is.
     pub fn desktop_of(&self, hwnd: HWND) -> Option<(Arc<Desktop>, u64)> {
         let state = self.state();
-        let desktop = state.desktop.as_ref().filter(|desktop| desktop.windows().contains(&hwnd))?;
+        let desktop = state
+            .desktop
+            .as_ref()
+            .filter(|desktop| desktop.windows().contains(&hwnd))?;
         let pid = win32::process_id(hwnd);
-        let owner = state.programs.iter()
-            .find(|program| program.running.as_ref().is_some_and(|started| started.job.process_ids().contains(&pid)))?;
+        let owner = state.programs.iter().find(|program| {
+            program
+                .running
+                .as_ref()
+                .is_some_and(|started| started.job.process_ids().contains(&pid))
+        })?;
         Some((Arc::clone(desktop), owner.id))
     }
 
     pub fn any_running(&self) -> bool {
-        self.state().programs.iter().any(|program| program.running.is_some())
+        self.state()
+            .programs
+            .iter()
+            .any(|program| program.running.is_some())
     }
 
     /// What the preview can show: program `wanted`, or else the newest one that
@@ -198,12 +251,25 @@ impl Programs {
     pub fn to_show(&self, wanted: u64) -> Option<Shown> {
         let state = self.state();
         let desktop = state.desktop.as_ref()?;
-        let mut candidates: Vec<&Program> = state.programs.iter().rev().filter(|program| program.running.is_some()).collect();
+        let mut candidates: Vec<&Program> = state
+            .programs
+            .iter()
+            .rev()
+            .filter(|program| program.running.is_some())
+            .collect();
         candidates.sort_by_key(|program| program.id != wanted); // (the others stay newest first)
         candidates.into_iter().find_map(|program| {
-            let windows: Vec<i64> = state.windows(program.id).into_iter().map(win32::id_of).collect();
-            (!windows.is_empty())
-                .then(|| Shown { id: program.id, name: program.name.clone(), desktop: Arc::clone(desktop), windows })
+            let windows: Vec<i64> = state
+                .windows(program.id)
+                .into_iter()
+                .map(win32::id_of)
+                .collect();
+            (!windows.is_empty()).then(|| Shown {
+                id: program.id,
+                name: program.name.clone(),
+                desktop: Arc::clone(desktop),
+                windows,
+            })
         })
     }
 
@@ -211,7 +277,12 @@ impl Programs {
     /// `limit` (games often open the window first and name it a moment later).
     pub fn wait_for_window(&self, id: u64, limit: Duration) {
         let until = Instant::now() + limit;
-        let named = || self.state().windows(id).into_iter().any(|hwnd| !win32::window_text(hwnd).is_empty());
+        let named = || {
+            self.state()
+                .windows(id)
+                .into_iter()
+                .any(|hwnd| !win32::window_text(hwnd).is_empty())
+        };
         while Instant::now() < until && self.running(id).is_some() && !named() {
             std::thread::sleep(Duration::from_millis(50));
         }
@@ -224,7 +295,11 @@ impl Programs {
     pub fn open_for_user(&self, id: u64) -> Result<(), String> {
         let (launch, arguments) = {
             let state = self.state();
-            let program = state.programs.iter().find(|program| program.id == id).ok_or("The program is gone.")?;
+            let program = state
+                .programs
+                .iter()
+                .find(|program| program.id == id)
+                .ok_or("The program is gone.")?;
             (program.launch.clone(), program.play_arguments.clone())
         };
         if launch.chromium {
@@ -238,7 +313,11 @@ impl Programs {
     fn wait_for_end(&self, id: Option<u64>, limit: Duration) -> bool {
         let until = Instant::now() + limit;
         loop {
-            let runs = self.state().programs.iter().any(|p| p.running.is_some() && id.is_none_or(|id| p.id == id));
+            let runs = self
+                .state()
+                .programs
+                .iter()
+                .any(|p| p.running.is_some() && id.is_none_or(|id| p.id == id));
             if !runs || Instant::now() >= until {
                 return !runs;
             }
@@ -256,8 +335,13 @@ impl Programs {
         let had_windows = {
             let mut state = self.state();
             let windows = state.windows(id);
-            let program = state.programs.iter_mut().find(|program| program.id == id)
-                .ok_or_else(|| format!("There is no program {id}. list_programs shows the ones you started."))?;
+            let program = state
+                .programs
+                .iter_mut()
+                .find(|program| program.id == id)
+                .ok_or_else(|| {
+                    format!("There is no program {id}. list_programs shows the ones you started.")
+                })?;
             if program.running.is_none() {
                 return Ok("It had already ended.".into());
             }
@@ -297,7 +381,11 @@ impl Programs {
     pub fn end_unless(&self, allowed: impl Fn(&Launch) -> bool, by: &'static str) {
         let mut ending = Vec::new();
         for program in &mut self.state().programs {
-            if let Some(started) = program.running.as_ref().filter(|_| !allowed(&program.launch)) {
+            if let Some(started) = program
+                .running
+                .as_ref()
+                .filter(|_| !allowed(&program.launch))
+            {
                 started.job.end();
                 program.ended_by = by;
                 ending.push(program.id);
@@ -318,7 +406,10 @@ impl Programs {
     /// One program, or all of them, as Claude gets them.
     pub fn describe(&self, only: Option<u64>) -> Vec<Value> {
         let state = self.state();
-        let wanted = state.programs.iter().filter(|program| only.is_none_or(|id| program.id == id));
+        let wanted = state
+            .programs
+            .iter()
+            .filter(|program| only.is_none_or(|id| program.id == id));
         wanted
             .map(|program| {
                 let mut about = json!({
@@ -357,24 +448,40 @@ impl State {
     /// The visible windows of one program (and of what it started).
     fn windows(&self, id: u64) -> Vec<HWND> {
         let program = self.programs.iter().find(|program| program.id == id);
-        let (Some(desktop), Some(started)) = (&self.desktop, program.and_then(|program| program.running.as_ref())) else {
+        let (Some(desktop), Some(started)) = (
+            &self.desktop,
+            program.and_then(|program| program.running.as_ref()),
+        ) else {
             return Vec::new();
         };
         let own = started.job.process_ids();
-        desktop.windows().into_iter().filter(|&hwnd| own.contains(&win32::process_id(hwnd))).collect()
+        desktop
+            .windows()
+            .into_iter()
+            .filter(|&hwnd| own.contains(&win32::process_id(hwnd)))
+            .collect()
     }
 
     /// Nothing running: remove the desktop and the permission.
     fn tidy_up(&mut self) {
-        let running: Vec<&Program> = self.programs.iter().filter(|program| program.running.is_some()).collect();
-        let (any, any_without_badge) = (!running.is_empty(), running.iter().any(|program| !program.chromium));
+        let running: Vec<&Program> = self
+            .programs
+            .iter()
+            .filter(|program| program.running.is_some())
+            .collect();
+        let (any, any_without_badge) = (
+            !running.is_empty(),
+            running.iter().any(|program| !program.chromium),
+        );
         if !any {
             self.desktop = None;
             handed::tidy_up();
         }
         if !any_without_badge {
             if let Err(error) = hidden::remove_bare_account() {
-                eprintln!("mime: can't remove the temporary permission: {error} (signing out removes it)");
+                eprintln!(
+                    "mime: can't remove the temporary permission: {error} (signing out removes it)"
+                );
             }
         }
     }

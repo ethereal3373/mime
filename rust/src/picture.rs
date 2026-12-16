@@ -7,9 +7,10 @@
 
 use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC, CreateSolidBrush, DIB_RGB_COLORS,
-    DeleteDC, DeleteObject, FillRect, GetDC, GetDIBits, HALFTONE, HBITMAP, HDC, ReleaseDC, SRCCOPY, SelectObject, SetBrushOrgEx,
-    SetStretchBltMode, StretchBlt, StretchDIBits,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC,
+    CreateSolidBrush, DIB_RGB_COLORS, DeleteDC, DeleteObject, FillRect, GetDC, GetDIBits, HALFTONE,
+    HBITMAP, HDC, ReleaseDC, SRCCOPY, SelectObject, SetBrushOrgEx, SetStretchBltMode, StretchBlt,
+    StretchDIBits,
 };
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 
@@ -21,7 +22,11 @@ pub const NO_REACTION: &str = "The program doesn't react right now: it is busy, 
 /// Why a picture failed: the program doesn't react, or else what `otherwise` says.
 pub fn why_not(hwnd: HWND, otherwise: &str) -> String {
     let stuck = win32::is_window(hwnd) && !win32::reacts(hwnd);
-    if stuck { NO_REACTION.into() } else { otherwise.into() }
+    if stuck {
+        NO_REACTION.into()
+    } else {
+        otherwise.into()
+    }
 }
 
 /// Needed for apps drawn with DirectX (Notepad on Windows 11, Office...).
@@ -65,19 +70,35 @@ pub fn compose(windows: &[HWND], fit: (i32, i32), background: u32) -> Option<Fra
         .collect();
     let x = windows.iter().map(|(_, rect)| rect.0).min()?;
     let y = windows.iter().map(|(_, rect)| rect.1).min()?;
-    let (full_width, full_height) =
-        (windows.iter().map(|(_, rect)| rect.2).max()? - x, windows.iter().map(|(_, rect)| rect.3).max()? - y);
-    let scale = (fit.0 as f64 / full_width as f64).min(fit.1 as f64 / full_height as f64).min(1.0);
+    let (full_width, full_height) = (
+        windows.iter().map(|(_, rect)| rect.2).max()? - x,
+        windows.iter().map(|(_, rect)| rect.3).max()? - y,
+    );
+    let scale = (fit.0 as f64 / full_width as f64)
+        .min(fit.1 as f64 / full_height as f64)
+        .min(1.0);
     let small = |length: i32| ((length as f64 * scale) as i32).max(1);
     let (width, height) = (small(full_width), small(full_height));
     let mut pixels = vec![0u8; width as usize * height as usize * 4];
     unsafe {
         let screen = GetDC(None);
-        let (result, memory) = (CreateCompatibleDC(Some(screen)), CreateCompatibleDC(Some(screen)));
+        let (result, memory) = (
+            CreateCompatibleDC(Some(screen)),
+            CreateCompatibleDC(Some(screen)),
+        );
         let result_bitmap = CreateCompatibleBitmap(screen, width, height);
         let old_result = SelectObject(result, result_bitmap.into());
         let brush = CreateSolidBrush(COLORREF(background));
-        FillRect(result, &RECT { left: 0, top: 0, right: width, bottom: height }, brush);
+        FillRect(
+            result,
+            &RECT {
+                left: 0,
+                top: 0,
+                right: width,
+                bottom: height,
+            },
+            brush,
+        );
         let _ = DeleteObject(brush.into());
         SetStretchBltMode(result, HALFTONE); // smooth when shrinking
         let _ = SetBrushOrgEx(result, 0, 0, None);
@@ -86,21 +107,46 @@ pub fn compose(windows: &[HWND], fit: (i32, i32), background: u32) -> Option<Fra
             let old = SelectObject(memory, bitmap.into());
             if print(hwnd, memory, bitmap, right - left, bottom - top) {
                 let place = |length: i32| (length as f64 * scale) as i32;
-                let _ = StretchBlt(result, place(left - x), place(top - y), small(right - left), small(bottom - top),
-                                   Some(memory), 0, 0, right - left, bottom - top, SRCCOPY);
+                let _ = StretchBlt(
+                    result,
+                    place(left - x),
+                    place(top - y),
+                    small(right - left),
+                    small(bottom - top),
+                    Some(memory),
+                    0,
+                    0,
+                    right - left,
+                    bottom - top,
+                    SRCCOPY,
+                );
             }
             SelectObject(memory, old);
             let _ = DeleteObject(bitmap.into());
         }
         SelectObject(result, old_result); // (GetDIBits wants the bitmap free)
-        GetDIBits(result, result_bitmap, 0, height as u32, Some(pixels.as_mut_ptr().cast()), &mut header_of(width, height),
-                  DIB_RGB_COLORS);
+        GetDIBits(
+            result,
+            result_bitmap,
+            0,
+            height as u32,
+            Some(pixels.as_mut_ptr().cast()),
+            &mut header_of(width, height),
+            DIB_RGB_COLORS,
+        );
         let _ = DeleteObject(result_bitmap.into());
         let _ = DeleteDC(memory);
         let _ = DeleteDC(result);
         ReleaseDC(None, screen);
     }
-    Some(Frame { pixels, width, height, x, y, scale })
+    Some(Frame {
+        pixels,
+        width,
+        height,
+        x,
+        y,
+        scale,
+    })
 }
 
 /// Have the window draw itself into our picture. If the inside stays blank and
@@ -115,16 +161,46 @@ fn print(hwnd: HWND, memory: HDC, bitmap: HBITMAP, width: i32, height: i32) -> b
     }
     let (left, top, inside_width, inside_height) = win32::inside(hwnd);
     let mut pixels = vec![0u8; width as usize * height as usize * 4];
-    unsafe { GetDIBits(memory, bitmap, 0, height as u32, Some(pixels.as_mut_ptr().cast()), &mut header_of(width, height), DIB_RGB_COLORS) };
-    if inside_width < 1 || inside_height < 1 || !one_colour(&pixels, width, (left, top, left + inside_width, top + inside_height)) {
+    unsafe {
+        GetDIBits(
+            memory,
+            bitmap,
+            0,
+            height as u32,
+            Some(pixels.as_mut_ptr().cast()),
+            &mut header_of(width, height),
+            DIB_RGB_COLORS,
+        )
+    };
+    if inside_width < 1
+        || inside_height < 1
+        || !one_colour(
+            &pixels,
+            width,
+            (left, top, left + inside_width, top + inside_height),
+        )
+    {
         return true;
     }
     if let Some(picture) = handed::ask(pid) {
         unsafe {
             SetStretchBltMode(memory, HALFTONE);
             let _ = SetBrushOrgEx(memory, 0, 0, None);
-            StretchDIBits(memory, left, top, inside_width, inside_height, 0, 0, picture.width, picture.height,
-                          Some(picture.pixels.as_ptr().cast()), &header_of(picture.width, picture.height), DIB_RGB_COLORS, SRCCOPY);
+            StretchDIBits(
+                memory,
+                left,
+                top,
+                inside_width,
+                inside_height,
+                0,
+                0,
+                picture.width,
+                picture.height,
+                Some(picture.pixels.as_ptr().cast()),
+                &header_of(picture.width, picture.height),
+                DIB_RGB_COLORS,
+                SRCCOPY,
+            );
         }
     }
     true
@@ -158,7 +234,15 @@ pub fn capture_pixels(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
         let printed = print(hwnd, memory, bitmap, width, height);
         if printed {
             let mut header = header_of(width, height);
-            GetDIBits(memory, bitmap, 0, height as u32, Some(pixels.as_mut_ptr().cast()), &mut header, DIB_RGB_COLORS);
+            GetDIBits(
+                memory,
+                bitmap,
+                0,
+                height as u32,
+                Some(pixels.as_mut_ptr().cast()),
+                &mut header,
+                DIB_RGB_COLORS,
+            );
         }
         SelectObject(memory, old);
         let _ = DeleteObject(bitmap.into());
@@ -220,7 +304,11 @@ fn crc32(parts: &[&[u8]]) -> u32 {
         for &byte in *part {
             crc ^= byte as u32;
             for _ in 0..8 {
-                crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+                crc = if crc & 1 != 0 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
             }
         }
     }
@@ -252,7 +340,11 @@ pub fn encode_png(bgra: &[u8], width: u32, height: u32) -> Vec<u8> {
 
     let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
     chunk(&mut png, b"IHDR", &header);
-    chunk(&mut png, b"IDAT", &miniz_oxide::deflate::compress_to_vec_zlib(&rows, 6));
+    chunk(
+        &mut png,
+        b"IDAT",
+        &miniz_oxide::deflate::compress_to_vec_zlib(&rows, 6),
+    );
     chunk(&mut png, b"IEND", b"");
     png
 }
@@ -300,7 +392,8 @@ mod tests {
         let png = encode_png(&bgra, 2, 1);
         assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
         let data_length = u32::from_be_bytes(png[33..37].try_into().unwrap()) as usize;
-        let rows = miniz_oxide::inflate::decompress_to_vec_zlib(&png[41..41 + data_length]).unwrap();
+        let rows =
+            miniz_oxide::inflate::decompress_to_vec_zlib(&png[41..41 + data_length]).unwrap();
         assert_eq!(rows, vec![0, 3, 2, 1, 30, 20, 10]);
         assert_eq!(decode_png(&png), Some((bgra.to_vec(), 2, 1)));
         assert_eq!(decode_png(&png[..45]), None);

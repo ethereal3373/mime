@@ -4,22 +4,27 @@
 //! A "window handle" (HWND) is Windows' number for one window. Mime passes it
 //! to Claude as `window_id`.
 
-use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{
+    CloseHandle, ERROR_ACCESS_DENIED, HWND, LPARAM, POINT, RECT, WPARAM,
+};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, ChildWindowFromPointEx, EnumChildWindows, EnumWindows,
-    GA_ROOT, GA_ROOTOWNER, GUITHREADINFO, GetAncestor, GetForegroundWindow, GetGUIThreadInfo, GetClassNameW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
-    IsChild, IsIconic, IsWindow, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
+    GA_ROOT, GA_ROOTOWNER, GUITHREADINFO, GetAncestor, GetClassNameW, GetForegroundWindow,
+    GetGUIThreadInfo, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsChild, IsIconic,
+    IsWindow, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
 };
 use windows::core::{BOOL, PWSTR};
 
 /// Real pixel coordinates even on monitors with scaling (125 %, 150 %...), as
 /// in the Python version. Without it Windows gives Mime shrunken sizes there.
 pub fn use_real_pixels() {
-    use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
+    use windows::Win32::UI::HiDpi::{
+        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
+    };
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
 }
 
@@ -81,7 +86,11 @@ pub fn process_path(pid: u32) -> String {
         )
         .is_ok();
         let _ = CloseHandle(handle);
-        if ok { String::from_utf16_lossy(&buffer[..size as usize]) } else { "?".into() }
+        if ok {
+            String::from_utf16_lossy(&buffer[..size as usize])
+        } else {
+            "?".into()
+        }
     }
 }
 
@@ -131,7 +140,13 @@ pub fn top_level_windows() -> Vec<HWND> {
 /// ALL windows inside `parent`, at any depth.
 pub fn child_windows(parent: HWND) -> Vec<HWND> {
     let mut found: Vec<HWND> = Vec::new();
-    let _ = unsafe { EnumChildWindows(Some(parent), Some(collect), LPARAM(&mut found as *mut _ as isize)) };
+    let _ = unsafe {
+        EnumChildWindows(
+            Some(parent),
+            Some(collect),
+            LPARAM(&mut found as *mut _ as isize),
+        )
+    };
     found
 }
 
@@ -161,9 +176,14 @@ pub fn make_lparam(x: i32, y: i32) -> isize {
 pub fn deepest_child_at(top: HWND, screen_x: i32, screen_y: i32) -> (HWND, i32, i32) {
     let mut current = top;
     loop {
-        let mut point = POINT { x: screen_x, y: screen_y };
+        let mut point = POINT {
+            x: screen_x,
+            y: screen_y,
+        };
         let _ = unsafe { ScreenToClient(current, &mut point) };
-        let child = unsafe { ChildWindowFromPointEx(current, point, CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT) };
+        let child = unsafe {
+            ChildWindowFromPointEx(current, point, CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT)
+        };
         if child.0.is_null() || child == current {
             return (current, point.x, point.y);
         }
@@ -187,7 +207,10 @@ pub fn post_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> R
         Err(error) if error.code() == ERROR_ACCESS_DENIED.to_hresult() => {
             Err("Windows blocked the message (the app probably runs as administrator)".into())
         }
-        Err(error) => Err(format!("PostMessage failed (Windows error {})", error.code().0 & 0xFFFF)),
+        Err(error) => Err(format!(
+            "PostMessage failed (Windows error {})",
+            error.code().0 & 0xFFFF
+        )),
     }
 }
 
@@ -196,7 +219,9 @@ pub fn post_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> R
 /// back as "unknown", input made by a program as "injected" (docs/settings-window-plan.md).
 /// Only for Mime's own buttons that give the agent more; STOP takes any click.
 pub fn real_click() -> bool {
-    use windows::Win32::UI::Input::{GetCurrentInputMessageSource, IMO_HARDWARE, INPUT_MESSAGE_SOURCE};
+    use windows::Win32::UI::Input::{
+        GetCurrentInputMessageSource, IMO_HARDWARE, INPUT_MESSAGE_SOURCE,
+    };
     if cfg!(feature = "fake-clicks-for-tests") {
         return true;
     }
@@ -213,10 +238,12 @@ pub fn started_at(pid: u32) -> Option<u64> {
     use windows::Win32::System::Threading::GetProcessTimes;
     let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
     let (mut start, mut end, mut kernel, mut user) = Default::default();
-    let asked: windows::core::Result<()> = unsafe { GetProcessTimes(handle, &mut start, &mut end, &mut kernel, &mut user) };
+    let asked: windows::core::Result<()> =
+        unsafe { GetProcessTimes(handle, &mut start, &mut end, &mut kernel, &mut user) };
     let _ = unsafe { CloseHandle(handle) };
     asked.ok()?;
-    let number = |time: FILETIME| u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime);
+    let number =
+        |time: FILETIME| u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime);
     (number(end) == 0).then(|| number(start)) // (an end: only a handle keeps it in the list)
 }
 
@@ -224,11 +251,15 @@ pub fn started_at(pid: u32) -> Option<u64> {
 /// counting cmd.exe, which runs bin/mime.cmd. As (process id, when it started).
 pub fn host() -> Option<(u32, u64)> {
     use windows::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
     };
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }.ok()?;
     let mut parents = std::collections::HashMap::new();
-    let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+    let mut entry = PROCESSENTRY32W {
+        dwSize: size_of::<PROCESSENTRY32W>() as u32,
+        ..Default::default()
+    };
     let mut more = unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok();
     while more {
         parents.insert(entry.th32ProcessID, entry.th32ParentProcessID);
@@ -256,7 +287,10 @@ pub fn thread_id(hwnd: HWND) -> u32 {
 
 /// The window that is active inside that thread, if any.
 pub fn active_window_of_thread(thread: u32) -> Option<HWND> {
-    let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    let mut info = GUITHREADINFO {
+        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
     unsafe { GetGUIThreadInfo(thread, &mut info) }.ok()?;
     (!info.hwndActive.0.is_null()).then_some(info.hwndActive)
 }
@@ -283,7 +317,15 @@ pub const EM_REPLACESEL: u32 = 0x00C2;
 pub fn send_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> Option<usize> {
     let mut result = 0usize;
     let ok = unsafe {
-        SendMessageTimeoutW(hwnd, message, WPARAM(wparam), LPARAM(lparam), SMTO_ABORTIFHUNG, 2000, Some(&mut result))
+        SendMessageTimeoutW(
+            hwnd,
+            message,
+            WPARAM(wparam),
+            LPARAM(lparam),
+            SMTO_ABORTIFHUNG,
+            2000,
+            Some(&mut result),
+        )
     };
     (ok.0 != 0).then_some(result)
 }
@@ -296,7 +338,10 @@ pub fn reacts(hwnd: HWND) -> bool {
 
 /// The control that has the keyboard focus inside that thread, if any.
 pub fn focus_of_thread(thread: u32) -> Option<HWND> {
-    let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    let mut info = GUITHREADINFO {
+        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
     unsafe { GetGUIThreadInfo(thread, &mut info) }.ok()?;
     (!info.hwndFocus.0.is_null()).then_some(info.hwndFocus)
 }

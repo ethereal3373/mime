@@ -62,7 +62,9 @@ pub fn change(safety: &Safety, programs: &Programs, change: &Change) -> Result<(
         if safety::read_settings_file(&safety.config_path)? != loaded {
             return Err(CHANGED_ELSEWHERE.into());
         }
-        let Some(text) = changed(loaded, change)? else { return Ok(None) };
+        let Some(text) = changed(loaded, change)? else {
+            return Ok(None);
+        };
         let settings = Settings::from_text(&text)?;
         save(&safety.config_path, &text)?;
         Ok(Some((text, settings)))
@@ -71,7 +73,10 @@ pub fn change(safety: &Safety, programs: &Programs, change: &Change) -> Result<(
     // warn about new rules at the next start.
     safety.new_rules_since_last_start(true);
     let settings = safety.settings();
-    programs.end_unless(|launch| settings.projects.allows(launch), "the user, who removed it from Mime's settings");
+    programs.end_unless(
+        |launch| settings.projects.allows(launch),
+        "the user, who removed it from Mime's settings",
+    );
     send_back(safety);
     Ok(())
 }
@@ -86,19 +91,26 @@ fn changed(text: &str, change: &Change) -> Result<Option<String>, String> {
     let mut data = safety::parse(text)?;
     match change {
         Change::Add(list, entry) => {
-            let alone = Map::from_iter([(list.key().to_string(), Value::Array(vec![entry.clone()]))]);
+            let alone =
+                Map::from_iter([(list.key().to_string(), Value::Array(vec![entry.clone()]))]);
             if let Some(problem) = Settings::from_map(&alone)?.problems.into_iter().next() {
                 return Err(format!("This can't be added: {problem}."));
             }
-            let entries = data.entry(list.key()).or_insert_with(|| Value::Array(Vec::new()));
-            let entries = entries.as_array_mut().ok_or_else(|| format!("\"{}\" is not a list", list.key()))?;
+            let entries = data
+                .entry(list.key())
+                .or_insert_with(|| Value::Array(Vec::new()));
+            let entries = entries
+                .as_array_mut()
+                .ok_or_else(|| format!("\"{}\" is not a list", list.key()))?;
             if entries.contains(entry) {
                 return Ok(None);
             }
             entries.push(entry.clone());
         }
         Change::Remove(list, entry) => {
-            let Some(entries) = data.get_mut(list.key()).and_then(Value::as_array_mut) else { return Ok(None) };
+            let Some(entries) = data.get_mut(list.key()).and_then(Value::as_array_mut) else {
+                return Ok(None);
+            };
             let before = entries.len();
             entries.retain(|other| other != entry);
             if entries.len() == before {
@@ -113,7 +125,10 @@ fn changed(text: &str, change: &Change) -> Result<Option<String>, String> {
         }
         Change::Shortcut(what, shortcut) => {
             let all = Shortcuts::from_config(&data, &mut Vec::new()).with(*what, *shortcut);
-            data.insert("shortcuts".into(), Value::from_iter(For::ALL.map(|what| (what.key(), all.of(what).in_file()))));
+            data.insert(
+                "shortcuts".into(),
+                Value::from_iter(For::ALL.map(|what| (what.key(), all.of(what).in_file()))),
+            );
         }
         Change::Updates(on) => {
             data.insert("look_for_updates".into(), Value::from(*on));
@@ -122,7 +137,9 @@ fn changed(text: &str, change: &Change) -> Result<Option<String>, String> {
             data.insert("sounds".into(), Value::from(*on));
         }
     }
-    serde_json::to_string_pretty(&data).map(|text| Some(text + "\n")).map_err(|error| error.to_string())
+    serde_json::to_string_pretty(&data)
+        .map(|text| Some(text + "\n"))
+        .map_err(|error| error.to_string())
 }
 
 /// Write a new file next to the old one, then swap it in.
@@ -131,7 +148,10 @@ fn save(path: &Path, text: &str) -> Result<(), String> {
     let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let new = path.with_extension("json.new");
     let written = std::fs::File::create(&new)
-        .and_then(|mut file| file.write_all(text.as_bytes()).and_then(|()| file.sync_all()))
+        .and_then(|mut file| {
+            file.write_all(text.as_bytes())
+                .and_then(|()| file.sync_all())
+        })
         .and_then(|()| std::fs::rename(&new, &path));
     written.map_err(|error| {
         let _ = std::fs::remove_file(&new);
@@ -151,7 +171,9 @@ mod tests {
 
     impl Place {
         fn new(name: &str, config: &Value) -> Place {
-            let place = Place(std::env::temp_dir().join(format!("mime-settings-{name}-{}", std::process::id())));
+            let place = Place(
+                std::env::temp_dir().join(format!("mime-settings-{name}-{}", std::process::id())),
+            );
             std::fs::create_dir_all(place.0.join("game")).unwrap();
             std::fs::write(place.file(), config.to_string()).unwrap();
             place
@@ -175,7 +197,10 @@ mod tests {
 
     #[test]
     fn changes_count_at_once_and_are_saved() {
-        let place = Place::new("saved", &json!({"_help": "text", "own_note": {"b": 1, "a": 2}, "allow": []}));
+        let place = Place::new(
+            "saved",
+            &json!({"_help": "text", "own_note": {"b": 1, "a": 2}, "allow": []}),
+        );
         let (safety, programs) = (Safety::load(&place.file()).unwrap(), Programs::default());
         let make = |what: &Change| change(&safety, &programs, what);
         assert!(safety.settings().projects.is_empty());
@@ -186,12 +211,27 @@ mod tests {
         make(&Change::Add(List::Folders, place.game())).unwrap();
         make(&Change::Preview("at_start")).unwrap();
         assert_eq!(safety.rule_count(), 1);
-        assert!(safety.settings().projects.holds(&place.0.join("game/new.txt")));
-        assert_eq!(place.now(), json!({"_help": "text", "own_note": {"b": 1, "a": 2}, "allow": [notes],
-                                       "project_folders": [place.game()], "preview": "at_start"}));
+        assert!(
+            safety
+                .settings()
+                .projects
+                .holds(&place.0.join("game/new.txt"))
+        );
+        assert_eq!(
+            place.now(),
+            json!({"_help": "text", "own_note": {"b": 1, "a": 2}, "allow": [notes],
+                                       "project_folders": [place.game()], "preview": "at_start"})
+        );
         let order: Vec<String> = place.now().as_object().unwrap().keys().cloned().collect();
-        assert_eq!(order, ["_help", "own_note", "allow", "project_folders", "preview"], "the order stays");
-        assert!(safety.new_rules_since_last_start(false).is_empty(), "the user's own changes are no surprise at the next start");
+        assert_eq!(
+            order,
+            ["_help", "own_note", "allow", "project_folders", "preview"],
+            "the order stays"
+        );
+        assert!(
+            safety.new_rules_since_last_start(false).is_empty(),
+            "the user's own changes are no surprise at the next start"
+        );
 
         make(&Change::Remove(List::Apps, notes)).unwrap();
         make(&Change::Remove(List::Folders, place.game())).unwrap();
@@ -203,7 +243,10 @@ mod tests {
     fn sounds_can_be_turned_off_and_on() {
         let place = Place::new("sounds", &json!({"allow": []}));
         let (safety, programs) = (Safety::load(&place.file()).unwrap(), Programs::default());
-        assert!(!safety.settings().silent, "they are on until the user turns them off");
+        assert!(
+            !safety.settings().silent,
+            "they are on until the user turns them off"
+        );
         change(&safety, &programs, &Change::Sounds(false)).unwrap();
         assert!(safety.settings().silent);
         assert_eq!(place.now(), json!({"allow": [], "sounds": false}));
@@ -213,25 +256,55 @@ mod tests {
 
     #[test]
     fn what_can_never_be_allowed_is_not_saved() {
-        let place = Place::new("never", &json!({"allow": [], "project_folders": ["C:\\no-such-folder-here"]}));
+        let place = Place::new(
+            "never",
+            &json!({"allow": [], "project_folders": ["C:\\no-such-folder-here"]}),
+        );
         let (safety, programs) = (Safety::load(&place.file()).unwrap(), Programs::default());
         let before = place.now();
         for (list, entry, why) in [
-            (List::Apps, json!({"program": "cmd.exe"}), "never be allowed"),
-            (List::Apps, json!({"program": "%SystemRoot%\\explorer.exe"}), "never be allowed"),
-            (List::Apps, json!({"title_contains": "anything"}), "names no program"),
+            (
+                List::Apps,
+                json!({"program": "cmd.exe"}),
+                "never be allowed",
+            ),
+            (
+                List::Apps,
+                json!({"program": "%SystemRoot%\\explorer.exe"}),
+                "never be allowed",
+            ),
+            (
+                List::Apps,
+                json!({"title_contains": "anything"}),
+                "names no program",
+            ),
             (List::Apps, json!("notepad.exe"), "must be an object"),
             (List::Folders, json!("C:\\"), "too broad"),
             (List::Folders, json!("%USERPROFILE%"), "too broad"),
-            (List::Programs, json!("%SystemRoot%\\System32\\cmd.exe"), "never be started"),
+            (
+                List::Programs,
+                json!("%SystemRoot%\\System32\\cmd.exe"),
+                "never be started",
+            ),
         ] {
-            let error = change(&safety, &programs, &Change::Add(list, entry.clone())).expect_err("must be refused");
+            let error = change(&safety, &programs, &Change::Add(list, entry.clone()))
+                .expect_err("must be refused");
             assert!(error.contains(why), "{entry}: {error}");
         }
         assert_eq!(place.now(), before);
         // an old entry that no longer works doesn't get in the way
-        change(&safety, &programs, &Change::Add(List::Folders, place.game())).unwrap();
-        change(&safety, &programs, &Change::Remove(List::Folders, json!("C:\\no-such-folder-here"))).unwrap();
+        change(
+            &safety,
+            &programs,
+            &Change::Add(List::Folders, place.game()),
+        )
+        .unwrap();
+        change(
+            &safety,
+            &programs,
+            &Change::Remove(List::Folders, json!("C:\\no-such-folder-here")),
+        )
+        .unwrap();
         assert_eq!(place.now()["project_folders"], json!([place.game()]));
     }
 
@@ -241,10 +314,17 @@ mod tests {
         let (safety, programs) = (Safety::load(&place.file()).unwrap(), Programs::default());
         let sneaked = json!({"allow": [{"program": "mspaint.exe"}]});
         std::fs::write(place.file(), sneaked.to_string()).unwrap();
-        let result = change(&safety, &programs, &Change::Add(List::Folders, place.game()));
+        let result = change(
+            &safety,
+            &programs,
+            &Change::Add(List::Folders, place.game()),
+        );
         assert_eq!(result, Err(CHANGED_ELSEWHERE.into()));
         assert_eq!(place.now(), sneaked, "the file is left alone");
-        assert!(safety.rule_count() == 0 && safety.settings().projects.is_empty(), "and nothing of it counts");
+        assert!(
+            safety.rule_count() == 0 && safety.settings().projects.is_empty(),
+            "and nothing of it counts"
+        );
 
         // This session's server takes over from another one: the file is read
         // again, and what is new is named, as at every start.
@@ -264,58 +344,122 @@ mod tests {
         let (safety, programs) = (Safety::load(&place.file()).unwrap(), Programs::default());
         // Another program has the file open and lets nobody replace it.
         use std::os::windows::fs::OpenOptionsExt;
-        let holder = std::fs::OpenOptions::new().read(true).share_mode(1).open(place.file()).unwrap(); // 1 = others may read
-        let result = change(&safety, &programs, &Change::Add(List::Folders, place.game()));
-        assert!(result.as_ref().is_err_and(|error| error.contains("can't be saved")), "{result:?}");
+        let holder = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(place.file())
+            .unwrap(); // 1 = others may read
+        let result = change(
+            &safety,
+            &programs,
+            &Change::Add(List::Folders, place.game()),
+        );
+        assert!(
+            result
+                .as_ref()
+                .is_err_and(|error| error.contains("can't be saved")),
+            "{result:?}"
+        );
         assert!(safety.settings().projects.is_empty() && place.now() == json!({"allow": []}));
         assert!(!place.0.join("config.json.new").exists());
         drop(holder);
-        change(&safety, &programs, &Change::Add(List::Folders, place.game())).unwrap();
+        change(
+            &safety,
+            &programs,
+            &Change::Add(List::Folders, place.game()),
+        )
+        .unwrap();
     }
 
     /// A program on the invisible desktop ends when its folder is removed.
     #[test]
     fn programs_from_a_removed_folder_end() {
         let place = Place::new("ends", &json!({}));
-        let window = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/release/examples/test_window.exe");
+        let window =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("target/release/examples/test_window.exe");
         if !window.is_file() {
             eprintln!("the test window is not built: skipping");
             return;
         }
         std::fs::create_dir_all(place.0.join("other")).unwrap();
         let other = json!(place.0.join("other").to_string_lossy());
-        let (safety, programs) = (Safety::load(&place.file()).unwrap(), Arc::new(Programs::default()));
+        let (safety, programs) = (
+            Safety::load(&place.file()).unwrap(),
+            Arc::new(Programs::default()),
+        );
         let mut ids = Vec::new();
         for folder in [place.game(), other.clone()] {
             let folder = folder.as_str().unwrap();
             std::fs::copy(&window, Path::new(folder).join("window.exe")).unwrap();
-            change(&safety, &programs, &Change::Add(List::Folders, json!(folder))).unwrap();
-            let launch = safety.settings().projects.check("window.exe", folder).unwrap();
+            change(
+                &safety,
+                &programs,
+                &Change::Add(List::Folders, json!(folder)),
+            )
+            .unwrap();
+            let launch = safety
+                .settings()
+                .projects
+                .check("window.exe", folder)
+                .unwrap();
             ids.push(programs.start(&launch, &[], &[], || None).unwrap());
         }
         let status = |id| programs.describe(Some(id))[0]["status"].clone();
-        assert_eq!((status(ids[0]), status(ids[1])), (json!("running"), json!("running")));
-        change(&safety, &programs, &Change::Remove(List::Folders, place.game())).unwrap();
-        assert_eq!((status(ids[0]), status(ids[1])), (json!("ended"), json!("running")), "only the removed one");
-        assert!(programs.describe(Some(ids[0]))[0]["ended_by"].as_str().unwrap().contains("removed it"));
+        assert_eq!(
+            (status(ids[0]), status(ids[1])),
+            (json!("running"), json!("running"))
+        );
+        change(
+            &safety,
+            &programs,
+            &Change::Remove(List::Folders, place.game()),
+        )
+        .unwrap();
+        assert_eq!(
+            (status(ids[0]), status(ids[1])),
+            (json!("ended"), json!("running")),
+            "only the removed one"
+        );
+        assert!(
+            programs.describe(Some(ids[0]))[0]["ended_by"]
+                .as_str()
+                .unwrap()
+                .contains("removed it")
+        );
 
         // Its window, allowed with Ctrl+Alt+F11: it is in the list and can be taken back.
         programs.wait_for_window(ids[1], std::time::Duration::from_secs(5));
-        let number = programs.describe(Some(ids[1]))[0]["windows"][0]["window_id"].as_i64().unwrap();
+        let number = programs.describe(Some(ids[1]))[0]["windows"][0]["window_id"]
+            .as_i64()
+            .unwrap();
         let window = crate::win32::window_of(number);
         assert!(!safety.knows(window));
         safety.toggle_window(window);
-        assert_eq!(safety.hotkey_windows(), [(number as isize, "window.exe".to_string())]);
+        assert_eq!(
+            safety.hotkey_windows(),
+            [(number as isize, "window.exe".to_string())]
+        );
         // ...and while it is allowed, it may stay on the agent's screen.
         let moved = place.0.join("moved.json");
         std::fs::write(&moved, json!({"owner_pid": std::process::id(),
             "windows": [{"hwnd": number, "pid": crate::win32::process_id(window), "rect": [30, 40, 430, 340]}]}).to_string()).unwrap();
-        assert_eq!(monitors::restore_unless(&moved, |hwnd| safety.knows(hwnd)), 0);
+        assert_eq!(
+            monitors::restore_unless(&moved, |hwnd| safety.knows(hwnd)),
+            0
+        );
         safety.forget_window(number as isize);
         assert!(!safety.knows(window) && safety.hotkey_windows().is_empty());
-        assert_eq!(monitors::restore_unless(&moved, |hwnd| safety.knows(hwnd)), 1, "now it goes back");
+        assert_eq!(
+            monitors::restore_unless(&moved, |hwnd| safety.knows(hwnd)),
+            1,
+            "now it goes back"
+        );
         assert_eq!(crate::win32::window_rect(window), (30, 40, 430, 340));
-        assert!(std::fs::read_to_string(&moved).unwrap().contains("\"windows\":[]"));
+        assert!(
+            std::fs::read_to_string(&moved)
+                .unwrap()
+                .contains("\"windows\":[]")
+        );
         programs.stop_all("the test");
         std::thread::sleep(std::time::Duration::from_millis(200)); // Windows lets go of the .exe a moment later
     }

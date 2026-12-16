@@ -15,7 +15,11 @@ pub fn app_dir() -> PathBuf {
 }
 
 fn base_dir() -> PathBuf {
-    PathBuf::from(std::env::var_os("LOCALAPPDATA").or_else(|| std::env::var_os("USERPROFILE")).unwrap_or_default())
+    PathBuf::from(
+        std::env::var_os("LOCALAPPDATA")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .unwrap_or_default(),
+    )
 }
 
 /// Move the old "second-screen" folder to "mime", once, so an upgraded user
@@ -68,7 +72,9 @@ pub fn real_place(path: &std::path::Path) -> String {
 
 /// The settings file, the way the user finds it (see real_place).
 pub fn settings_file() -> String {
-    config_path().map(|path| real_place(&path)).unwrap_or_else(|_| "config.json".into())
+    config_path()
+        .map(|path| real_place(&path))
+        .unwrap_or_else(|_| "config.json".into())
 }
 
 /// The config file to use: MIME_CONFIG if set, else the one in Mime's folder.
