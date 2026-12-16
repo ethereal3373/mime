@@ -1,6 +1,6 @@
-//! history.rs - what Claude did with Mime, for the USER to look up (docs/STEP_LOG.md).
+//! history.rs - what Claude did with Mime, for the USER to look up.
 //!
-//! Every action passes through `call_tool` in server.rs, and that is where it is
+//! Every action passes through `Session::call` (session.rs), and that is where it is
 //! noted. The settings window shows it on its page "History".
 //!
 //!   - Only in memory: it is gone when Claude Code closes. Nothing is written to disk.
@@ -12,8 +12,9 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 
-use serde_json::{Map, Value};
 use windows::Win32::System::SystemInformation::GetLocalTime;
+
+use crate::request::{Action, Request};
 
 /// More than these are forgotten, the oldest first.
 const MOST: usize = 300;
@@ -79,8 +80,8 @@ pub fn clear() {
 }
 
 /// Note a finished action of Claude's. `error`: the answer, if it wasn't done.
-pub fn note(tool: &str, arguments: &Map<String, Value>, place: Place, error: Option<&str>) {
-    if let Some(what) = what_it_is(tool, arguments) {
+pub fn note(request: &Request, place: Place, error: Option<&str>) {
+    if let Some(what) = what_it_is(request) {
         add(&mut history(), entry(place, what, error.map(reason), false));
     }
 }
@@ -90,18 +91,11 @@ static TITLES: Mutex<Option<HashMap<i64, String>>> = Mutex::new(None);
 
 /// A window's title for the history. Once Claude has typed in the window, a title
 /// that changed since then is left out: it could be what was typed.
-/// `tool` is about to be used in it.
-pub fn title_of(window: i64, title: String, tool: &str, arguments: &Map<String, Value>) -> String {
-    let typing = match tool {
-        "type_text" | "hold_keys" => true,
-        "press_keys" => {
-            key_name(
-                arguments
-                    .get("keys")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default(),
-            ) == "a key"
-        }
+/// `action` is about to be done in it.
+pub fn title_of(window: i64, title: String, action: &Action) -> String {
+    let typing = match action {
+        Action::TypeText { .. } | Action::HoldKeys { .. } => true,
+        Action::PressKeys { keys, .. } => key_name(keys) == "a key",
         _ => false,
     };
     // ("*" or a dot only says that something isn't saved)
@@ -166,39 +160,27 @@ fn add(history: &mut VecDeque<Entry>, new: Entry) {
 
 /// The kind of action in words. None: not worth an entry (the two lists).
 /// Nothing Claude wrote itself may get in here, except the names in `key_name`.
-fn what_it_is(tool: &str, arguments: &Map<String, Value>) -> Option<String> {
-    let text = |key: &str| {
-        arguments
-            .get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-    };
-    let words = match tool {
-        "screenshot_window" => "looked at it",
-        "wait_for_change" => "waited for a change",
-        "record_window" => "recorded it for a moment",
-        "click" => match (
-            arguments
-                .get("double")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-            text("button") == "right",
-        ) {
-            (true, _) => "double click",
-            (false, true) => "right click",
-            _ => "click",
+fn what_it_is(request: &Request) -> Option<String> {
+    let words = match request {
+        Request::ListWindows | Request::ListPrograms => return None,
+        Request::StartProgram(_) => "started",
+        Request::StopProgram(_) => "stopped",
+        Request::Window(_, action) => match action {
+            Action::Look => "looked at it",
+            Action::Wait(_) => "waited for a change",
+            Action::Record(_) => "recorded it for a moment",
+            Action::Click { double: true, .. } => "double click",
+            Action::Click { right: true, .. } => "right click",
+            Action::Click { .. } => "click",
+            Action::TypeText { .. } => "typed text",
+            Action::PressKeys { keys, .. } => return Some(format!("pressed {}", key_name(keys))),
+            Action::HoldKeys { .. } => "held keys",
+            Action::Scroll { .. } => "scrolled",
+            Action::MoveMouse { .. } => "pointed at something",
+            Action::Drag { .. } => "dragged",
+            Action::MoveToAgentScreen => "moved it to its own screen",
+            Action::MoveBack => "moved it back",
         },
-        "type_text" => "typed text",
-        "press_keys" => return Some(format!("pressed {}", key_name(text("keys")))),
-        "hold_keys" => "held keys",
-        "scroll" => "scrolled",
-        "move_mouse" => "pointed at something",
-        "drag" => "dragged",
-        "move_to_agent_screen" => "moved it to its own screen",
-        "move_back" => "moved it back",
-        "start_program" => "started",
-        "stop_program" => "stopped",
-        _ => return None,
     };
     Some(words.into())
 }
@@ -282,10 +264,10 @@ impl Entry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     fn what(tool: &str, arguments: Value) -> Option<String> {
-        what_it_is(tool, arguments.as_object().unwrap())
+        what_it_is(&Request::read(tool, arguments.as_object().unwrap())?)
     }
 
     #[test]
@@ -318,13 +300,13 @@ mod tests {
     /// Notepad calls an unsaved note after its first line.
     #[test]
     fn a_title_made_of_typed_text_is_left_out() {
-        let title = |window, title: &str, tool, keys| {
-            title_of(
-                window,
-                title.into(),
-                tool,
-                json!({"keys": keys}).as_object().unwrap(),
-            )
+        let title = |window: i64, title: &str, tool, keys| {
+            let arguments = json!({"window_id": window, "keys": keys});
+            let request = Request::read(tool, arguments.as_object().unwrap());
+            let Some(Request::Window(_, action)) = request else {
+                panic!("{tool} is about a window");
+            };
+            title_of(window, title.into(), &action)
         };
         assert_eq!(
             title(1, "Untitled - Notepad", "screenshot_window", ""),

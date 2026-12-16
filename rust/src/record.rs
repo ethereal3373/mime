@@ -5,7 +5,6 @@
 //! and its time. Mime takes them in the same way as a screenshot. Each is made
 //! small at once, and nothing is ever written to disk.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::RECT;
@@ -22,6 +21,7 @@ use crate::{look, picture, play, win32};
 
 pub const DEFAULT_SECONDS: f64 = 2.0;
 pub const DEFAULT_PICTURES: i64 = 9;
+pub const DEFAULT_KEYS_SECONDS: f64 = 0.1;
 const LONGEST: f64 = 10.0;
 const MOST_PICTURES: i64 = 16;
 const MOST_PER_SECOND: f64 = 20.0;
@@ -30,11 +30,15 @@ const SHEET: (i32, i32) = (1500, 1200);
 const GAP: i32 = 8;
 const LABEL: i32 = 22;
 
+#[derive(Debug, PartialEq)]
 pub struct Wish {
     pub seconds: f64,
     pub pictures: i64,
     /// Only this part of the window: x, y, width, height.
     pub part: [Option<i64>; 4],
+    /// Pressed right after the first picture, and how long they are held.
+    pub keys: Option<String>,
+    pub keys_seconds: f64,
 }
 
 impl Wish {
@@ -202,149 +206,168 @@ fn cut((pixels, width, _): &Pixels, part: wait::Area) -> Pixels {
 
 // --- recording ------------------------------------------------------------------------------------
 
-/// Presses the keys; gives the sentence about it, or why it didn't work.
-type Press<'a> = &'a (dyn Fn() -> Result<Answer, String> + Sync);
+/// Holds keys for some seconds in the recorded window; gives the sentence about it.
+pub type Press<'a> = &'a (dyn Fn(&str, f64) -> Result<Answer, String> + Sync);
 
-/// Record, and (if wanted) hold keys for some seconds from the first picture on.
-pub fn record_with(
+const FAILED: &str = "The picture failed (the window may just have closed).";
+
+/// Record, and (if wanted) press keys right after the first picture.
+pub fn record(
     safety: &Safety,
     window: &Window,
     wish: &Wish,
-    keys: Option<(f64, Press)>,
+    press: Press,
 ) -> Result<Answer, String> {
-    let (started, over) = (AtomicBool::new(false), AtomicBool::new(false));
-    let Some((held, press)) = keys else {
-        return record(safety, window, wish, &started);
+    let pause = wish.pause()?;
+    let Some(keys) = &wish.keys else {
+        let mut recording = Recording::start(window, wish)?;
+        recording.go_on(safety, pause)?;
+        return Ok(recording.finish(None));
     };
+    let held = wish.keys_seconds;
     if !(held > 0.0 && held <= wish.seconds) {
         return Err("keys_seconds must be more than 0, and not longer than the recording.".into());
     }
-    std::thread::scope(|scope| {
+    let mut recording = Recording::start(window, wish)?;
+    let pressed = std::thread::scope(|scope| {
         // Another thread presses them, so that the pictures go on meanwhile.
-        let pressing = scope.spawn(|| {
-            while !started.load(Ordering::SeqCst) {
-                if over.load(Ordering::SeqCst) {
-                    return None; // (it never began)
-                }
-                std::thread::sleep(Duration::from_millis(2));
-            }
-            Some(press())
-        });
-        let recorded = record(safety, window, wish, &started);
-        over.store(true, Ordering::SeqCst);
-        let pressed = pressing
+        let pressing = scope.spawn(|| press(keys, held));
+        recording.go_on(safety, pause)?;
+        pressing
             .join()
-            .unwrap_or_else(|_| Some(Err("Pressing the keys failed unexpectedly.".into())));
-        match (recorded?, pressed) {
-            (_, Some(Err(error))) => Err(error),
-            (Answer::ImageWithNote(sheet, note), Some(Ok(Answer::Text(about)))) => {
-                Ok(Answer::ImageWithNote(sheet, format!("{note} {about}")))
-            }
-            (answer, _) => Ok(answer),
-        }
-    })
+            .unwrap_or_else(|_| Err("Pressing the keys failed unexpectedly.".into()))
+    })?;
+    let about = match pressed {
+        Answer::Text(about) => Some(about),
+        _ => None,
+    };
+    Ok(recording.finish(about))
 }
 
-/// `started` becomes true after the first picture.
-fn record(
-    safety: &Safety,
-    window: &Window,
-    wish: &Wish,
-    started: &AtomicBool,
-) -> Result<Answer, String> {
-    let pause = wish.pause()?;
-    (window.check)()?;
-    const FAILED: &str = "The picture failed (the window may just have closed).";
-    let first = (window.take)().ok_or_else(|| picture::why_not(window.hwnd, FAILED))?;
-    let begin = Instant::now();
-    started.store(true, Ordering::SeqCst);
-    let part = wait::part_of(&wish.part, &first)?;
-    let size = part.map_or((first.1 as i32, first.2 as i32), |part| {
-        (part.width as i32, part.height as i32)
-    });
-    let mut sheet = Sheet::new(
-        grid(wish.pictures as i32, size.0, size.1),
-        wish.pictures as i32,
-    )
-    .ok_or("There is not enough memory for the recording.")?;
-    let dpi = look::dpi_of(window.hwnd);
-    let (mut last, mut taken, mut changed_last, mut time) = (first, 1, None, 0.0);
-    let show = |sheet: &mut Sheet, number: i32, time: f64, pixels: &Pixels| {
-        let label = format!("{}   {time:.2} s", number + 1);
-        // (a window that got smaller meanwhile: what is left of the part, or all of it)
-        let fits = part.filter(|part| {
-            part.x + part.width <= pixels.1 as usize && part.y + part.height <= pixels.2 as usize
+/// A recording under way. It has at least its first picture.
+struct Recording<'a> {
+    window: &'a Window<'a>,
+    part: Option<wait::Area>,
+    pictures: i32,
+    sheet: Sheet,
+    begin: Instant,
+    taken: i32,
+    last: Pixels,
+    /// When the last one was taken, in seconds.
+    time: f64,
+    /// The number and time of the last picture that differs from the one before it.
+    changed_last: Option<(i32, f64)>,
+    ended_early: Option<String>,
+}
+
+impl<'a> Recording<'a> {
+    fn start(window: &'a Window, wish: &Wish) -> Result<Recording<'a>, String> {
+        (window.check)()?;
+        let first = (window.take)().ok_or_else(|| picture::why_not(window.hwnd, FAILED))?;
+        let begin = Instant::now();
+        let part = wait::part_of(&wish.part, &first)?;
+        let (width, height) = match part {
+            Some(part) => (part.width as i32, part.height as i32),
+            None => (first.1 as i32, first.2 as i32),
+        };
+        let pictures = wish.pictures as i32;
+        let sheet = Sheet::new(grid(pictures, width, height), pictures)
+            .ok_or("There is not enough memory for the recording.")?;
+        let mut recording = Recording {
+            window,
+            part,
+            pictures,
+            sheet,
+            begin,
+            taken: 0,
+            last: first.clone(),
+            time: 0.0,
+            changed_last: None,
+            ended_early: None,
+        };
+        recording.add(first, 0.0);
+        Ok(recording)
+    }
+
+    /// Put a picture on the sheet.
+    fn add(&mut self, pixels: Pixels, time: f64) {
+        let label = format!("{}   {time:.2} s", self.taken + 1);
+        // (a window that got smaller meanwhile: all that is left of it)
+        let fits = self.part.filter(|part| {
+            let (right, bottom) = (part.x + part.width, part.y + part.height);
+            right <= pixels.1 as usize && bottom <= pixels.2 as usize
         });
         match fits {
-            Some(part) => sheet.add(number, &label, &cut(pixels, part)),
-            None => sheet.add(number, &label, pixels),
+            Some(part) => self.sheet.add(self.taken, &label, &cut(&pixels, part)),
+            None => self.sheet.add(self.taken, &label, &pixels),
         }
-    };
-    show(&mut sheet, 0, 0.0, &last);
-    let mut ended = None;
-    for number in 1..wish.pictures {
-        let next = begin + Duration::from_secs_f64(pause * number as f64);
-        wait::nap(safety, next.saturating_duration_since(Instant::now()));
-        if safety.is_stopped() {
-            return Err(safety.stopped_refusal());
+        self.taken += 1;
+        let part = self.part.or_else(|| wait::inner_area(self.window.hwnd));
+        let dpi = look::dpi_of(self.window.hwnd);
+        if wait::difference(&self.last, &pixels, part, dpi).is_some() {
+            self.changed_last = Some((self.taken, time));
         }
-        if mcp::call_is_over() {
-            return Err("Cancelled.".into());
-        }
-        if !win32::is_window(window.hwnd) {
-            ended = Some(format!(
-                "The window closed after {:.1} seconds.",
-                begin.elapsed().as_secs_f64()
-            ));
-            break;
-        }
-        (window.check)()?;
-        let now = begin.elapsed().as_secs_f64();
-        let Some(pixels) = (window.take)() else {
-            ended = Some(
-                picture::why_not(window.hwnd, "The window closed, or a picture failed.")
-                    .replace(" Try again in a few seconds.", ""),
-            );
-            break;
-        };
-        if wait::difference(
-            &last,
-            &pixels,
-            part.or_else(|| wait::inner_area(window.hwnd)),
-            dpi,
-        )
-        .is_some()
-        {
-            changed_last = Some((taken + 1, now));
-        }
-        show(&mut sheet, taken, now, &pixels);
-        (last, taken, time) = (pixels, taken + 1, now);
+        (self.last, self.time) = (pixels, time);
     }
-    let mut note = format!(
-        "{taken} pictures in {time:.1} seconds, from left to right and from top to bottom. Each has its number and its time."
-    );
-    if let Some(why) = ended {
-        note = format!("{note} The recording ended early: {why}");
-    }
-    match changed_last {
-        None if taken > 1 => note += " Nothing changed in that time.",
-        Some((number, time)) if number < taken => {
-            note += &format!(" Nothing changed after picture {number} ({time:.2} s).")
+
+    /// The other pictures, one every `pause` seconds. An error if the user stops Mime or
+    /// the window may no longer be used.
+    fn go_on(&mut self, safety: &Safety, pause: f64) -> Result<(), String> {
+        for number in 1..self.pictures {
+            let next = self.begin + Duration::from_secs_f64(pause * f64::from(number));
+            wait::nap(safety, next.saturating_duration_since(Instant::now()));
+            if safety.is_stopped() {
+                return Err(safety.stopped_refusal());
+            }
+            if mcp::call_is_over() {
+                return Err("Cancelled.".into());
+            }
+            let time = self.begin.elapsed().as_secs_f64();
+            if !win32::is_window(self.window.hwnd) {
+                let why = format!("The window closed after {time:.1} seconds.");
+                self.ended_early = Some(why);
+                return Ok(());
+            }
+            (self.window.check)()?;
+            let Some(pixels) = (self.window.take)() else {
+                let why = picture::why_not(self.window.hwnd, FAILED);
+                self.ended_early = Some(why.replace(" Try again in a few seconds.", ""));
+                return Ok(());
+            };
+            self.add(pixels, time);
         }
-        _ => {}
+        Ok(())
     }
-    if window.hidden && play::one_colour(&last.0, last.1, last.2) {
-        note = format!("{note} {}", play::blank_note(window.hwnd));
-    }
-    if part.is_none() {
-        // the next wait_for_change compares with what the window looked like at the end
-        wait::remember(
-            window.hwnd,
-            &picture::encode_png(&last.0, last.1, last.2),
-            &(window.family)(),
+
+    /// The sheet, and what there is to say about it.
+    fn finish(mut self, about_keys: Option<String>) -> Answer {
+        let mut note = format!(
+            "{} pictures in {:.1} seconds, from left to right and from top to bottom. Each has its number and its time.",
+            self.taken, self.time
         );
+        if let Some(why) = &self.ended_early {
+            note += &format!(" The recording ended early: {why}");
+        }
+        match self.changed_last {
+            None if self.taken > 1 => note += " Nothing changed in that time.",
+            Some((number, time)) if number < self.taken => {
+                note += &format!(" Nothing changed after picture {number} ({time:.2} s).");
+            }
+            _ => {}
+        }
+        if self.window.hidden && play::one_colour(&self.last.0, self.last.1, self.last.2) {
+            note += &format!(" {}", play::blank_note(self.window.hwnd));
+        }
+        if let Some(about) = about_keys {
+            note += &format!(" {about}");
+        }
+        if self.part.is_none() {
+            // the next wait_for_change compares with what the window looked like at the end
+            let png = picture::encode_png(&self.last.0, self.last.1, self.last.2);
+            self.window.remember(&Answer::Image(png));
+        }
+        Answer::ImageWithNote(self.sheet.png(self.taken), note)
     }
-    Ok(Answer::ImageWithNote(sheet.png(taken), note))
 }
 
 #[cfg(test)]
@@ -358,6 +381,8 @@ mod tests {
                 seconds,
                 pictures,
                 part: [None; 4],
+                keys: None,
+                keys_seconds: 0.1,
             }
             .pause()
         };

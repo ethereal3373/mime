@@ -9,7 +9,8 @@
 //! | Talking to Claude  |                                                        |
 //! |--------------------|--------------------------------------------------------|
 //! | mcp                | the protocol: messages in, answers out                 |
-//! | server             | the tools, and which session may act                   |
+//! | server, session    | starting; which session may act, and doing it          |
+//! | request            | what Claude asks for, as one typed value               |
 //! | commands           | the check before Claude runs a terminal command        |
 //!
 //! | What is allowed    |                                                        |
@@ -63,8 +64,10 @@ mod preview;
 mod programs;
 mod projects;
 mod record;
+mod request;
 mod safety;
 mod server;
+mod session;
 mod settings;
 mod settings_window;
 mod shortcuts;

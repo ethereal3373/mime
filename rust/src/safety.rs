@@ -265,7 +265,7 @@ pub struct Safety {
     /// Windows allowed with Ctrl+Alt+F11: window number -> (process id, program).
     hotkey_allowed: Mutex<HashMap<isize, (u32, String)>>,
     /// What happened when the hotkeys were registered (for the log).
-    pub hotkey_status: Mutex<String>,
+    hotkey_status: Mutex<String>,
     /// Things to do when stopped (put moved windows back).
     on_stop: Mutex<Vec<Box<dyn Fn() + Send>>>,
 }
@@ -291,6 +291,15 @@ impl Safety {
             hotkey_status: Mutex::new("not started".into()),
             on_stop: Mutex::new(Vec::new()),
         })
+    }
+
+    pub fn hotkey_status(&self) -> String {
+        let status = self.hotkey_status.lock();
+        status.unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    pub fn set_hotkey_status(&self, status: String) {
+        *self.hotkey_status.lock().unwrap_or_else(|p| p.into_inner()) = status;
     }
 
     /// What counts right now. Ask again for every decision: it can change.
@@ -352,10 +361,6 @@ impl Safety {
                 });
             }
         }
-    }
-
-    pub fn rule_count(&self) -> usize {
-        self.settings().rules.len()
     }
 
     fn matches_rule(&self, hwnd: HWND, program: &str, pid: u32) -> bool {
@@ -511,6 +516,13 @@ impl Safety {
             .into_iter()
             .filter(|&hwnd| self.is_allowed(hwnd))
             .collect()
+    }
+
+    /// Those of one program (process id).
+    pub fn allowed_windows_of(&self, pid: u32) -> Vec<HWND> {
+        let mut windows = self.allowed_windows();
+        windows.retain(|&hwnd| win32::process_id(hwnd) == pid);
+        windows
     }
 
     // --- what the hotkeys do ------------------------------------------------------------

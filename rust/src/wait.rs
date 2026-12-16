@@ -46,6 +46,16 @@ pub struct Window<'a> {
     pub take: &'a dyn Fn() -> Option<Pixels>,
 }
 
+impl Window<'_> {
+    /// Claude gets this picture now.
+    pub fn remember(&self, answer: &Answer) {
+        if let Answer::Image(png) | Answer::ImageWithNote(png, _) = answer {
+            remember(self.hwnd, png, &(self.family)());
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
 pub struct Wish {
     pub until_still: bool,
     pub seconds: f64,

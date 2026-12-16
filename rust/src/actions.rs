@@ -37,6 +37,7 @@ use crate::monitors::{self, MoveError, Mover};
 use crate::office::{self, Kind, OfficeError};
 use crate::picture;
 use crate::preview;
+use crate::request::Point;
 use crate::safety::{Refusal, Safety};
 use crate::win32;
 
@@ -248,31 +249,20 @@ pub fn screenshot(safety: &Safety, hwnd: HWND) -> Result<Vec<u8>, ActionError> {
 pub fn click(
     safety: &Safety,
     hwnd: HWND,
-    x: i64,
-    y: i64,
-    button: &str,
+    (x, y): Point,
+    right: bool,
     double: bool,
 ) -> Result<String, ActionError> {
     prepare(safety, hwnd, true)?;
     let (sx, sy) = to_screen(hwnd, x, y)?;
     let (control, cx, cy) = control_at(hwnd, sx, sy)?;
     refuse_office_link(hwnd, control, sx, sy)?;
-    let (down, up, flag) = match button {
-        "left" => (
-            win32::WM_LBUTTONDOWN,
-            win32::WM_LBUTTONUP,
-            win32::MK_LBUTTON,
-        ),
-        "right" => (
-            win32::WM_RBUTTONDOWN,
-            win32::WM_RBUTTONUP,
-            win32::MK_RBUTTON,
-        ),
-        _ => {
-            return Err(ActionError::Other(
-                "button must be 'left' or 'right'".into(),
-            ));
-        }
+    let (button, down, up, flag) = if right {
+        let (down, up) = (win32::WM_RBUTTONDOWN, win32::WM_RBUTTONUP);
+        ("right", down, up, win32::MK_RBUTTON)
+    } else {
+        let (down, up) = (win32::WM_LBUTTONDOWN, win32::WM_LBUTTONUP);
+        ("left", down, up, win32::MK_LBUTTON)
     };
     let point = win32::make_lparam(cx, cy);
     let (sent, guard) = guarded_input(safety, hwnd, || -> Result<(), String> {
@@ -302,21 +292,15 @@ pub fn click(
 pub fn scroll(
     safety: &Safety,
     hwnd: HWND,
-    x: i64,
-    y: i64,
-    direction: &str,
+    (x, y): Point,
+    down: bool,
     amount: i64,
 ) -> Result<String, ActionError> {
     prepare(safety, hwnd, true)?;
-    if direction != "up" && direction != "down" {
-        return Err(ActionError::Other(
-            "direction must be 'up' or 'down'".into(),
-        ));
-    }
     let amount = amount.clamp(1, 50);
     let (sx, sy) = to_screen(hwnd, x, y)?;
     let (control, _, _) = control_at(hwnd, sx, sy)?;
-    let down = direction == "down";
+    let direction = if down { "down" } else { "up" };
     let (sent, guard) = guarded_input(safety, hwnd, || -> Result<(), String> {
         if is_text_field(control) {
             // text fields: scroll-bar messages (tested in Notepad)
@@ -775,8 +759,8 @@ mod tests {
         let safety = Safety::load(Path::new("no-such-config.json")).expect("no file = no rules");
         let desktop = unsafe { windows::Win32::UI::WindowsAndMessaging::GetDesktopWindow() };
         for result in [
-            click(&safety, desktop, 1, 1, "left", false),
-            scroll(&safety, desktop, 1, 1, "down", 3),
+            click(&safety, desktop, (1, 1), false, false),
+            scroll(&safety, desktop, (1, 1), true, 3),
         ] {
             assert!(matches!(result, Err(ActionError::NotAllowed(_))));
         }

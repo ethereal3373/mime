@@ -211,7 +211,7 @@ mod tests {
         make(&Change::Add(List::Apps, notes.clone())).unwrap(); // twice: still one
         make(&Change::Add(List::Folders, place.game())).unwrap();
         make(&Change::Preview("at_start")).unwrap();
-        assert_eq!(safety.rule_count(), 1);
+        assert_eq!(safety.settings().rules.len(), 1);
         assert!(
             safety
                 .settings()
@@ -236,7 +236,7 @@ mod tests {
 
         make(&Change::Remove(List::Apps, notes)).unwrap();
         make(&Change::Remove(List::Folders, place.game())).unwrap();
-        assert!(safety.rule_count() == 0 && safety.settings().projects.is_empty());
+        assert!(safety.settings().rules.is_empty() && safety.settings().projects.is_empty());
         assert!(!place.0.join("config.json.new").exists());
     }
 
@@ -323,19 +323,19 @@ mod tests {
         assert_eq!(result, Err(CHANGED_ELSEWHERE.into()));
         assert_eq!(place.now(), sneaked, "the file is left alone");
         assert!(
-            safety.rule_count() == 0 && safety.settings().projects.is_empty(),
+            safety.settings().rules.is_empty() && safety.settings().projects.is_empty(),
             "and nothing of it counts"
         );
 
         // This session's server takes over from another one: the file is read
         // again, and what is new is named, as at every start.
         safety.reload();
-        assert_eq!(safety.rule_count(), 1);
+        assert_eq!(safety.settings().rules.len(), 1);
         assert_eq!(safety.new_rules_since_last_start(true), ["mspaint.exe"]);
         // Now it can't be read: then nothing is allowed.
         std::fs::write(place.file(), "{ half").unwrap();
         safety.reload();
-        assert!(safety.rule_count() == 0 && safety.settings().unreadable.is_some());
+        assert!(safety.settings().rules.is_empty() && safety.settings().unreadable.is_some());
         assert!(change(&safety, &programs, &Change::Preview("at_start")).is_err());
     }
 

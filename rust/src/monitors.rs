@@ -179,6 +179,13 @@ fn monitor_of(rect: (i32, i32, i32, i32)) -> Option<Monitor> {
 
 // --- the state file -------------------------------------
 
+/// The windows that are on the agent's screen now (their numbers).
+pub fn moved_windows(path: &Path) -> Vec<i64> {
+    let windows = windows_of(&read_state(path));
+    let numbers = windows.iter().filter_map(|entry| entry["hwnd"].as_i64());
+    numbers.collect()
+}
+
 fn read_state(path: &Path) -> Value {
     std::fs::read_to_string(path)
         .ok()

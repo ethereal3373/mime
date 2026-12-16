@@ -174,14 +174,11 @@ fn listen(safety: Arc<Safety>, ready: mpsc::Sender<u32>) {
         shortcuts.of(For::Allow),
         shortcuts.of(For::Preview)
     );
-    *safety
-        .hotkey_status
-        .lock()
-        .unwrap_or_else(|p| p.into_inner()) = if problems.is_empty() {
+    safety.set_hotkey_status(if problems.is_empty() {
         all
     } else {
         problems.join("; ")
-    };
+    });
     if !works[For::Stop as usize - 1] {
         // Without a working stop key the tool must not act at all.
         safety.refuse_everything();
