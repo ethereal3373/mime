@@ -195,11 +195,18 @@ def bring_to_front(window):
     """Only for tests that need a window really in front. Windows allows that only to the
     program in front, so for a moment this thread shares its input with that one."""
     user32, mine = win32.user32, win32.kernel32.GetCurrentThreadId()
-    front = win32.thread_and_process(user32.GetForegroundWindow())[0]
-    user32.AttachThreadInput(mine, front, True)
-    user32.SetForegroundWindow(window)
-    user32.AttachThreadInput(mine, front, False)
+
+    def is_in_front():
+        now = user32.GetForegroundWindow()               # (None for a moment after the last one was closed)
+        if now != window:
+            front = win32.thread_and_process(now)[0] if now else 0
+            user32.AttachThreadInput(mine, front, True)
+            user32.SetForegroundWindow(window)
+            user32.AttachThreadInput(mine, front, False)
+        return user32.GetForegroundWindow() == window
+    in_front = wait_until(is_in_front, 5)
     time.sleep(0.2)
+    return in_front and user32.GetForegroundWindow() == window
 
 
 def cursor_position():

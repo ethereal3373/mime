@@ -139,8 +139,8 @@ def allow_key(check):
         threads = server.threads_of(server.process_tree(mime.process.pid))
 
         def press(window):
-            server.bring_to_front(window)
-            assert win32.user32.GetForegroundWindow() == window, "the test window isn't in front"
+            if not server.bring_to_front(window):
+                raise RuntimeError("the test window can't be brought to the front")
             for thread in threads:
                 win32.user32.PostThreadMessageW(thread, win32.WM_HOTKEY, 2, 0)
             time.sleep(0.3)
