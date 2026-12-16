@@ -29,11 +29,10 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::Variant::{VARIANT, VariantClear};
 use windows::Win32::UI::Accessibility::AccessibleObjectFromWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    IsWindowEnabled, MAPVK_VK_TO_VSC, MapVirtualKeyW,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::core::{BSTR, GUID, Interface, PCWSTR};
 
+use crate::keys::{self, Move};
 use crate::win32;
 
 pub const WORD_PAGE: &str = "_WwG";
@@ -42,8 +41,6 @@ pub const EXCEL_GRID: &str = "EXCEL7";
 pub const EXCEL_EDITOR: &str = "EXCEL6";
 pub const EXCEL_MAIN: &str = "XLMAIN";
 const WM_CHAR: u32 = 0x0102;
-pub const VK_RETURN: u32 = 0x0D;
-pub const VK_TAB: u32 = 0x09;
 
 /// Word or Excel could not do it (busy, a pop-up open, ...). The text is
 /// meant for the agent.
@@ -96,29 +93,16 @@ fn is_cell_editor(control: Option<HWND>) -> bool {
 
 // --- Excel: window messages ----------------------------------------------------------
 
-fn post_key(hwnd: HWND, vk: u32) {
-    let scan = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) } as isize;
-    let _ = win32::post_message(hwnd, win32::WM_KEYDOWN, vk as usize, 1 | (scan << 16));
-    let _ = win32::post_message(
-        hwnd,
-        win32::WM_KEYUP,
-        vk as usize,
-        1 | (scan << 16) | (3 << 30),
-    );
-}
-
 /// Send Enter/Tab to the cell editor if a cell is being edited (else to the grid).
 fn excel_finish(top: HWND, grid: HWND, vk: u32) {
     sleep(Duration::from_millis(250)); // let Excel handle the characters first
-    let control = keyboard_control(top);
-    post_key(
-        if is_cell_editor(control) {
-            control.unwrap()
-        } else {
-            grid
-        },
-        vk,
-    );
+    let control = match keyboard_control(top) {
+        Some(editor) if is_cell_editor(Some(editor)) => editor,
+        _ => grid,
+    };
+    // (if the program is gone, the next question to it says so)
+    let _ = keys::post(control, vk, Move::Down);
+    let _ = keys::post(control, vk, Move::Up);
     sleep(Duration::from_millis(250));
 }
 
@@ -131,7 +115,7 @@ pub fn excel_type(top: HWND, grid: HWND, text: &str) -> Result<(), OfficeError> 
     let mut pending = false; // characters typed since the last Enter/Tab
     for ch in text.chars() {
         if ch == '\n' || ch == '\t' {
-            excel_finish(top, grid, if ch == '\n' { VK_RETURN } else { VK_TAB });
+            excel_finish(top, grid, if ch == '\n' { keys::ENTER } else { keys::TAB });
             pending = false;
         } else {
             let _ = win32::post_message(grid, WM_CHAR, ch as usize, 1);
@@ -140,7 +124,7 @@ pub fn excel_type(top: HWND, grid: HWND, text: &str) -> Result<(), OfficeError> 
         }
     }
     if pending {
-        excel_finish(top, grid, VK_RETURN);
+        excel_finish(top, grid, keys::ENTER);
     }
     sleep(Duration::from_millis(200));
     if is_cell_editor(keyboard_control(top)) {

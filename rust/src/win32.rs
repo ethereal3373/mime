@@ -153,14 +153,7 @@ pub fn child_windows(parent: HWND) -> Vec<HWND> {
 // --- for actions ------------------------------------------------
 
 pub const WM_VSCROLL: u32 = 0x0115;
-pub const WM_LBUTTONDOWN: u32 = 0x0201;
-pub const WM_LBUTTONUP: u32 = 0x0202;
-pub const WM_LBUTTONDBLCLK: u32 = 0x0203;
-pub const WM_RBUTTONDOWN: u32 = 0x0204;
-pub const WM_RBUTTONUP: u32 = 0x0205;
 pub const WM_MOUSEWHEEL: u32 = 0x020A;
-pub const MK_LBUTTON: usize = 0x0001;
-pub const MK_RBUTTON: usize = 0x0002;
 pub const SB_LINEUP: usize = 0;
 pub const SB_LINEDOWN: usize = 1;
 pub const WHEEL_DELTA: i32 = 120;
@@ -310,7 +303,7 @@ pub const WM_GETTEXTLENGTH: u32 = 0x000E;
 pub const WM_KEYDOWN: u32 = 0x0100;
 pub const WM_KEYUP: u32 = 0x0101;
 pub const EM_SETSEL: u32 = 0x00B1;
-pub const EM_REPLACESEL: u32 = 0x00C2;
+const EM_REPLACESEL: u32 = 0x00C2;
 
 /// SendMessage with a time limit (2 s), so a frozen app can't freeze Mime.
 /// The window's answer, or None if it didn't answer in time.
@@ -328,6 +321,14 @@ pub fn send_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> O
         )
     };
     (ok.0 != 0).then_some(result)
+}
+
+/// Put text into a text field at its cursor, as if it was pasted. False: the program
+/// didn't answer in time.
+pub fn insert_text(field: HWND, text: &str) -> bool {
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    // (the text lives until the program has answered; Windows copies it over)
+    send_message(field, EM_REPLACESEL, 1, wide.as_ptr() as isize).is_some()
 }
 
 /// Does the window react at all? One that is stuck (or very busy) would keep

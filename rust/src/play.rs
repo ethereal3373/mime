@@ -10,21 +10,17 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::HWND;
-use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyboardState, MAPVK_VK_TO_VSC, MapVirtualKeyW, SetActiveWindow, SetFocus, SetKeyboardState,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    MSG, PM_NOREMOVE, PeekMessageW, SW_SHOWNOACTIVATE, ShowWindowAsync,
-};
+use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, ShowWindowAsync};
 
 use crate::actions;
 use crate::guard;
 use crate::handed;
 use crate::hidden::Desktop;
+use crate::keys::{self, KeyTable, LEFT, MouseButton, Move};
 use crate::mcp::Answer;
 use crate::picture;
 use crate::projects;
+use crate::request::Point;
 use crate::safety::{self, Safety};
 use crate::win32;
 
@@ -113,50 +109,9 @@ const REPEAT_EVERY: Duration = Duration::from_millis(33);
 const MOUSE_EVERY: Duration = Duration::from_millis(16);
 pub const LONGEST: f64 = 10.0;
 
-const VK_LBUTTON: u8 = 0x01;
-const VK_RBUTTON: u8 = 0x02;
 const WM_CHAR: u32 = 0x0102;
 const WM_MOUSEMOVE: u32 = 0x0200;
 const CHROMIUM_PAGE: &str = "Chrome_RenderWidgetHostHWND";
-
-/// The key table of the program that owns a window, shared with this thread for
-/// as long as this exists. Many programs also ask Windows "is this key down
-/// now?"; the answer comes from this table. Only that program sees the change,
-/// and at the end every key is up again.
-struct KeyTable {
-    ours: u32,
-    theirs: u32,
-}
-
-impl KeyTable {
-    fn share(hwnd: HWND) -> Result<KeyTable, String> {
-        let (ours, theirs) = (unsafe { GetCurrentThreadId() }, win32::thread_id(hwnd));
-        // AttachThreadInput needs our thread to have a message queue; this creates one.
-        let mut message = MSG::default();
-        let _ = unsafe { PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE) };
-        if !unsafe { AttachThreadInput(ours, theirs, true) }.as_bool() {
-            return Err(
-                "Windows did not let Mime share the program's key table (it may just have closed)."
-                    .into(),
-            );
-        }
-        Ok(KeyTable { ours, theirs })
-    }
-
-    fn set(&self, key: u8, down: bool) {
-        let mut keys = [0u8; 256];
-        if unsafe { GetKeyboardState(&mut keys) }.is_ok() {
-            keys[key as usize] = if down { 0x80 } else { 0 };
-            let _ = unsafe { SetKeyboardState(&keys) };
-        }
-    }
-}
-
-impl Drop for KeyTable {
-    fn drop(&mut self) {
-        let _ = unsafe { AttachThreadInput(self.ours, self.theirs, false) };
-    }
-}
 
 /// Make the window the active one inside its own program, so one of its controls
 /// gets the keys. Needed for a second program, and after a minimized window was
@@ -168,13 +123,12 @@ fn activate(hwnd: HWND) -> Result<(), String> {
     if active && win32::focus_of_thread(thread).is_some() {
         return Ok(());
     }
-    {
-        let _table = KeyTable::share(hwnd)?;
-        let _ = unsafe { SetActiveWindow(hwnd) };
-        if win32::focus_of_thread(thread).is_none() {
-            let _ = unsafe { SetFocus(Some(hwnd)) };
-        }
+    let table = KeyTable::share(hwnd)?;
+    table.activate(hwnd);
+    if win32::focus_of_thread(thread).is_none() {
+        table.focus(hwnd);
     }
+    drop(table);
     sleep(Duration::from_millis(50)); // some programs now choose the control themselves
     Ok(())
 }
@@ -235,12 +189,12 @@ fn hold(
 }
 
 /// Window pixels -> screen pixels, refusing points outside the window.
-fn to_screen(hwnd: HWND, (x, y): (i64, i64)) -> Result<(i32, i32), String> {
+fn to_screen(hwnd: HWND, (x, y): Point) -> Result<(i32, i32), String> {
     actions::to_screen(hwnd, x, y).map_err(|error| error.text())
 }
 
 /// The control that gets the mouse at a point: (control, x and y inside it).
-fn control_at(hwnd: HWND, point: (i64, i64)) -> Result<(HWND, i32, i32), String> {
+fn control_at(hwnd: HWND, point: Point) -> Result<(HWND, i32, i32), String> {
     let (sx, sy) = to_screen(hwnd, point)?;
     Ok(win32::deepest_child_at(hwnd, sx, sy))
 }
@@ -257,79 +211,56 @@ fn key_target(hwnd: HWND) -> HWND {
     .unwrap_or(hwnd)
 }
 
+/// Press and let go a mouse button. `down`: the message for it.
 fn press_button(
     safety: &Safety,
     hwnd: HWND,
     (control, x, y): (HWND, i32, i32),
-    right: bool,
-    down_message: u32,
+    button: &MouseButton,
+    down: u32,
 ) -> Result<(), String> {
-    let (up_message, flag, key) = if right {
-        (win32::WM_RBUTTONUP, win32::MK_RBUTTON, VK_RBUTTON)
-    } else {
-        (win32::WM_LBUTTONUP, win32::MK_LBUTTON, VK_LBUTTON)
-    };
     let place = win32::make_lparam(x, y);
     let table = KeyTable::share(hwnd)?;
-    table.set(key, true);
-    let result = win32::post_message(control, down_message, flag, place)
-        .and_then(|_| hold(safety, hwnd, SHORT_PRESS, |_| ()));
-    table.set(key, false);
-    let up = win32::post_message(control, up_message, 0, place);
+    table.set(button.key, true);
+    let result = win32::post_message(control, down, button.flag, place)
+        .and_then(|()| hold(safety, hwnd, SHORT_PRESS, |_| ()));
+    table.set(button.key, false);
+    let up = win32::post_message(control, button.up, 0, place);
     sleep(Duration::from_millis(50)); // the program sees it go up before anything else happens
-    result?;
-    up
+    result.and(up)
 }
 
 pub fn click(
     safety: &Safety,
     desktop: &Desktop,
     hwnd: HWND,
-    point: (i64, i64),
+    point: Point,
     right: bool,
     double: bool,
 ) -> Result<Answer, String> {
+    let button = MouseButton::choose(right);
     guarded(safety, desktop, hwnd, |hwnd| {
         let spot = control_at(hwnd, point)?;
         win32::post_message(spot.0, WM_MOUSEMOVE, 0, win32::make_lparam(spot.1, spot.2))?;
-        press_button(
-            safety,
-            hwnd,
-            spot,
-            right,
-            if right {
-                win32::WM_RBUTTONDOWN
-            } else {
-                win32::WM_LBUTTONDOWN
-            },
-        )?;
+        press_button(safety, hwnd, spot, button, button.down)?;
         if double {
             // Windows sends the special message only to controls that ask for it.
-            let message = match (win32::wants_double_clicks(spot.0), right) {
-                (true, true) => WM_RBUTTONDBLCLK,
-                (true, false) => win32::WM_LBUTTONDBLCLK,
-                (false, true) => win32::WM_RBUTTONDOWN,
-                (false, false) => win32::WM_LBUTTONDOWN,
-            };
-            press_button(safety, hwnd, spot, right, message)?;
+            let special = win32::wants_double_clicks(spot.0);
+            let second = if special { button.double } else { button.down };
+            press_button(safety, hwnd, spot, button, second)?;
         }
         sleep(SHORT_PRESS);
-        let what = format!(
-            "{}{} click",
-            if double { "double " } else { "" },
-            if right { "right" } else { "left" }
-        );
-        Ok(format!("{what} sent at ({}, {}).", point.0, point.1))
+        let (double, (x, y)) = (if double { "double " } else { "" }, point);
+        Ok(format!("{double}{} click sent at ({x}, {y}).", button.name))
     })
 }
-const WM_RBUTTONDBLCLK: u32 = 0x0206;
 
 /// The mouse is at a point now (no button down).
 pub fn move_mouse(
     safety: &Safety,
     desktop: &Desktop,
     hwnd: HWND,
-    point: (i64, i64),
+    point: Point,
 ) -> Result<Answer, String> {
     guarded(safety, desktop, hwnd, |hwnd| {
         let (control, x, y) = control_at(hwnd, point)?;
@@ -347,68 +278,48 @@ pub fn drag(
     safety: &Safety,
     desktop: &Desktop,
     hwnd: HWND,
-    from: (i64, i64),
-    to: (i64, i64),
+    from: Point,
+    to: Point,
     right: bool,
     seconds: f64,
 ) -> Result<Answer, String> {
-    let time = duration(seconds)?;
+    let (time, button) = (duration(seconds)?, MouseButton::choose(right));
     guarded(safety, desktop, hwnd, |hwnd| {
-        let (start_x, start_y) = to_screen(hwnd, from)?;
-        let (end_x, end_y) = to_screen(hwnd, to)?;
+        let (start, end) = (to_screen(hwnd, from)?, to_screen(hwnd, to)?);
         // As with a real mouse, the control that got the button gets the whole drag.
-        let (control, x, y) = win32::deepest_child_at(hwnd, start_x, start_y);
-        let (down, up, flag, key) = if right {
-            (
-                win32::WM_RBUTTONDOWN,
-                win32::WM_RBUTTONUP,
-                win32::MK_RBUTTON,
-                VK_RBUTTON,
-            )
-        } else {
-            (
-                win32::WM_LBUTTONDOWN,
-                win32::WM_LBUTTONUP,
-                win32::MK_LBUTTON,
-                VK_LBUTTON,
-            )
-        };
-        let at = |part: f64| {
-            let way = |length: i32| (length as f64 * part).round() as i32;
-            win32::make_lparam(x + way(end_x - start_x), y + way(end_y - start_y))
+        let (control, x, y) = win32::deepest_child_at(hwnd, start.0, start.1);
+        let move_to = |part: f64, flag: usize| {
+            let way = |length: i32| (f64::from(length) * part).round() as i32;
+            let place = win32::make_lparam(x + way(end.0 - start.0), y + way(end.1 - start.1));
+            win32::post_message(control, WM_MOUSEMOVE, flag, place).map(|()| place)
         };
         let table = KeyTable::share(hwnd)?;
-        win32::post_message(control, WM_MOUSEMOVE, 0, at(0.0))?;
-        table.set(key, true);
-        win32::post_message(control, down, flag, at(0.0))?;
+        let place = move_to(0.0, 0)?;
+        table.set(button.key, true);
+        win32::post_message(control, button.down, button.flag, place)?;
         let mut last = Duration::ZERO;
-        let result = hold(safety, hwnd, SHORT_PRESS, |_| ()).and_then(|_| {
-            hold(safety, hwnd, time, |elapsed| {
-                if elapsed - last >= MOUSE_EVERY {
-                    last = elapsed;
-                    let _ = win32::post_message(
-                        control,
-                        WM_MOUSEMOVE,
-                        flag,
-                        at((elapsed.as_secs_f64() / time.as_secs_f64()).min(1.0)),
-                    );
-                }
-            })
-        });
-        let _ = win32::post_message(control, WM_MOUSEMOVE, flag, at(1.0));
+        let on_the_way = |elapsed: Duration| {
+            if elapsed - last >= MOUSE_EVERY {
+                last = elapsed;
+                let part = elapsed.as_secs_f64() / time.as_secs_f64();
+                let _ = move_to(part.min(1.0), button.flag);
+            }
+        };
+        let result = hold(safety, hwnd, SHORT_PRESS, |_| ())
+            .and_then(|()| hold(safety, hwnd, time, on_the_way));
+        // Whatever happened, the button goes up again.
+        let place = move_to(1.0, button.flag);
         sleep(SHORT_PRESS);
-        table.set(key, false);
-        let _ = win32::post_message(control, up, 0, at(1.0));
+        table.set(button.key, false);
+        if let Ok(place) = place {
+            let _ = win32::post_message(control, button.up, 0, place);
+        }
         drop(table);
         result?;
         sleep(SHORT_PRESS);
+        let name = button.name;
         Ok(format!(
-            "Dragged from ({}, {}) to ({}, {}) with the {} button, in {seconds} seconds.",
-            from.0,
-            from.1,
-            to.0,
-            to.1,
-            if right { "right" } else { "left" }
+            "Dragged from {from:?} to {to:?} with the {name} button, in {seconds} seconds."
         ))
     })
 }
@@ -418,7 +329,7 @@ pub fn scroll(
     safety: &Safety,
     desktop: &Desktop,
     hwnd: HWND,
-    point: (i64, i64),
+    point: Point,
     down: bool,
     amount: i64,
 ) -> Result<Answer, String> {
@@ -459,31 +370,25 @@ fn duration(seconds: f64) -> Result<Duration, String> {
 }
 
 /// "ctrl+s", "right+space" -> the keys' numbers, Ctrl and Shift first.
-fn key_codes(keys: &str) -> Result<Vec<u32>, String> {
+fn key_codes(names: &str) -> Result<Vec<u32>, String> {
+    let (mut names, last) = keys::split(names).ok_or("no keys given")?;
+    names.push(last);
     let mut codes: Vec<u32> = Vec::new();
-    for name in keys
-        .split('+')
-        .map(|part| part.trim().to_lowercase())
-        .filter(|part| !part.is_empty())
-    {
+    for name in names {
         let code = match name.as_str() {
-            "shift" => 0x10,
-            "ctrl" | "control" => 0x11,
+            "shift" => keys::SHIFT,
+            "ctrl" | "control" => keys::CONTROL,
             "alt" | "win" | "windows" | "meta" => {
                 return Err(format!("'{name}' is not possible in the background."));
             }
-            _ => actions::key_code(&name).ok_or_else(|| format!("unknown key '{name}'"))?,
+            _ => keys::code(&name).ok_or_else(|| format!("unknown key '{name}'"))?,
         };
         if !codes.contains(&code) {
             codes.push(code);
         }
     }
-    codes.sort_by_key(|code| !matches!(code, 0x10 | 0x11)); // (the others keep their order)
-    if codes.is_empty() {
-        Err("no keys given".into())
-    } else {
-        Ok(codes)
-    }
+    codes.sort_by_key(|code| ![keys::SHIFT, keys::CONTROL].contains(code)); // (the others keep their order)
+    Ok(codes)
 }
 
 /// Press keys together, hold them for a while, let go (the last one first).
@@ -494,50 +399,25 @@ fn press(
     codes: &[u32],
     time: Duration,
 ) -> Result<(), String> {
-    let details = |code: u32| {
-        let scan = unsafe { MapVirtualKeyW(code, MAPVK_VK_TO_VSC) };
-        1 | (scan << 16)
-            | if actions::EXTENDED_KEYS.contains(&code) {
-                1 << 24
-            } else {
-                0
-            }
-    };
     let table = KeyTable::share(hwnd)?;
     let mut result = Ok(());
     for &code in codes {
-        table.set(code as u8, true);
-        result = result.and(win32::post_message(
-            target,
-            win32::WM_KEYDOWN,
-            code as usize,
-            details(code) as isize,
-        ));
+        table.set(code, true);
+        result = result.and(keys::post(target, code, Move::Down));
     }
     // On a real keyboard the last key repeats while it is held.
-    let last = *codes.last().expect("at least one key");
-    let mut repeated = REPEAT_AFTER;
-    result = result.and_then(|_| {
-        hold(safety, hwnd, time, |elapsed| {
-            if elapsed >= repeated {
-                repeated += REPEAT_EVERY;
-                let _ = win32::post_message(
-                    target,
-                    win32::WM_KEYDOWN,
-                    last as usize,
-                    (details(last) | 1 << 30) as isize,
-                );
-            }
-        })
-    });
+    let mut next = REPEAT_AFTER;
+    let repeat = |elapsed: Duration| {
+        if let (true, Some(&last)) = (elapsed >= next, codes.last()) {
+            next += REPEAT_EVERY;
+            let _ = keys::post(target, last, Move::Again);
+        }
+    };
+    let result = result.and_then(|()| hold(safety, hwnd, time, repeat));
+    // Whatever happened, they go up again.
     for &code in codes.iter().rev() {
-        table.set(code as u8, false);
-        let _ = win32::post_message(
-            target,
-            win32::WM_KEYUP,
-            code as usize,
-            (details(code) | 1 << 30 | 1 << 31) as isize,
-        );
+        table.set(code, false);
+        let _ = keys::post(target, code, Move::Up);
     }
     sleep(Duration::from_millis(50)); // still sharing: the program sees them go up
     result
@@ -548,11 +428,11 @@ pub fn keys(
     safety: &Safety,
     desktop: &Desktop,
     hwnd: HWND,
-    keys: &str,
-    point: Option<(i64, i64)>,
+    names: &str,
+    point: Option<Point>,
     seconds: Option<f64>,
 ) -> Result<Answer, String> {
-    let codes = key_codes(keys)?;
+    let codes = key_codes(names)?;
     let time = seconds.map_or(Ok(SHORT_PRESS), duration)?;
     guarded(safety, desktop, hwnd, |hwnd| {
         let target = match point {
@@ -561,8 +441,8 @@ pub fn keys(
         };
         press(safety, hwnd, target, &codes, time)?;
         Ok(match seconds {
-            Some(seconds) => format!("Held {keys} for {seconds} seconds."),
-            None => format!("Pressed {keys}."),
+            Some(seconds) => format!("Held {names} for {seconds} seconds."),
+            None => format!("Pressed {names}."),
         })
     })
 }
@@ -573,29 +453,42 @@ pub fn type_text(
     desktop: &Desktop,
     hwnd: HWND,
     text: &str,
-    point: Option<(i64, i64)>,
+    point: Option<Point>,
     replace_all: bool,
 ) -> Result<Answer, String> {
     guarded(safety, desktop, hwnd, |hwnd| {
         if let Some(point) = point {
-            press_button(
-                safety,
-                hwnd,
-                control_at(hwnd, point)?,
-                false,
-                win32::WM_LBUTTONDOWN,
-            )?; // puts the cursor there
+            let spot = control_at(hwnd, point)?;
+            press_button(safety, hwnd, spot, &LEFT, LEFT.down)?; // puts the cursor there
             sleep(SHORT_PRESS);
         }
         let target = key_target(hwnd);
         if replace_all {
-            press(safety, hwnd, target, &[0x11, 'A' as u32], SHORT_PRESS)?; // Ctrl+A: what is typed replaces it
+            press(
+                safety,
+                hwnd,
+                target,
+                &[keys::CONTROL, u32::from(b'A')],
+                SHORT_PRESS,
+            )?; // Ctrl+A: what is typed replaces it
         }
         let text = text.replace("\r\n", "\n");
         for (count, unit) in text.encode_utf16().enumerate() {
             match unit {
-                0x0A => press(safety, hwnd, target, &[0x0D], Duration::from_millis(30))?, // a new line: Enter
-                0x09 => press(safety, hwnd, target, &[0x09], Duration::from_millis(30))?, // Tab
+                0x0A => press(
+                    safety,
+                    hwnd,
+                    target,
+                    &[keys::ENTER],
+                    Duration::from_millis(30),
+                )?, // a new line: Enter
+                0x09 => press(
+                    safety,
+                    hwnd,
+                    target,
+                    &[keys::TAB],
+                    Duration::from_millis(30),
+                )?, // Tab
                 _ => win32::post_message(target, WM_CHAR, unit as usize, 1)?,
             }
             if count % 50 == 49 {

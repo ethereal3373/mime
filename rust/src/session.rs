@@ -31,6 +31,7 @@ use crate::record;
 use crate::request::{Action, Request, Start};
 use crate::safety::{self, Safety};
 use crate::shortcuts::{self, For};
+use crate::typing;
 use crate::updates;
 use crate::wait;
 use crate::win32;
@@ -292,8 +293,8 @@ impl Session {
                 text,
                 at,
                 replace_all,
-            } => actions::type_text(safety, hwnd, text, *at, *replace_all)?,
-            Action::PressKeys { keys, at } => actions::press_keys(safety, hwnd, keys, *at)?,
+            } => typing::type_text(safety, hwnd, text, *at, *replace_all)?,
+            Action::PressKeys { keys, at } => typing::press_keys(safety, hwnd, keys, *at)?,
             Action::Scroll { at, down, amount } => {
                 actions::scroll(safety, hwnd, *at, *down, *amount)?
             }

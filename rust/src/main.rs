@@ -24,7 +24,9 @@
 //!
 //! | Doing things       |                                                        |
 //! |--------------------|--------------------------------------------------------|
-//! | actions, office    | in the user's windows; Word and Excel                  |
+//! | actions, typing    | in the user's windows                                  |
+//! | office             | Word and Excel, which need their own ways              |
+//! | keys               | keys and mouse buttons as Windows' messages know them  |
 //! | monitors           | to the agent's own screen and back                     |
 //! | hidden, programs   | the invisible desktop, and the programs on it          |
 //! | play               | pictures and input there                               |
@@ -52,6 +54,7 @@ mod handed;
 mod hidden;
 mod history;
 mod hotkeys;
+mod keys;
 mod look;
 mod mcp;
 mod monitors;
@@ -71,6 +74,7 @@ mod session;
 mod settings;
 mod settings_window;
 mod shortcuts;
+mod typing;
 mod updates;
 mod wait;
 mod win32;
