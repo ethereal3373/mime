@@ -6,6 +6,9 @@ Windows hides what is typed into it from every program with normal rights, so al
 from Mime's guard. On a PC that is rarely so (Task Manager, for example).
 
     python tools/as_normal_user.py python tools/with_normal_window_in_front.py cargo test
+
+With --front-for-all as the first word, the program may bring other windows to the
+front, which Windows otherwise forbids (it changes a setting of that computer).
 """
 
 import ctypes
@@ -28,7 +31,11 @@ for _ in range(20):
     if user32.GetForegroundWindow() == front:
         break
 print("a normal window is in front:", user32.GetForegroundWindow() == front, flush=True)
-program = subprocess.Popen(sys.argv[1:])
+command = sys.argv[1:]
+if command[0] == "--front-for-all":
+    command = command[1:]
+    user32.SystemParametersInfoW(0x2001, 0, None, 0)         # SPI_SETFOREGROUNDLOCKTIMEOUT: none
+program = subprocess.Popen(command)
 while program.poll() is None:
     window.update()
     time.sleep(0.02)
