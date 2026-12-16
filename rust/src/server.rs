@@ -566,7 +566,7 @@ fn do_call(
             }),
             "wait_for_change" | "record_window" => {
                 preview::follow(program);
-                let take = || desktop.run(move || picture::comparable_pixels(win32::window_of(window_id))).ok().flatten();
+                let take = || desktop.run(move || picture::pixels_of(win32::window_of(window_id))).ok().flatten();
                 let check = || play::prepare(safety, hwnd);
                 let window = wait::Window { hwnd, hidden: true, check: &check, family: &family, take: &take };
                 if name == "record_window" {
@@ -642,7 +642,7 @@ fn do_call(
             Answer::Image(png)
         }),
         "wait_for_change" | "record_window" => {
-            let take = || picture::comparable_pixels(hwnd);
+            let take = || picture::pixels_of(hwnd);
             let check = || actions::prepare(safety, hwnd, false).map_err(|error| error.text());
             let window = wait::Window {
                 hwnd,

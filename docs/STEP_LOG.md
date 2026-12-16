@@ -3487,3 +3487,21 @@ Resume. It shows no change of a shortcut key and no window that got another size
 shortcut keys have 24 automatic checks; there, no key is really pressed.)
 
 **Published as 1.5.0 on 2026-12-15,** after the user's yes. The file was downloaded again from GitHub: it is exactly the tested one.
+
+## From "it works" to professional work (from 2026-12-16)
+
+**Why (the user's wish):** the project was written by an AI in eleven days, and the user wants the typical flaws of such projects gone, not covered up.
+I measured Mime against what experienced programmers look for. No new features until the list is done. What I found first:
+the test run on GitHub couldn't fail, Rust's standard checkers had never run, the old Python version was still there, and several
+safety rules were only tested in that old version.
+
+### Pictures that were cut off, and nobody noticed
+
+**Found while rewriting the tests:** `wait_for_change` said that a window had changed although nothing had, 25 times out of 25. Windows' way
+of taking a full picture copies the window *while* its program draws it. More than half of the pictures of a long text were cut off somewhere.
+Mime knew the problem, and took pictures until two in a row were the same. But the cut-off ones often come in pairs.
+
+**Now** Mime takes a second, plain copy of the window, which is always complete but blank where DirectX draws. Where both agree, the
+picture is proven complete. **Measured again:** 0 wrong out of 12, and 120 pictures in a row were exactly the same. One takes about 23 ms.
+
+**What I learned from it:** the old remedy had been tested, with luck. A test that passes is no proof that the cause was understood.

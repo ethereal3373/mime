@@ -1,16 +1,17 @@
-//! picture.rs - a window's picture as PNG bytes (like capture_pixels and
-//! encode_png in mime/actions.py). Kept in memory only, never saved to disk
-//! (the one exception: handed.rs).
+//! picture.rs - a window's picture, as pixels and as PNG bytes. Kept in memory only,
+//! never saved to disk (the one exception: handed.rs).
 //!
 //! PrintWindow asks the window to draw itself into a picture of its own, so
 //! it works even when other windows cover it, and the screen isn't touched.
 
+use std::time::{Duration, Instant};
+
 use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC,
-    CreateSolidBrush, DIB_RGB_COLORS, DeleteDC, DeleteObject, FillRect, GetDC, GetDIBits, HALFTONE,
-    HBITMAP, HDC, ReleaseDC, SRCCOPY, SelectObject, SetBrushOrgEx, SetStretchBltMode, StretchBlt,
-    StretchDIBits,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
+    CreateSolidBrush, DCX_CACHE, DCX_WINDOW, DIB_RGB_COLORS, DeleteDC, DeleteObject, FillRect,
+    GetDC, GetDCEx, GetDIBits, HALFTONE, HBITMAP, HDC, HGDIOBJ, ReleaseDC, SRCCOPY, SelectObject,
+    SetBrushOrgEx, SetStretchBltMode, StretchBlt, StretchDIBits,
 };
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 
@@ -48,7 +49,269 @@ pub fn header_of(width: i32, height: i32) -> BITMAPINFO {
     }
 }
 
-/// Some windows in one small picture, for the preview.
+// --- a picture in memory that Windows can draw into ----------------------------------------------
+
+/// Windows gives everything back by itself when this goes out of use.
+struct Surface {
+    dc: HDC,
+    bitmap: HBITMAP,
+    /// What was selected before: Windows wants it back at the end.
+    old: HGDIOBJ,
+    width: i32,
+    height: i32,
+}
+
+impl Surface {
+    fn new(width: i32, height: i32) -> Option<Surface> {
+        if width <= 0 || height <= 0 {
+            return None;
+        }
+        // SAFETY: plain GDI calls with handles made right here. `drop` gives back what is
+        // kept, and a failure (a null handle) is checked before anything uses it.
+        unsafe {
+            let screen = GetDC(None);
+            let dc = CreateCompatibleDC(Some(screen));
+            let bitmap = CreateCompatibleBitmap(screen, width, height);
+            ReleaseDC(None, screen);
+            if dc.is_invalid() || bitmap.is_invalid() {
+                let _ = DeleteDC(dc);
+                let _ = DeleteObject(bitmap.into());
+                return None;
+            }
+            let old = SelectObject(dc, bitmap.into());
+            SetStretchBltMode(dc, HALFTONE); // smooth when shrinking
+            let _ = SetBrushOrgEx(dc, 0, 0, None); // (HALFTONE needs this after it)
+            Some(Surface {
+                dc,
+                bitmap,
+                old,
+                width,
+                height,
+            })
+        }
+    }
+
+    /// Its pixels: (blue, green, red, 0) each, the top row first.
+    fn pixels(&self) -> Vec<u8> {
+        let mut pixels = vec![0u8; self.width as usize * self.height as usize * 4];
+        // SAFETY: `pixels` has room for exactly what the header describes. GetDIBits wants
+        // the bitmap not to be selected meanwhile.
+        unsafe {
+            SelectObject(self.dc, self.old);
+            GetDIBits(
+                self.dc,
+                self.bitmap,
+                0,
+                self.height as u32,
+                Some(pixels.as_mut_ptr().cast()),
+                &mut header_of(self.width, self.height),
+                DIB_RGB_COLORS,
+            );
+            SelectObject(self.dc, self.bitmap.into());
+        }
+        let (all, _) = pixels.as_chunks_mut::<4>();
+        all.iter_mut().for_each(|pixel| pixel[3] = 0); // (Windows leaves anything in there)
+        pixels
+    }
+
+    /// Put pixels (as `pixels` gives them) into a place, stretched to its size.
+    fn put(&self, place: Place, pixels: &[u8], width: i32, height: i32) {
+        assert!(pixels.len() >= width as usize * height as usize * 4);
+        // SAFETY: `pixels` holds everything the header describes (checked above).
+        unsafe {
+            StretchDIBits(
+                self.dc,
+                place.x,
+                place.y,
+                place.width,
+                place.height,
+                0,
+                0,
+                width,
+                height,
+                Some(pixels.as_ptr().cast()),
+                &header_of(width, height),
+                DIB_RGB_COLORS,
+                SRCCOPY,
+            );
+        }
+    }
+
+    /// Copy all of another one into a place, stretched to its size.
+    fn put_surface(&self, place: Place, other: &Surface) {
+        // SAFETY: both stay alive during the call.
+        unsafe {
+            let _ = StretchBlt(
+                self.dc,
+                place.x,
+                place.y,
+                place.width,
+                place.height,
+                Some(other.dc),
+                0,
+                0,
+                other.width,
+                other.height,
+                SRCCOPY,
+            );
+        }
+    }
+
+    fn fill(&self, color: u32) {
+        let all = RECT {
+            left: 0,
+            top: 0,
+            right: self.width,
+            bottom: self.height,
+        };
+        // SAFETY: the brush is made and deleted right here.
+        unsafe {
+            let brush = CreateSolidBrush(COLORREF(color));
+            FillRect(self.dc, &all, brush);
+            let _ = DeleteObject(brush.into());
+        }
+    }
+}
+
+impl Drop for Surface {
+    fn drop(&mut self) {
+        // SAFETY: made in `new`, given back only here.
+        unsafe {
+            SelectObject(self.dc, self.old);
+            let _ = DeleteObject(self.bitmap.into());
+            let _ = DeleteDC(self.dc);
+        }
+    }
+}
+
+/// A part of a picture.
+#[derive(Clone, Copy)]
+struct Place {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
+// --- the picture of one window --------------------------------------------------------------------
+
+/// How often a picture is taken again until it is proven complete, and for how long.
+const PROOF_TRIES: usize = 8;
+const PROOF_TIME: Duration = Duration::from_millis(150);
+
+/// The window as it looks now. None if it doesn't react or can't be photographed.
+///
+/// Windows has two ways, each with a flaw:
+///   - PrintWindow with "full content" sees everything, but it copies the window WHILE
+///     the program draws it. Of a text box with 200 lines, more than half of the
+///     pictures were cut off somewhere (measured 2026-12-16), often twice at the same line.
+///   - A plain copy of the window is always complete, but it has no title bar, and it is
+///     blank where a program draws with DirectX.
+///
+/// So both are taken: where they agree, the picture is proven complete.
+fn photograph(hwnd: HWND) -> Option<Surface> {
+    let (left, top, right, bottom) = win32::window_rect(hwnd);
+    if !win32::reacts(hwnd) {
+        return None;
+    }
+    let (full, plain) = (
+        Surface::new(right - left, bottom - top)?,
+        Surface::new(right - left, bottom - top)?,
+    );
+    let (x, y, width, height) = win32::inside(hwnd);
+    let inside = Place {
+        x,
+        y,
+        width,
+        height,
+    };
+    let started = Instant::now();
+    for attempt in 1.. {
+        // SAFETY: draws the window into our own surface.
+        if !unsafe { PrintWindow(hwnd, full.dc, PW_RENDERFULLCONTENT) }.as_bool() {
+            return None;
+        }
+        if width < 1 || height < 1 || attempt == PROOF_TRIES || started.elapsed() > PROOF_TIME {
+            break;
+        }
+        copy_plainly(hwnd, &plain);
+        let pixels = plain.pixels();
+        if same_inside(&full.pixels(), &pixels, full.width, inside) {
+            break; // proven
+        }
+        if one_colour(&pixels, full.width, (x, y, x + width, y + height)) {
+            break; // drawn with DirectX: nothing to compare with
+        }
+    }
+    hand_over(hwnd, &full, inside);
+    Some(full)
+}
+
+/// Copy what Windows keeps of the window, without asking its program.
+fn copy_plainly(hwnd: HWND, to: &Surface) {
+    // SAFETY: the window's DC is given back right after the copy.
+    unsafe {
+        let window = GetDCEx(Some(hwnd), None, DCX_WINDOW | DCX_CACHE);
+        let _ = BitBlt(
+            to.dc,
+            0,
+            0,
+            to.width,
+            to.height,
+            Some(window),
+            0,
+            0,
+            SRCCOPY,
+        );
+        ReleaseDC(Some(hwnd), window);
+    }
+}
+
+/// Are two pictures of the same size equal inside the window's frame?
+fn same_inside(one: &[u8], other: &[u8], width: i32, inside: Place) -> bool {
+    (inside.y..inside.y + inside.height).all(|y| {
+        let at = |x: i32| (y * width + x) as usize * 4;
+        let row = at(inside.x)..at(inside.x + inside.width);
+        one.get(row.clone()) == other.get(row)
+    })
+}
+
+/// If the inside stayed blank and the program can hand over its picture
+/// (handed.rs), that one is put there.
+fn hand_over(hwnd: HWND, surface: &Surface, inside: Place) {
+    let pid = win32::process_id(hwnd);
+    let Place {
+        x,
+        y,
+        width,
+        height,
+    } = inside;
+    if width < 1 || height < 1 || !handed::is_ready(pid) {
+        return;
+    }
+    if one_colour(
+        &surface.pixels(),
+        surface.width,
+        (x, y, x + width, y + height),
+    ) && let Some(picture) = handed::ask(pid)
+    {
+        surface.put(inside, &picture.pixels, picture.width, picture.height);
+    }
+}
+
+/// True if this part of the picture (left, top, right, bottom) has a single colour.
+pub fn one_colour(pixels: &[u8], width: i32, part: (i32, i32, i32, i32)) -> bool {
+    let at = |x: i32, y: i32| {
+        let place = (y * width + x) as usize * 4;
+        pixels.get(place..place + 3)
+    };
+    let first = at(part.0, part.1);
+    (part.1..part.3).all(|y| (part.0..part.2).all(|x| at(x, y) == first))
+}
+
+// --- several windows, for the preview ---------------------------------------------------------------
+
+/// Some windows in one small picture.
 pub struct Frame {
     pub pixels: Vec<u8>,
     pub width: i32,
@@ -70,75 +333,26 @@ pub fn compose(windows: &[HWND], fit: (i32, i32), background: u32) -> Option<Fra
         .collect();
     let x = windows.iter().map(|(_, rect)| rect.0).min()?;
     let y = windows.iter().map(|(_, rect)| rect.1).min()?;
-    let (full_width, full_height) = (
-        windows.iter().map(|(_, rect)| rect.2).max()? - x,
-        windows.iter().map(|(_, rect)| rect.3).max()? - y,
-    );
+    let full_width = windows.iter().map(|(_, rect)| rect.2).max()? - x;
+    let full_height = windows.iter().map(|(_, rect)| rect.3).max()? - y;
     let scale = (fit.0 as f64 / full_width as f64)
         .min(fit.1 as f64 / full_height as f64)
         .min(1.0);
-    let small = |length: i32| ((length as f64 * scale) as i32).max(1);
-    let (width, height) = (small(full_width), small(full_height));
-    let mut pixels = vec![0u8; width as usize * height as usize * 4];
-    unsafe {
-        let screen = GetDC(None);
-        let (result, memory) = (
-            CreateCompatibleDC(Some(screen)),
-            CreateCompatibleDC(Some(screen)),
-        );
-        let result_bitmap = CreateCompatibleBitmap(screen, width, height);
-        let old_result = SelectObject(result, result_bitmap.into());
-        let brush = CreateSolidBrush(COLORREF(background));
-        FillRect(
-            result,
-            &RECT {
-                left: 0,
-                top: 0,
-                right: width,
-                bottom: height,
-            },
-            brush,
-        );
-        let _ = DeleteObject(brush.into());
-        SetStretchBltMode(result, HALFTONE); // smooth when shrinking
-        let _ = SetBrushOrgEx(result, 0, 0, None);
-        for &(hwnd, (left, top, right, bottom)) in windows.iter().rev() {
-            let bitmap = CreateCompatibleBitmap(screen, right - left, bottom - top);
-            let old = SelectObject(memory, bitmap.into());
-            if print(hwnd, memory, bitmap, right - left, bottom - top) {
-                let place = |length: i32| (length as f64 * scale) as i32;
-                let _ = StretchBlt(
-                    result,
-                    place(left - x),
-                    place(top - y),
-                    small(right - left),
-                    small(bottom - top),
-                    Some(memory),
-                    0,
-                    0,
-                    right - left,
-                    bottom - top,
-                    SRCCOPY,
-                );
-            }
-            SelectObject(memory, old);
-            let _ = DeleteObject(bitmap.into());
+    let scaled = |length: i32| (length as f64 * scale) as i32;
+    let result = Surface::new(scaled(full_width).max(1), scaled(full_height).max(1))?;
+    result.fill(background);
+    for &(hwnd, (left, top, ..)) in windows.iter().rev() {
+        if let Some(picture) = photograph(hwnd) {
+            let place = Place {
+                x: scaled(left - x),
+                y: scaled(top - y),
+                width: scaled(picture.width).max(1),
+                height: scaled(picture.height).max(1),
+            };
+            result.put_surface(place, &picture);
         }
-        SelectObject(result, old_result); // (GetDIBits wants the bitmap free)
-        GetDIBits(
-            result,
-            result_bitmap,
-            0,
-            height as u32,
-            Some(pixels.as_mut_ptr().cast()),
-            &mut header_of(width, height),
-            DIB_RGB_COLORS,
-        );
-        let _ = DeleteObject(result_bitmap.into());
-        let _ = DeleteDC(memory);
-        let _ = DeleteDC(result);
-        ReleaseDC(None, screen);
     }
+    let (pixels, width, height) = (result.pixels(), result.width, result.height);
     Some(Frame {
         pixels,
         width,
@@ -149,136 +363,28 @@ pub fn compose(windows: &[HWND], fit: (i32, i32), background: u32) -> Option<Fra
     })
 }
 
-/// Have the window draw itself into our picture. If the inside stays blank and
-/// its program can hand over its picture (handed.rs), that one is put there.
-fn print(hwnd: HWND, memory: HDC, bitmap: HBITMAP, width: i32, height: i32) -> bool {
-    if !unsafe { PrintWindow(hwnd, memory, PW_RENDERFULLCONTENT) }.as_bool() {
-        return false;
-    }
-    let pid = win32::process_id(hwnd);
-    if !handed::is_ready(pid) {
-        return true;
-    }
-    let (left, top, inside_width, inside_height) = win32::inside(hwnd);
-    let mut pixels = vec![0u8; width as usize * height as usize * 4];
-    unsafe {
-        GetDIBits(
-            memory,
-            bitmap,
-            0,
-            height as u32,
-            Some(pixels.as_mut_ptr().cast()),
-            &mut header_of(width, height),
-            DIB_RGB_COLORS,
-        )
-    };
-    if inside_width < 1
-        || inside_height < 1
-        || !one_colour(
-            &pixels,
-            width,
-            (left, top, left + inside_width, top + inside_height),
-        )
-    {
-        return true;
-    }
-    if let Some(picture) = handed::ask(pid) {
-        unsafe {
-            SetStretchBltMode(memory, HALFTONE);
-            let _ = SetBrushOrgEx(memory, 0, 0, None);
-            StretchDIBits(
-                memory,
-                left,
-                top,
-                inside_width,
-                inside_height,
-                0,
-                0,
-                picture.width,
-                picture.height,
-                Some(picture.pixels.as_ptr().cast()),
-                &header_of(picture.width, picture.height),
-                DIB_RGB_COLORS,
-                SRCCOPY,
-            );
-        }
-    }
-    true
+// --- pictures to look at and to compare ---------------------------------------------------------------
+
+/// The window's pixels (blue, green, red, 0), row by row from the top, plus width and
+/// height. None if it doesn't react or can't be photographed.
+pub fn pixels_of(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
+    let picture = photograph(hwnd)?;
+    Some((
+        picture.pixels(),
+        picture.width as u32,
+        picture.height as u32,
+    ))
 }
 
-/// True if this part of the picture (left, top, right, bottom) has a single colour.
-pub fn one_colour(pixels: &[u8], width: i32, part: (i32, i32, i32, i32)) -> bool {
-    let at = |x: i32, y: i32| {
-        let place = (y * width + x) as usize * 4;
-        pixels.get(place..place + 3)
-    };
-    let first = at(part.0, part.1);
-    (part.1..part.3).all(|y| (part.0..part.2).all(|x| at(x, y) == first))
-}
-
-/// The window's pixels: (blue, green, red, unused) 4 bytes each, row by row
-/// from the top, plus width and height. None if PrintWindow failed
-/// or the window doesn't react.
-pub fn capture_pixels(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
-    let (left, top, right, bottom) = win32::window_rect(hwnd);
-    let (width, height) = (right - left, bottom - top);
-    if width <= 0 || height <= 0 || !win32::reacts(hwnd) {
-        return None;
-    }
-    let mut pixels = vec![0u8; width as usize * height as usize * 4];
-    unsafe {
-        let screen = GetDC(None);
-        let memory = CreateCompatibleDC(Some(screen));
-        let bitmap = CreateCompatibleBitmap(screen, width, height);
-        let old = SelectObject(memory, bitmap.into());
-        let printed = print(hwnd, memory, bitmap, width, height);
-        if printed {
-            let mut header = header_of(width, height);
-            GetDIBits(
-                memory,
-                bitmap,
-                0,
-                height as u32,
-                Some(pixels.as_mut_ptr().cast()),
-                &mut header,
-                DIB_RGB_COLORS,
-            );
-        }
-        SelectObject(memory, old);
-        let _ = DeleteObject(bitmap.into());
-        let _ = DeleteDC(memory);
-        ReleaseDC(None, screen);
-        if !printed {
-            return None;
-        }
-    }
-    Some((pixels, width as u32, height as u32))
-}
-
-/// The window's pixels like capture_pixels, but never a half-drawn picture.
-/// Now and then PrintWindow returns a window only partly drawn (about 1 in 6
-/// for a text box with 200 lines, found in Rust step 12; the Python version
-/// has it too). So: pictures until two in a row are the same, at most
-/// SETTLE_TRIES; if none match, the one seen most often.
+/// The same, taken until two in a row are equal: for windows that `photograph` can't
+/// prove complete, and not in the middle of a movement that is about to end.
 pub fn steady_pixels(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
-    steady(&|| capture_pixels(hwnd))
+    steady(&|| pixels_of(hwnd))
 }
 
 /// The same for pictures taken in another way.
 pub fn steady<T: PartialEq>(take: &dyn Fn() -> Option<T>) -> Option<T> {
     settle(take, SETTLE_TRIES)
-}
-
-/// The window's pixels with a 0 in each unused fourth byte, so two pictures can
-/// simply be compared.
-pub fn comparable_pixels(hwnd: HWND) -> Option<(Vec<u8>, u32, u32)> {
-    let (mut pixels, width, height) = capture_pixels(hwnd)?;
-    pixels
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .for_each(|pixel| pixel[3] = 0);
-    Some((pixels, width, height))
 }
 
 /// How many pictures steady_pixels takes at most.
@@ -382,6 +488,46 @@ mod tests {
         assert_eq!(settle(|| ties.next(), 3), Some(3));
         let mut failing = vec![Some(1), None].into_iter();
         assert_eq!(settle(|| failing.next().flatten(), 5), None);
+    }
+
+    #[test]
+    fn only_the_inside_is_compared() {
+        // 4 x 3 pixels; the inside is the two in the middle
+        let inside = Place {
+            x: 1,
+            y: 1,
+            width: 2,
+            height: 1,
+        };
+        let one = vec![7u8; 4 * 3 * 4];
+        let mut other = one.clone();
+        other[0] = 9; // the frame: not compared
+        assert!(same_inside(&one, &other, 4, inside));
+        other[(4 + 2) * 4] = 9;
+        assert!(!same_inside(&one, &other, 4, inside));
+        // a window that got smaller meanwhile: not equal, and no crash
+        assert!(!same_inside(&one, &one[..20], 4, inside));
+    }
+
+    #[test]
+    fn a_surface_keeps_what_is_put_into_it() {
+        let surface = Surface::new(3, 2).unwrap();
+        surface.fill(0x0000_FF00); // green, the Windows way (0x00BBGGRR)
+        surface.put(
+            Place {
+                x: 1,
+                y: 0,
+                width: 1,
+                height: 1,
+            },
+            &[10, 20, 30, 0],
+            1,
+            1,
+        );
+        let pixels = surface.pixels();
+        assert_eq!(pixels[..12], [0, 255, 0, 0, 10, 20, 30, 0, 0, 255, 0, 0]);
+        assert_eq!(pixels, surface.pixels(), "reading changes nothing");
+        assert!(Surface::new(0, 5).is_none() && Surface::new(5, -1).is_none());
     }
 
     #[test]
