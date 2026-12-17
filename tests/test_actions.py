@@ -56,6 +56,9 @@ def test(check):
                 for _ in range(20):
                     shots.append(mime.picture(int(window)))
                     time.sleep(0.1)
+                if not unpack_png(shots[0]):              # (e.g. BUSY: another Mime leads)
+                    check("a picture: Mime answers with one", False, str(shots[0])[:200])
+                    return
                 width, height, rows = unpack_png(shots[0])
                 left, top, right, bottom = win32.window_rect(window)
                 check("a picture: a correct PNG of the window's size", (width, height) == (right - left, bottom - top), (width, height))
