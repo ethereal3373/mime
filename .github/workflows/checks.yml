@@ -65,10 +65,10 @@ jobs:
           mkdir -p scratch
           failed=""
           for test in test_protocol test_check test_allow_rules test_lead_and_stop test_actions test_agent_screen test_without_screen \
-                      test_wait test_record test_nonsense test_settings_window test_history test_shortcuts test_updates test_watch test_programs; do
+                      test_wait test_record test_nonsense test_settings_window test_settings_in_front test_history test_shortcuts test_updates test_watch test_programs; do
             echo "::group::$test"
-            front=""          # (this one needs its windows in front)
-            if [ $test = test_allow_rules ]; then front="python tools/with_normal_window_in_front.py --front-for-all"; fi
+            front=""          # (these need their windows in front)
+            case $test in test_allow_rules|test_settings_in_front) front="python tools/with_normal_window_in_front.py --front-for-all";; esac
             python tools/as_normal_user.py $front python -m tests.$test || failed="$failed $test"
             echo "::endgroup::"
           done
