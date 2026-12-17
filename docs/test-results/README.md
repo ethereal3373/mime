@@ -33,3 +33,5 @@ Every full test run, newest last. Made with `tools/run_all_tests.py`.
 - [2026-12-16 23:30](2026-12-16_2330.md) - 6/7 tests passed - branch quality: the real-screen part (part: real-screen)
 - [2026-12-17 19:52](2026-12-17_1952.md) - 14/15 with the 1.5.0 code, 15/15 with the fix - test_settings_in_front: Settings comes up in front, on the main screen
 - [2026-12-17 19:57](2026-12-17_1957.md) - 21/22 tests passed - 1.5.1 before its release, on the exact file (part: unseen)
+- 2026-12-17 20:28 - 1/8 tests passed - 1.5.1 before its release (part: real-screen): nothing was tested, this session's own Mime was still running (a mistake in the run script, see the step log). Its report was replaced by the next run's, started in the same minute.
+- [2026-12-17 20:28](2026-12-17_2028.md) - 8/8 tests passed - 1.5.1 before its release, on the exact file (part: real-screen)
