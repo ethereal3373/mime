@@ -3578,3 +3578,9 @@ with the program. It needs a screen with a window in front, so it runs on GitHub
 **On GitHub, before the fix** (run 50122534310): the test failed where it should, for the window moved off the main screen: it stayed at -6000, -6000. The check
 "in front of your program" passed there even without the fix, because GitHub's run switches off the rule of Windows that keeps a program in the background behind
 the active one. So that half can only be shown on a PC that keeps the rule, as the user's does: with the old and the new mime.exe, in the real-screen part.
+
+**On the user's screen, with their OK** ([report](test-results/2026-12-17_1952.md)): the 1.5.0 code 14 of 15, the fix 15 of 15. The one the old code failed: the
+settings window moved to the second screen stayed there. It did come up in front of the user's program every time, also when the test made that program a separate
+one, as in real use (at first the test's own window stood for it, and a program started by the one in front may come to the front too). So what the user saw was
+most likely the window left on the second screen: the record of 2026-12-16 shows they had moved it there. The fix keeps the "in front" part as well, in case another
+program or Windows version keeps it behind; GitHub's run checks both.

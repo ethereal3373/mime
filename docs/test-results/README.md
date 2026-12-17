@@ -31,3 +31,4 @@ Every full test run, newest last. Made with `tools/run_all_tests.py`.
 - [2026-12-15 18:31](2026-12-15_1831.md) - 22/24 tests passed - 1.5.0 before its release (part: real-screen)
 - [2026-12-16 20:31](2026-12-16_2031.md) - 20/22 tests passed - branch quality: after cleaning up, splitting and trying to break it (part: unseen)
 - [2026-12-16 23:30](2026-12-16_2330.md) - 6/7 tests passed - branch quality: the real-screen part (part: real-screen)
+- [2026-12-17 19:52](2026-12-17_1952.md) - 14/15 with the 1.5.0 code, 15/15 with the fix - test_settings_in_front: Settings comes up in front, on the main screen
