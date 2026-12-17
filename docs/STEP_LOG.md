@@ -3596,3 +3596,5 @@ held no other shortcut key, so a changed key may not have been tried by hand (or
 **The unseen part on that file** ([report](test-results/2026-12-17_1957.md)): 21 of 22 test files, 471 checks OK. `test_actions` stopped at its first picture,
 without saying why. Run alone afterwards, it passed three times in a row. The likely cause was my run script: it started the first test without waiting until this
 session's own Mime had been paused, and two Mimes at once answer BUSY. The script waits now, and the test says what Mime answered instead of a picture.
+
+**Idle, 1.5.1:** 0.000 s of processor time in 30 s, 1.8 MB of its own memory, 10.2 MB in all; it answered 0.03 s after starting.
