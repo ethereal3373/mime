@@ -37,7 +37,7 @@ KEEP_AS_IS = re.compile(r"^(RESULT: \w+|CPU while [^:]*: \{['\w: ,.]*\})$")   # 
 
 # Tests that need the real screen: real apps, or proof that your front window and your
 # mouse are left alone. All others run on an invisible desktop.
-REAL_SCREEN = ["test_frame_focus", "test_guard", "test_notepad", "test_office", "test_open_real_game", "test_play", "test_without_screen"]
+REAL_SCREEN = ["test_frame_focus", "test_guard", "test_settings_in_front", "test_notepad", "test_office", "test_open_real_game", "test_play", "test_without_screen"]
 
 
 def safe_lines(output):
