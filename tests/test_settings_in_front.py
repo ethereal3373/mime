@@ -7,7 +7,10 @@ open already, but behind your windows or on another screen.
 (Before 1.5.1 it opened behind the window in front, and an open one stayed on
 the screen it had been moved to, so you didn't see it come up.)
 
-A small test window of its own stands for your program. The presses are posted
+A small test window stands for your program. It belongs to a program of its own,
+started after Mime: Windows lets a program started by the one in front come to the
+front too, so a window of this test itself would hide the problem. (In real use,
+Claude Code starts Mime, not the program you work in.) The presses are posted
 messages: no real mouse or keyboard input.
 
 HANDS OFF for some seconds: the test window comes to the front. Afterwards the
@@ -17,9 +20,9 @@ Run:  .venv\\Scripts\\python.exe -m tests.test_settings_in_front [a test build o
 
 import ctypes
 import os
+import subprocess
 import sys
 import time
-import tkinter
 from ctypes import wintypes as w
 from pathlib import Path
 
@@ -44,11 +47,21 @@ def cursor():
     return point.x, point.y
 
 
-def wait(window, seconds):
-    end = time.time() + seconds
-    while time.time() < end:
-        window.update()
-        time.sleep(0.01)
+YOUR_PROGRAM = "Mime settings test: your program"
+
+
+def start_your_program():
+    """(the process, its window)"""
+    code = (f"import tkinter; t = tkinter.Tk(); t.title({YOUR_PROGRAM!r}); "
+            "t.geometry('420x300+260+220'); t.mainloop()")
+    process = subprocess.Popen([sys.executable, "-c", code])
+    for _ in range(100):
+        found = [h for h in win32.top_level_windows() if win32.window_text(h) == YOUR_PROGRAM
+                 and win32.thread_and_process(h)[1] == process.pid]
+        if found:
+            return process, found[0]
+        time.sleep(0.1)
+    return process, None
 
 
 def main_work_area():
@@ -95,24 +108,23 @@ def main():
         rust.PROGRAMS["in front"] = rust.TEST_EXE
     os.environ["MIME_TEST_BUTTONS"] = str(rust.ROOT / "scratch" / "test-settings-buttons.json")
     rust.write_config({"preview": "hotkey_only", "allow": []})
-    mine = tkinter.Tk()
-    mine.title("Mime settings test: your program")
-    mine.geometry("420x300+260+220")
     mime = rust.Running("in front")
+    yours, front = start_your_program()
     try:
         mime.call("list_windows")
-        mine.update()
-        front = user32.GetAncestor(mine.winfo_id(), 2)
+        if not front:
+            print("SKIP the test window didn't open")
+            return 2
 
         def come_to_front():
             user32.SetForegroundWindow(w.HWND(front))
-            wait(mine, 0.4)
+            time.sleep(0.4)
             return user32.GetForegroundWindow() == front
 
         tries = 0
         while not come_to_front() and tries < 40:    # (Windows allows it once nobody has typed for a while)
             tries += 1
-            wait(mine, 0.5)
+            time.sleep(0.5)
         if user32.GetForegroundWindow() != front:
             print("SKIP the test window may not come to the front (is somebody using the PC?)")
             return 2
@@ -134,17 +146,17 @@ def main():
             come_to_front()
             preview = previews(mime)[0]
             click_at(preview, *rust.preview_button(preview, "Settings"))
-            wait(mine, 1.0)
+            time.sleep(1.0)
 
         # 1. The first time: the preview comes up (its shortcut), then Settings in it
         press_settings(mime)
-        wait(mine, 0.5)
+        time.sleep(0.5)
         hwnd = look("opened")
         if hwnd:
             # 2. Open already, but behind your windows
             come_to_front()
             user32.SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, NOSIZE | NOMOVE | NOACTIVATE)
-            wait(mine, 0.3)
+            time.sleep(0.3)
             check("(the test put it behind your program)", not is_above(hwnd, front))
             press_again()
             look("behind your program, pressed again")
@@ -152,7 +164,7 @@ def main():
             # 3. Open already, but moved away from the main screen
             x, y, where_to = somewhere_else()
             user32.SetWindowPos(hwnd, HWND_BOTTOM, x, y, 0, 0, NOSIZE | NOACTIVATE)
-            wait(mine, 0.3)
+            time.sleep(0.3)
             check(f"(the test moved it {where_to})", not is_on_main_screen(hwnd), str(win32.window_rect(hwnd)))
             press_again()
             look(f"{where_to}, pressed again")
@@ -161,7 +173,7 @@ def main():
         mime.process.kill()
         if before:
             user32.SetForegroundWindow(w.HWND(before))
-        mine.destroy()
+        yours.kill()
     print(f"\n{sum(results)} of {len(results)} checks passed")
     return 0 if all(results) else 1
 
