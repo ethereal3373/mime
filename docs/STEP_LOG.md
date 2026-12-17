@@ -3555,5 +3555,26 @@ to split again exactly as they were meant.
 2. **A look at Mime's windows by the user:** done on 2026-12-16. "Everything looks good but one thing", which they will name next time. The record shows both windows
    moved to the second screen and the stop key pressed. It shows no window that got another size, no changed shortcut key and no Resume, so those still count as
    not tried by hand in this version.
+   **The one thing (2026-12-17):** "Settings" opened its window out of sight. Fixed, see below.
 3. **Outside eyes:** someone experienced in Rust and Windows reads the code; a few people use Mime on other PCs.
 4. **The user learns the code,** starting with [ARCHITECTURE.md](ARCHITECTURE.md).
+
+### Settings comes up where you see it (2026-12-17)
+
+**What the user saw:** after pressing "Settings" in the preview, no window came up. It was there, but they had to find it through Mime's button on the taskbar.
+
+**Why:** Mime's windows never take the keyboard, so they are shown "without activating". The settings window was shown that way and never put in front, and Windows
+keeps the window of a program in the background behind the program the user works in. And a settings window that was open already, but had been moved to the second
+screen, was only put in front there.
+
+**Now:** the window becomes "always on top" for a moment and then an ordinary window again. That brings it in front of the user's program, still without taking the
+keyboard, and the next window the user clicks covers it as usual. Pressing "Settings" while it is open shows it again (also if it was minimized), and puts it back in
+the middle of the main screen if it isn't all on that screen.
+
+**The test:** `tests/test_settings_in_front.py`. With a test window in front as the user's program, it presses Settings three times: the first time, with the open window
+put behind, and with it moved off the main screen. Each time the settings window must be in front of that program, all on the main screen, and the keyboard must stay
+with the program. It needs a screen with a window in front, so it runs on GitHub and in the real-screen part, not unseen.
+
+**On GitHub, before the fix** (run 50122534310): the test failed where it should, for the window moved off the main screen: it stayed at -6000, -6000. The check
+"in front of your program" passed there even without the fix, because GitHub's run switches off the rule of Windows that keeps a program in the background behind
+the active one. So that half can only be shown on a PC that keeps the rule, as the user's does: with the old and the new mime.exe, in the real-screen part.
