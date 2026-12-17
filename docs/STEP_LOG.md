@@ -3588,3 +3588,11 @@ program or Windows version keeps it behind; GitHub's run checks both.
 **The user's own try (2026-12-17, about 20:00),** with the fixed mime.exe and a settings file of its own: "everything worked": Settings in the preview,
 the settings window moved to the second screen and brought back by Settings, both windows resized, the stop key and Resume. The settings file afterwards
 held no other shortcut key, so a changed key may not have been tried by hand (or was set back to the normal one); `test_shortcuts` checks it on every run.
+
+### 1.5.1 prepared (2026-12-17)
+
+`tools/release.py 1.5.1` on branch `release-1.5.1`: mime.exe SHA-256 `3512a99f...`. A copy is kept, and each run checks that it is still that file.
+
+**The unseen part on that file** ([report](test-results/2026-12-17_1957.md)): 21 of 22 test files, 480 checks OK. `test_actions` stopped at its first picture,
+without saying why. Run alone afterwards, it passed three times in a row. The likely cause was my run script: it started the first test without waiting until this
+session's own Mime had been paused, and two Mimes at once answer BUSY. The script waits now, and the test says what Mime answered instead of a picture.
