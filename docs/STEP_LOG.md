@@ -3584,3 +3584,7 @@ settings window moved to the second screen stayed there. It did come up in front
 one, as in real use (at first the test's own window stood for it, and a program started by the one in front may come to the front too). So what the user saw was
 most likely the window left on the second screen: the record of 2026-12-16 shows they had moved it there. The fix keeps the "in front" part as well, in case another
 program or Windows version keeps it behind; GitHub's run checks both.
+
+**The user's own try (2026-12-17, about 20:00),** with the fixed mime.exe and a settings file of its own: "everything worked": Settings in the preview,
+the settings window moved to the second screen and brought back by Settings, both windows resized, the stop key and Resume. The settings file afterwards
+held no other shortcut key, so a changed key may not have been tried by hand (or was set back to the normal one); `test_shortcuts` checks it on every run.
