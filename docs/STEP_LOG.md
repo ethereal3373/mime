@@ -3598,3 +3598,9 @@ without saying why. Run alone afterwards, it passed three times in a row. The li
 session's own Mime had been paused, and two Mimes at once answer BUSY. The script waits now, and the test says what Mime answered instead of a picture.
 
 **Idle, 1.5.1:** 0.000 s of processor time in 30 s, 1.8 MB of its own memory, 10.2 MB in all; it answered 0.03 s after starting.
+
+**The real-screen part on that file, with the user's OK** ([report](test-results/2026-12-17_2028.md)): 8 of 8 test files, 121 checks, all passed, among them
+`test_settings_in_front` 15 of 15. The first start a minute earlier tested nothing: the app had restarted this session's Claude process when its folder
+changed, so the run script paused the wrong Mime and every test found another one running. The script now refuses to start while any Mime runs.
+
+**In all, on the exact 1.5.1 file:** 592 checks passed; the one test file that stopped did so because of the run script, and passed three times on its own.
