@@ -9,11 +9,11 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect, GetMessageW,
-    HCBT_ACTIVATE, HWND_TOP, IDC_ARROW, KillTimer, LoadCursorW, MINMAXINFO, MSG, PostQuitMessage,
-    RegisterClassW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SetTimer, SetWindowPos, SetWindowTextW, SetWindowsHookExW, ShowWindow, TranslateMessage,
-    UnhookWindowsHookEx, WH_CBT, WINDOW_EX_STYLE, WINDOW_STYLE, WM_NCLBUTTONDOWN, WNDCLASSW,
-    WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW,
+    HCBT_ACTIVATE, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, KillTimer, LoadCursorW, MINMAXINFO,
+    MSG, PostQuitMessage, RegisterClassW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SetTimer, SetWindowPos, SetWindowTextW, SetWindowsHookExW,
+    ShowWindow, TranslateMessage, UnhookWindowsHookEx, WH_CBT, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WM_NCLBUTTONDOWN, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::{HSTRING, PCWSTR};
 
@@ -66,11 +66,24 @@ pub fn show(hwnd: HWND) {
     let _ = unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
 }
 
-/// Above the other windows, without taking the focus.
+/// In front of the other windows, also of the program the user works in, without
+/// taking the focus. (A program in the background can't simply put its window in
+/// front of the active one: Windows keeps it behind. A window "always on top" goes
+/// in front of all, though, so it becomes one for a moment, and then an ordinary
+/// window again: it stays in front, but the next window the user clicks covers it.)
 pub fn raise(hwnd: HWND) {
     let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
     // SAFETY: only a window handle; Windows checks it.
-    let _ = unsafe { SetWindowPos(hwnd, Some(HWND_TOP), 0, 0, 0, 0, flags) };
+    unsafe {
+        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+        let _ = SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+    }
+}
+
+/// Is all of the window inside `area`?
+pub fn is_inside(hwnd: HWND, area: RECT) -> bool {
+    let (left, top, right, bottom) = crate::win32::window_rect(hwnd);
+    area.left <= left && area.top <= top && right <= area.right && bottom <= area.bottom
 }
 
 pub fn place(hwnd: HWND, place: RECT) {

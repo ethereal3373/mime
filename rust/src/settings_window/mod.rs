@@ -13,7 +13,9 @@
 //!   - the agent can't use Mime's own windows (safety.rs), and there is no tool
 //!     that opens this window or changes a setting.
 //!
-//! Like the preview, it opens without the keyboard focus and never takes it.
+//! Like the preview, it opens without the keyboard focus and never takes it. It
+//! always comes up in front of the user's windows and on the main screen, also
+//! when it is open already (behind other windows, or moved to another screen).
 //! While it is closed, the window and its thread are gone completely.
 
 mod drawing;
@@ -67,6 +69,8 @@ const DONE: i32 = 32; // one line of the history
 const FOOT: i32 = 40; // the strip at the bottom
 const LOOK_AGAIN_MS: u32 = 1000; // Ctrl+Alt+F11 may change the list
 const LOOK_AGAIN_TIMER: usize = 1;
+/// Asks the window's own thread to come up again (`show`).
+const COME_UP: u32 = 0x8001; // WM_APP + 1
 
 // --- showing and hiding ----------------------------------------------------------------------
 
@@ -84,12 +88,13 @@ fn open_window() -> Option<HWND> {
     (!hwnd.0.is_null() && win32::is_window(hwnd)).then_some(hwnd)
 }
 
-/// Open the window in its own thread. If it is open, show it above the others.
+/// Open the window in its own thread, in front of the others, on the main screen.
+/// If it is open, it comes up there again.
 pub fn show() {
     let _lock = SHOW_HIDE.lock().unwrap_or_else(|p| p.into_inner());
     if let Some(hwnd) = open_window() {
-        window::show(hwnd);
-        window::raise(hwnd);
+        // (its own thread does it: that one knows how big the page is)
+        let _ = win32::post_message(hwnd, COME_UP, 0, 0);
         return;
     }
     let Some((safety, programs)) = SETUP.get().cloned() else {
@@ -308,10 +313,27 @@ fn run(safety: Arc<Safety>, programs: Arc<Programs>, ready: mpsc::Sender<()>) {
     WINDOW.store(hwnd.0 as isize, Ordering::SeqCst);
     set_scroll_bar(hwnd);
     window::show(hwnd);
+    window::raise(hwnd);
     window::start_timer(hwnd, LOOK_AGAIN_TIMER, LOOK_AGAIN_MS);
     let _ = ready.send(());
     window::run_messages();
     STATE.with(|state| state.borrow_mut().take());
+}
+
+/// Up again, though open already: shown (also if it was minimized), in front, and
+/// back in the middle of the main screen if it isn't all on that screen.
+fn come_up(hwnd: HWND) {
+    window::show(hwnd);
+    let work = place_for_windows();
+    if !window::is_inside(hwnd, work) {
+        // Twice: on a screen with other scaling, the window changes size on the way.
+        for _ in 0..2 {
+            if let Some(place) = with_state(|state| in_the_middle(hwnd, state, work)) {
+                window::place(hwnd, place);
+            }
+        }
+    }
+    window::raise(hwnd);
 }
 
 /// In the middle of the main screen's free area, as high as the page needs.
@@ -436,6 +458,7 @@ unsafe extern "system" fn window_procedure(
             with_state(|state| (state.dpi, state.fonts) = (dpi, Fonts::new(dpi)));
             set_scroll_bar(hwnd);
         }
+        COME_UP => come_up(hwnd),
         WM_DESTROY => {
             WINDOW.store(0, Ordering::SeqCst);
             window::quit();
