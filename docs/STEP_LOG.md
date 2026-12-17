@@ -3604,3 +3604,10 @@ session's own Mime had been paused, and two Mimes at once answer BUSY. The scrip
 changed, so the run script paused the wrong Mime and every test found another one running. The script now refuses to start while any Mime runs.
 
 **In all, on the exact 1.5.1 file:** 592 checks passed; the one test file that stopped did so because of the run script, and passed three times on its own.
+
+### 1.5.1 is published (2026-12-17)
+
+With the user's yes: `main` moved to the release branch, tag `v1.5.1`, and the [release](https://github.com/ethereal3373/mime/releases/tag/v1.5.1) with the tested
+file. My mistake at first: the file went up as `mime-1.5.1.exe`, while the launcher downloads `mime.exe`. About a minute later it was there as `mime.exe` and the
+wrong name was gone; in that minute an update could only have failed to download, never run another file (the launcher checks the fingerprint). Downloaded again
+from GitHub: SHA-256 `3512a99f...`, the tested file. The user's plugin is updated from 1.5.0 to 1.5.1.
