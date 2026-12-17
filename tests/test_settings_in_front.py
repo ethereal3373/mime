@@ -51,13 +51,13 @@ YOUR_PROGRAM = "Mime settings test: your program"
 
 
 def start_your_program():
-    """(the process, its window)"""
+    """(the process, its window). Found by its title: the venv's python.exe starts the
+    real Python as a program of its own, so the window isn't of `process`."""
     code = (f"import tkinter; t = tkinter.Tk(); t.title({YOUR_PROGRAM!r}); "
             "t.geometry('420x300+260+220'); t.mainloop()")
     process = subprocess.Popen([sys.executable, "-c", code])
     for _ in range(100):
-        found = [h for h in win32.top_level_windows() if win32.window_text(h) == YOUR_PROGRAM
-                 and win32.thread_and_process(h)[1] == process.pid]
+        found = [h for h in win32.top_level_windows() if win32.window_text(h) == YOUR_PROGRAM]
         if found:
             return process, found[0]
         time.sleep(0.1)
@@ -173,7 +173,12 @@ def main():
         mime.process.kill()
         if before:
             user32.SetForegroundWindow(w.HWND(before))
-        yours.kill()
+        for hwnd in [h for h in win32.top_level_windows() if win32.window_text(h) == YOUR_PROGRAM]:
+            win32.post_message(hwnd, 0x0010, 0, 0)   # WM_CLOSE: the real Python ends with its window
+        try:
+            yours.wait(5)
+        except subprocess.TimeoutExpired:
+            yours.kill()
     print(f"\n{sum(results)} of {len(results)} checks passed")
     return 0 if all(results) else 1
 
