@@ -298,7 +298,7 @@ def main():
             ok, data = start(mime, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--mute-audio",
                              f"--app={(PROJECT / 'page.html').as_uri()}", program=chrome())
             seen = lambda: mime.call("list_programs")[2]["programs"][-1]
-            rust.wait_until(lambda: "Mime test page" in str(seen().get("windows")), 10)
+            rust.wait_until(lambda: "Mime test page" in str(seen().get("windows")), 30)   # (GitHub's PC is slow now and then)
             about = seen()
             check("Chrome runs with the weaker protection, which is said",
                   "Mime test page" in str(about.get("windows")) and "weaker" in about.get("protection", ""), about)
