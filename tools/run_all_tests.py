@@ -103,6 +103,8 @@ def main():
     all_passed = all(passed for _, passed, _, _ in summary)
     stamp = started.strftime("%Y-%m-%d_%H%M")
     report = RESULTS / f"{stamp}.md"
+    if report.exists():                             # (two runs in the same minute: keep both)
+        report = RESULTS / f"{started:%Y-%m-%d_%H%M%S}.md"
     head = [
         f"# Test run {started:%Y-%m-%d %H:%M} - {'ALL PASSED' if all_passed else 'SOME FAILED'}",
         "",
